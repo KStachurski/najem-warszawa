@@ -67,6 +67,7 @@ jobs:
             full)   python tracker.py ;;
             report) python tracker.py --report ;;
             details) python tracker.py --only details ;;
+            sample) python tracker.py --photo-sample 10 ;;
             *)      python tracker.py --quick ;;
           esac
 

@@ -457,7 +457,7 @@ def report(c):
 def main():
     args = sys.argv[1:]
     c = db()
-    if "--report" not in args:
+    if "--report" not in args and "--photo-sample" not in args:
         quick = "--quick" in args
         sc = CFG["scraping"]
         only = args[args.index("--only") + 1] if "--only" in args else None
@@ -484,6 +484,22 @@ def main():
         uniq, _ = analyze(c)
         zdjecia.run(c, [r for r in uniq if r["basic_ok"]], fetch, pc,
                     pc.get("per_run_quick", 80) if quick else pc.get("per_run_full", 700))
+    if "--photo-sample" in args:
+        n = int(args[args.index("--photo-sample") + 1])
+        uniq, _ = analyze(c)
+        cand = sorted([r for r in uniq if r["basic_ok"]], key=lambda r: -r["surplus"])
+        # próbka: najlepsze oferty z różnych źródeł
+        sample, srcs = [], {}
+        for r in cand:
+            if srcs.get(r["source"], 0) < 3:
+                sample.append(r); srcs[r["source"]] = srcs.get(r["source"], 0) + 1
+            if len(sample) >= n:
+                break
+        zdjecia.run(c, sample, fetch, {**(CFG.get("photos") or {}), "enabled": True}, n)
+        for r in sample:
+            row = c.execute("SELECT result, n_images FROM photo_ai WHERE id=?", (r["id"],)).fetchone()
+            print("PROBKA", json.dumps({"id": r["id"], "url": r["url"], "title": r["title"], "n_images": row["n_images"] if row else 0,
+                                        "result": json.loads(row["result"]) if row and row["result"] else None}, ensure_ascii=False))
     uniq = report(c)
     notify(c, uniq)
 
