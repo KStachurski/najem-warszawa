@@ -274,7 +274,7 @@ def scam_batch(uniq, window_min=45, min_count=4, min_discount=15):
             group = [r for t, r in lst[i:] if (t - t0).total_seconds() <= window_min * 60]
             if len(group) >= min_count:
                 for r in group:
-                    r["scam_batch"] = len(group)
+                    r["scam_batch"] = max(r.get("scam_batch", 0), len(group))
 
 
 def analyze(c, with_pois=True):

@@ -351,10 +351,35 @@ function card(a) {
       </div>
       <div class="foot">
         <div class="status" role="group" aria-label="Status">${STATUSES.map(([k, l]) => `<button data-s="${k}" class="${s === k ? "on" : ""}">${l}</button>`).join("")}</div>
+        <button class="btn" data-msg="${esc(a.id)}" style="padding:6px 10px;font-size:13px">✉ Skopiuj wiadomość</button>
         ${url ? `<a class="open-ad" href="${esc(url)}" target="_blank" rel="noopener">Otwórz w ${esc(D.sources[a.source] || a.source)} ↗</a>` : ""}
       </div>
       ${also.length ? `<div class="also">To samo mieszkanie jest też na: ${also.join(", ")}</div>` : ""}
     </div></article>`;
+}
+
+// ---------------------------------------------------------------- wiadomość do właściciela
+function message(a) {
+  const q = [];
+  const mv = D.criteria.move_in || {};
+  q.push(mv.from ? `Szukam mieszkania od stycznia/lutego (najchętniej od ${mv.from.split("-").reverse().join(".")}). Czy start najmu od tego terminu jest możliwy?` : "Od kiedy mieszkanie jest dostępne?");
+  if ((a.to_confirm || []).length || a.ac == null) q.push("Czy w mieszkaniu jest klimatyzacja? W ilu pomieszczeniach?");
+  if (a.garage == null) q.push("Czy w cenie jest miejsce w garażu / hali garażowej?");
+  else if (a.garage_paid) q.push("Ile kosztuje miejsce w garażu i czy jest dostępne od razu?");
+  if (a.balcony == null) q.push("Czy mieszkanie ma balkon lub loggię?");
+  if (a.admin_est != null) q.push("Jaki jest czynsz administracyjny i co obejmuje (woda, ogrzewanie, śmieci)? Jakie są przybliżone koszty mediów?");
+  if (!a.deposit) q.push("Jaka jest kaucja?");
+  q.push("Jaki rodzaj umowy Państwo proponują (np. najem okazjonalny) i na jaki okres?");
+  q.push("Pracuję zdalnie – czy jest światłowód / jaki internet jest dostępny w budynku?");
+  q.push("Kiedy byłoby możliwe obejrzenie mieszkania?");
+  return `Dzień dobry,
+
+piszę w sprawie ogłoszenia: ${a.title || "mieszkanie"} (${a.url}).
+
+Jestem zainteresowany wynajmem. Mam kilka pytań:
+${q.map((x, i) => `${i + 1}. ${x}`).join(String.fromCharCode(10))}
+
+Pozdrawiam`;
 }
 
 // ---------------------------------------------------------------- mapa
@@ -467,6 +492,14 @@ document.addEventListener("click", e => {
   const gt = t.closest("[data-goto]");
   if (gt) { e.preventDefault(); if (innerWidth <= 1000) document.querySelector('.viewtog [data-v=list]').click(); const c = document.getElementById("c-" + gt.dataset.goto); if (c) { c.scrollIntoView({ behavior: "smooth" }); c.classList.add("flash"); setTimeout(() => c.classList.remove("flash"), 1600) } return }
   if (t.closest("[data-close]")) { t.closest("dialog").close(); return }
+  const mb = t.closest("[data-msg]");
+  if (mb) {
+    const a = D.ads.find(x => x.id === mb.dataset.msg); if (!a) return;
+    const txt = message(a);
+    const done = () => { mb.textContent = "✓ Skopiowano – wklej w serwisie"; setTimeout(() => mb.textContent = "✉ Skopiuj wiadomość", 2500) };
+    (navigator.clipboard ? navigator.clipboard.writeText(txt).then(done) : Promise.reject()).catch(() => { prompt("Skopiuj wiadomość:", txt) });
+    return;
+  }
 });
 $("#sort").addEventListener("change", render);
 $("#onlyNew").addEventListener("change", render);
