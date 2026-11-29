@@ -1,79 +1,100 @@
 # Tracker najmu – Warszawa
 
 Zbiera oferty najmu mieszkań w Warszawie z **Otodom, OLX, Morizon/Gratka, nieruchomosci-online,
-Domiporta, Adresowo** i z najmu instytucjonalnego (**LifeSpot**; Vantage Rent i Heimstaden trafiają
-tu przez Otodom). Duplikaty łączy w jedną ofertę, trzyma historię w SQLite (`rynek.db`) i publikuje
-stronę (`site/index.html` + `site/data.json`) z mapą, rankingiem i wyjaśnieniami prostym językiem.
+Domiporta, Adresowo** oraz najmu instytucjonalnego (**LifeSpot**, **Vantage Rent**; Heimstaden trafia
+tu przez Otodom). Duplikaty łączy w jedną ofertę, trzyma historię cen w SQLite i publikuje stronę
+(`site/index.html` + `site/data.json`) z mapą, rankingiem i wyjaśnieniami prostym językiem.
 
-Pliki: `tracker.py` (Otodom, OLX, analiza, raport), `zrodla.py` (pozostałe serwisy),
-`szczegoly.py` (doczytywanie szczegółów, Żabki/siłownie z OpenStreetMap, ranking i opisy),
-`strona.html` (strona), `config.json` (kryteria).
+Pliki: `tracker.py` (Otodom, OLX, analiza, zdrowie źródeł, powiadomienia, strona), `zrodla.py` (pozostałe
+serwisy), `szczegoly.py` (szczegóły ofert, OpenStreetMap, model „wartość dla Ciebie”), `zdjecia.py`
+(ocena zdjęć przez AI), `strona.html` (strona), `config.json` (kryteria i limity), `tests/` (testy).
 
-Wymaga tylko Pythona 3 (bez dodatkowych bibliotek).
+Cały stan jest w folderze **`data/`** (nie w repo): `rynek.db` (oferty, historia cen, przebiegi skanów,
+wysłane powiadomienia), cache POI / hałasu / Vantage.
+
+Wymaga Pythona 3 (biblioteka standardowa; `anthropic` + `pillow` tylko do analizy zdjęć).
 
 ## Uruchamianie
 
-```powershell
-python tracker.py            # pełny skan całego rynku (~25–40 min przy pierwszym razie) + strona
-python tracker.py --quick    # najnowsze ~400 ofert (ok. 30 s) – do częstego odświeżania
-python tracker.py --report   # tylko przebuduj stronę
+```sh
+python tracker.py             # pełny skan całego rynku + strona
+python tracker.py --quick     # najnowsze strony każdego serwisu – do częstego odświeżania
+python tracker.py --report    # tylko przebuduj stronę z bazy
+python tracker.py --only olx  # jedno źródło (albo --only details: tylko szczegóły + zdjęcia)
+python -m unittest discover -s tests   # testy (bez sieci)
 ```
 
-Podgląd lokalnie: `python -m http.server -d site 8765` i otwórz http://localhost:8765.
+Na macOS, jeśli pojawia się błąd certyfikatu SSL: `SSL_CERT_FILE=/etc/ssl/cert.pem python3 tracker.py --report`.
+Podgląd lokalnie: `python -m http.server -d site 8765` → http://localhost:8765.
+`LIVE_DATA_URL= python3 tracker.py --report` wyłącza porównanie z opublikowaną stroną (patrz niżej).
 
 ## Jak liczone są okazje
 
-- **Koszt** = najem + czynsz administracyjny.
-- Dla każdego mieszkania liczona jest **mediana zł/m²** porównywalnych ofert (ta sama dzielnica +
-  podobny metraż; gdy za mało danych – cała Warszawa w tym metrażu).
-- **Okazja** = cena za m² co najmniej `min_discount_pct` % poniżej tej mediany.
-- **Wynik** = rabat % + bonus za brak prowizji, świeżość i obniżkę ceny; minus kara, gdy czynsz
-  administracyjny nie jest podany (OLX często go pomija – rabat może być pozorny).
-- To samo mieszkanie wystawione kilka razy (Otodom + OLX, kilku pośredników) jest łączone w jedną pozycję.
-- Oferta, która zniknęła w pełnym skanie, jest oznaczana jako nieaktywna.
+- **Koszt** = najem + czynsz administracyjny (gdy go brak – szacunek z mediany zł/m²; łączny koszt
+  podany w opisie ma pierwszeństwo).
+- Mediana zł/m² porównywalnych ofert (dzielnica + metraż), rabat względem niej, a dla ofert
+  spełniających warunki – **nadwyżka wartości** w zł/mies. względem typowej oferty (wagi w
+  `szczegoly.py` → `DEFAULT_W`, nadpisania w `config.json` → `criteria.value`).
+- To samo mieszkanie z kilku portali / od kilku pośredników = jedna pozycja (dzielnica+metraż+cena,
+  współrzędne, ulica).
+- Oferta, której nie było w pełnym skanie, jest oznaczana jako nieaktywna – **chyba że** skan danego
+  źródła dał < 70% dotychczas aktywnych ofert (blokada, przerwana paginacja): wtedy nic nie jest zdejmowane.
 
 ## Kryteria – `config.json`
 
-`criteria` to **twarde warunki**: budżet (najem + czynsz), min. metraż, pokoje, dzielnice
-(np. `["Mokotów", "Wola"]`, puste = cała Warszawa), `min_floor` (1 = bez parteru) i `require`
-(cechy obowiązkowe: `garage`, `ac`, `balcony`, `furnished`, `lift`).
+`criteria` to twarde warunki: budżet, metraż, pokoje, dzielnice / wykluczone dzielnice, `min_floor`,
+`require` (`garage`, `ac`, `balcony`, `furnished`, `lift`), termin wprowadzenia, kaucja.
+„Prawie” = brakuje jednej cechy obowiązkowej (często tylko brak informacji – warto dopytać).
 
-Dla ofert przechodzących podstawowe filtry skrypt doczytuje stronę ogłoszenia (Otodom: rok budowy,
-udogodnienia, dokładne współrzędne; OLX: analiza opisu, lokalizacja przybliżona) i liczy odległość
-do najbliższej Żabki i siłowni (OpenStreetMap, odświeżane co 2 tygodnie).
+## Automatycznie w chmurze (GitHub Actions)
 
-**Wynik dopasowania** (zakładka „Dla mnie”) zaczyna od 50 pkt i dodaje/odejmuje za: cenę vs rynek,
-rok budowy (2018+ i im nowszy tym lepiej), piętro 2+, umeblowanie, brak prowizji, Żabkę i siłownię
-blisko, 2 pokoje, płatny osobno garaż. Najedź na „pkt”, żeby zobaczyć rozbicie. Wagi są w
-`szczegoly.py` → `apply`.
+`.github/workflows/skan.yml`: szybki skan co godzinę (7–23) i pełny ok. 5:40. Baza (`data/`) jest w cache
+GitHub Actions, strona na GitHub Pages. Ręcznie: **Actions → Skan rynku → Run workflow**
+(`quick` / `full` / `report` / `details`).
 
-„Prawie” = spełnia wszystko poza jedną cechą obowiązkową – często to tylko brak informacji w
-ogłoszeniu, warto dopytać.
+Wszystkie uruchomienia idą **jedną kolejką** – nigdy dwa naraz (inaczej później zapisany cache
+nadpisałby zmiany drugiego). W kolejce czeka najwyżej jedno uruchomienie; nowsze je zastępuje.
+Ręczne uruchomienie zlecone w trakcie długiego pełnego skanu może więc zostać zastąpione przez
+następny godzinny – wtedy po prostu zleć je ponownie.
 
-## Automatyczne odświeżanie – w chmurze (GitHub Actions)
+Ulubione i ukryte oferty zapisują się w przeglądarce (osobno na każdym urządzeniu).
 
-`.github/workflows/skan.yml` uruchamia szybki skan co godzinę (7–23) i pełny skan ok. 5:40.
-Baza ofert jest przechowywana w cache GitHub Actions (nie w repo), a strona publikowana na
-GitHub Pages – działa na każdym urządzeniu. Ręczne uruchomienie: zakładka **Actions → Skan rynku →
-Run workflow** (tryb `quick` / `full` / `report`).
+## Zdrowie źródeł i ochrona danych
 
-Ulubione i ukryte oferty zapisują się w przeglądarce – osobno na każdym urządzeniu.
+Po każdym skanie liczba ofert z każdego źródła jest porównywana z medianą ostatnich skanów w tym
+samym trybie (szybki / pełny osobno). W logu pojawia się linia `Zdrowie źródeł: …`, a w `data.json`
+pole `health`: `{źródło: {status: ok|warn|fail, count, expected, msg, last_ok}}`.
+`fail` = 0 ofert, < 30% typowej liczby albo błąd bez ofert; `warn` = < 60%, złapany błąd lub brak
+świeżego skanu (> 30 h).
 
-Zmiana kryteriów: edytuj `config.json` (np. bezpośrednio na github.com) – następny skan je uwzględni.
+Jeśli nowe dane wyglądają na zepsute (0 ofert na stronie, baza < 40% tego, co jest opublikowane, albo
+prawie żadna oferta bez doczytanych szczegółów), skrypt pobiera aktualny
+`https://kstachurski.github.io/najem-warszawa/data.json` i publikuje go ponownie z polami
+`stale: true`, `stale_reason`, `stale_since` (oraz bieżącym `health`). Strona się nie „wyczyści”.
 
-Alternatywnie lokalnie na Windows: `zaplanuj.ps1` tworzy te same zadania w Harmonogramie zadań.
+## Powiadomienia na telefon (Telegram, opcjonalnie)
 
-## Powiadomienia na telefon (opcjonalnie)
+Wiadomości idą **wyłącznie na Twój własny czat z botem** – nic nie jest wysyłane do wynajmujących.
 
-1. W Telegramie napisz do `@BotFather` → `/newbot` → skopiuj token.
-2. Napisz cokolwiek do swojego bota, potem otwórz
-   `https://api.telegram.org/bot<TOKEN>/getUpdates` i odczytaj `chat.id`.
-3. Wpisz oba do `config.json` → `telegram`.
+1. W Telegramie napisz do `@BotFather` → `/newbot` → skopiuj **token**.
+2. Napisz cokolwiek do swojego bota, otwórz `https://api.telegram.org/bot<TOKEN>/getUpdates`
+   i odczytaj `"chat":{"id": …}`.
+3. Na GitHubie: **Settings → Secrets and variables → Actions → New repository secret** – dodaj
+   `TELEGRAM_BOT_TOKEN` i `TELEGRAM_CHAT_ID`. (Lokalnie: zmienne środowiskowe o tych nazwach albo
+   `config.json` → `telegram`.)
 
-Dostaniesz wiadomość o każdej **nowej** okazji spełniającej Twoje kryteria.
+Co przychodzi:
+- przy pierwszym uruchomieniu – jedna wiadomość „Powiadomienia włączone” z obecnym top 5;
+- **nowa oferta w Twoim top 10** (ranking: spełnia warunki lub brakuje jednej cechy, wg nadwyżki
+  wartości) – z linkiem, kosztem łącznie z czynszem, dzielnicą i powodami;
+- **obniżka ceny ≥ 5%** oferty z top 30;
+- **awaria źródła** (status `fail`) – raz, oraz raz, gdy wróci do normy.
+
+Każda wiadomość jest wysyłana tylko raz (tabela `alerts` w bazie). Gdy zmian jest dużo naraz,
+przychodzi jedna zbiorcza wiadomość.
 
 ## Uwagi
 
-- Skrypt odpytuje strony powoli (opóźnienie w `config.json`), żeby nie obciążać serwisów. Używaj do
+- Skrypt odpytuje strony powoli (opóźnienie w `config.json`), żeby nie obciążać serwisów. Do
   własnych poszukiwań.
-- Jeśli serwis zmieni strukturę strony, parser może przestać działać – w logu pojawi się komunikat.
+- Gdy serwis zmieni strukturę strony, zobaczysz to w `Zdrowie źródeł` (i w powiadomieniu o awarii).
