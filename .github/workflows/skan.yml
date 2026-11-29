@@ -45,6 +45,7 @@ jobs:
             rynek.db
             poi_cache.json
             vantage_cache.json
+            noise_cache.json
           key: db-${{ github.run_id }}
           restore-keys: db-
 
@@ -71,6 +72,7 @@ jobs:
             rynek.db
             poi_cache.json
             vantage_cache.json
+            noise_cache.json
           key: db-${{ github.run_id }}
 
       - uses: actions/upload-pages-artifact@v3

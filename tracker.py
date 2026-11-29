@@ -340,6 +340,8 @@ def analyze(c, with_pois=True):
 
     crit = CFG["criteria"]
     pois = sz.load_pois() if with_pois else {}
+    if with_pois:
+        pois = {**pois, "noise": sz.load_noise()}
     cutoff_dt = datetime.now(timezone.utc) - timedelta(hours=24)
     cutoff = cutoff_dt.isoformat()
     # pierwszy skan danego źródła to „baza” – nie oznaczamy go jako nowości ("~" > każdy znak ISO)
@@ -371,6 +373,15 @@ def analyze(c, with_pois=True):
         r["score"] = round(score, 1)
         r["deal"] = CFG["deal"]["min_discount_pct"] <= r["discount"] and not r["suspect"]
         sz.apply(r, details.get(r["id"]), pois, crit)
+    # nadwyżka liczona względem typowej oferty spełniającej podstawowe warunki (0 = typowa)
+    pool = [r["surplus"] for r in uniq if r["basic_ok"]]
+    med = statistics.median(pool) if pool else 0
+    for r in uniq:
+        r["surplus"] = round(r["surplus"] - med, -1)
+        r["worth"] = r["total"] + r["surplus"]
+        r["fit"] = r["surplus"]
+        if r.pop("_over", 0) > 0 and r["surplus"] < crit.get("stretch_min_surplus", 10 ** 6):
+            r["match"] = r["near"] = r["basic_ok"] = False
     stats = {
         "districts": sorted(
             [{"name": k or "?", "median_ppm": round(v[0], 1), "n": v[1],
@@ -407,6 +418,7 @@ UI_FIELDS = ["id", "source", "url", "title", "price", "admin", "admin_est", "tot
              "subdistrict", "street", "agency", "photo", "first_seen", "created", "discount", "fair_total", "price_drop",
              "is_new", "no_fee", "suspect", "match", "near", "fit", "pros", "cons", "missing", "year", "lat", "lon",
              "loc_exact", "zabka_m", "gym_m", "shop_m", "free_from", "deposit", "dupes", "over_budget", "garage",
+             "surplus", "worth", "parts", "to_confirm", "noise_m", "building_type", "floors_total", "closed",
              "garage_paid", "ac", "balcony", "furnished", "dishwasher", "washer", "lift"]
 SOURCE_NAMES = {"otodom": "Otodom", "olx": "OLX", "morizon": "Morizon/Gratka", "nieruchomosci-online": "Nieruchomości-online",
                 "domiporta": "Domiporta", "adresowo": "Adresowo", "lifespot": "LifeSpot", "vantage": "Vantage Rent"}
@@ -420,8 +432,7 @@ def report(c):
     for r in shown:
         d = {k: r.get(k) for k in UI_FIELDS}
         d["fit"] = round(r["fit"])
-        # skala 0–100 do wyświetlenia: 30 pkt surowych = 0, 110 = 100
-        d["score"] = max(0, min(100, round((r["fit"] - 30) / 0.8)))
+
         if d["photo"] and not str(d["photo"]).startswith("https://"):
             d["photo"] = None
         data.append(d)

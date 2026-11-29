@@ -357,7 +357,7 @@ def detail(fetch, r):
         if m:
             lat, lon = float(m.group(1)), float(m.group(2))
     page = strip_html(t)
-    table = " ".join(re.findall(r"(?:Rok budowy|Piętro|Czynsz[^\n]{0,20}|Kaucja|Dostępne od|Winda|Miejsce parkingowe|Parking)\s*:?\s*[^\n]{1,40}", page))[:1500]
+    table = " ".join(re.findall(r"(?:Rok budowy|Piętro|Czynsz[^\n]{0,20}|Kaucja|Dostępne od|Winda|Miejsce parkingowe|Parking|Typ budynku|Liczba pięter[^\n]{0,12}|Stan nieruchomości|Typ kuchni|Liczba łazienek)\s*:?\s*[^\n]{1,40}", page))[:2000]
     if not desc:
         desc = page[:3000]
     year = re.search(r"Rok budowy\s*:?\s*(\d{4})", page)

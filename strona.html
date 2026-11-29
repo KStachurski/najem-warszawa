@@ -51,11 +51,15 @@ select{font:inherit;font-size:14px;padding:7px 10px;border:1px solid var(--line)
 .row1{display:flex;align-items:flex-start;gap:12px}
 .price{font-size:22px;font-weight:700;letter-spacing:-.01em;line-height:1.2}
 .price small{display:block;font-size:12.5px;font-weight:400;color:var(--soft);letter-spacing:0}
-.score{margin-left:auto;text-align:center;flex:none}
-.score b{display:grid;place-items:center;width:46px;height:46px;border-radius:50%;font-size:16px;font-weight:700;color:var(--brand);background:conic-gradient(var(--brand) calc(var(--p)*1%),#e8e5de 0);position:relative}
-.score b::before{content:"";position:absolute;inset:4px;border-radius:50%;background:var(--card)}
-.score b span{position:relative}
-.score small{display:block;font-size:11px;color:var(--faint);margin-top:2px}
+.score{margin-left:auto;text-align:right;flex:none}
+.score b{display:inline-block;padding:5px 10px;border-radius:10px;font-size:16px;font-weight:700;background:var(--good-soft);color:var(--good);white-space:nowrap}
+.score b.neg{background:#f3f2ee;color:var(--soft)}
+.score small{display:block;font-size:11.5px;color:var(--faint);margin-top:3px}
+.parts{width:100%;border-collapse:collapse;margin-top:8px;font-size:13.5px}
+.parts td{padding:3px 0;border-bottom:1px solid #f0eee8;color:var(--ink)}
+.parts td.v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;padding-left:12px}
+.parts td.v.p{color:var(--good)}.parts td.v.n{color:var(--warn)}
+.tag.conf{background:#fff7e6;color:var(--warn)}
 .title{font-weight:600;font-size:15.5px;color:var(--ink);text-decoration:none;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .title:hover{text-decoration:underline}
 .facts{color:var(--soft);font-size:14px}
@@ -152,12 +156,13 @@ dialog::backdrop{background:rgba(20,20,10,.35)}
   <p>Co godzinę zbieram oferty najmu z serwisów: <span id="srcList"></span>. To samo mieszkanie wystawione w kilku miejscach pokazuję raz.</p>
   <h3>Zakładki</h3>
   <ul>
-    <li><b>Dla Ciebie</b>: spełnia wszystkie Twoje warunki: do <span class="cBudget"></span> zł ze wszystkimi opłatami, <span class="cArea"></span>+ m², <span class="cRooms"></span> pokoje, nie parter, garaż, klimatyzacja i balkon.</li>
+    <li><b>Dla Ciebie</b>: spełnia wszystkie Twoje warunki: do <span class="cBudget"></span> zł ze wszystkimi opłatami, <span class="cArea"></span>+ m², <span class="cRooms"></span> pokoje, nie parter, garaż, balkon, klima (albo „do potwierdzenia”), poza Białołęką, Wawrem, Wesołą, Rembertowem i Targówkiem.</li>
     <li><b>Warte sprawdzenia</b>: wszystko się zgadza, ale ogłoszenie nie wspomina o jednej z rzeczy (najczęściej o klimie). Często po prostu jej nie wpisano, więc warto zapytać.</li>
     <li><b>Moje</b>: oferty, którym nadałeś status. Statusy przechodzą między urządzeniami, jeśli włączysz synchronizację.</li>
   </ul>
-  <h3>Wynik dopasowania (0–100)</h3>
-  <p>Startuje od 50 i rośnie za rzeczy, które są dla Ciebie ważne: nowy budynek (im nowszy, tym lepiej), cena niższa niż za podobne mieszkania w tej dzielnicy, brak prowizji, Żabka i siłownia blisko, piętro 2+, umeblowanie, zmywarka, pralka, prysznic, termin od stycznia. Spada za: starszy budynek, prowizję, mniej preferowaną dzielnicę, wannę, meblościankę, ciemne wnętrze i cenę ponad budżet. Każda karta mówi po ludzku, za co dostała punkty.</p>
+  <h3>Wartość dla Ciebie (w zł)</h3>
+  <p>Każda cecha ma cenę w złotówkach miesięcznie, ustaloną na podstawie Twoich wyborów w wywiadzie. Na przykład osobna sypialnia jest warta ok. +600 zł, każdy rok nowszy budynek (od 2010) ok. +45 zł, prawy brzeg Wisły −350 zł, a „od zaraz” zamiast od stycznia −900 zł. Prowizję rozkładam na 12 miesięcy. Liczba na karcie mówi, o ile oferta jest lepsza od typowej oferty spełniającej Twoje warunki, już po uwzględnieniu ceny. Pełne rozbicie jest w „Pokaż szczegóły”.</p>
+  <p>Klimatyzacji prawie nikt nie wpisuje, dlatego jej brak w opisie nie wyklucza oferty. Oferta dostaje wtedy znacznik „klima do potwierdzenia”, a rozstrzygnie to analiza zdjęć.</p>
   <h3>Słowniczek</h3>
   <dl id="glossary"></dl>
 </div></dialog>
@@ -197,7 +202,7 @@ const GLOSS = {
   "prowizja": "Jednorazowa opłata dla biura nieruchomości, zwykle 50–100% miesięcznego czynszu. Oferty „bez prowizji” jej nie mają.",
   "umowa okazjonalna": "Najczęstsza umowa najmu w Polsce. Podpisujesz u notariusza oświadczenie o dobrowolnym poddaniu się eksmisji i wskazujesz adres, pod który się wyprowadzisz. Koszt notariusza to zwykle kilkaset zł.",
   "najem instytucjonalny": "Mieszkania wynajmowane przez firmy, które mają całe budynki (np. LifeSpot, Vantage Rent, Resi4Rent). Zwykle nowe, bez prowizji, z jasnymi zasadami i obsługą na miejscu.",
-  "dopasowanie": "Ocena 0–100, jak bardzo oferta pasuje do Twoich potrzeb. Rozbicie widać po kliknięciu „Pokaż szczegóły”.",
+  "wartość dla ciebie": "Ile ta oferta jest dla Ciebie warta, w zł miesięcznie, w porównaniu z typową ofertą spełniającą Twoje warunki. +600 zł znaczy, że według Twoich preferencji to tak, jakby była o 600 zł tańsza od typowej. Wyliczone z Twoich wyborów w wywiadzie.",
 };
 const STATUSES = [["saved", "☆ Zapisane"], ["wrote", "✉ Napisałem"], ["viewing", "👁 Oglądam"], ["rejected", "✕ Odpada"]];
 const STATUS_LABEL = Object.fromEntries(STATUSES);
@@ -270,8 +275,8 @@ function render() {
   const TABS = [["fit", "Dla Ciebie", c.fit], ["near", "Warte sprawdzenia", c.near], ["mine", "Moje", c.mine]];
   $("#tabs").innerHTML = TABS.map(([k, l, n]) => `<button class="tab ${k === tab ? "on" : ""}" data-tab="${k}">${l}<b>${n}</b></button>`).join("");
   const hints = {
-    fit: "Spełniają wszystkie Twoje warunki. Na górze te, które pasują najlepiej.",
-    near: "Brakuje im jednej rzeczy w opisie (zwykle klimy). Warto zapytać właściciela.",
+    fit: "Spełniają Twoje warunki. Na górze te, które są dla Ciebie warte najwięcej w stosunku do ceny.",
+    near: "Ogłoszenie nie wspomina o garażu albo balkonie. Warto zapytać właściciela.",
     mine: "Oferty, którym nadałeś status. Kolejność: oglądam → napisałem → zapisane → odpada.",
   };
   $("#hint").textContent = hints[tab];
@@ -280,7 +285,7 @@ function render() {
   const s = $("#sort").value;
   const order = { viewing: 0, wrote: 1, saved: 2, rejected: 3 };
   const key = {
-    fit: a => -(a.score || 0), new: a => -Date.parse(a.first_seen || 0), cheap: a => a.total || 1e9, big: a => -(a.area || 0),
+    fit: a => -(a.surplus ?? -1e9), new: a => -Date.parse(a.first_seen || 0), cheap: a => a.total || 1e9, big: a => -(a.area || 0),
   }[s];
   r.sort((a, b) => tab === "mine" ? (order[st(a.id)] - order[st(b.id)]) || key(a) - key(b) : key(a) - key(b));
   const list = $("#list");
@@ -313,16 +318,18 @@ function card(a) {
     ["Wystawił", a.agency ? `${esc(a.agency)} (${term("prowizja", "możliwa prowizja")})` : "osoba prywatna / bez pośrednika"],
   ].filter(x => x[1]);
   const also = (a.dupes || []).map(d => safeUrl(d.url) ? `<a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(D.sources[d.source] || d.source)}</a>` : "").filter(Boolean);
-  const tags = [isNew(a) && !a.gone && '<span class="tag new">Nowe</span>', a.match && a.score >= 75 && '<span class="tag top">Top</span>',
+  const tags = [isNew(a) && !a.gone && '<span class="tag new">Nowe</span>', a.match && a.surplus >= 500 && '<span class="tag top">Top</span>',
+    (a.to_confirm || []).length && `<span class="tag conf">${esc(a.to_confirm.join(", "))} do potwierdzenia</span>`,
     a.price_drop > 0 && `<span class="tag">Taniej o ${zl(a.price_drop)}</span>`, a.source === "lifespot" && `<span class="tag">${term("najem instytucjonalny")}</span>`].filter(Boolean).join("");
-  const p = a.score ?? 0;
+  const sp = a.surplus ?? null;
+  const spTxt = sp == null ? "" : (sp >= 0 ? "+" : "−") + Math.abs(Math.round(sp)).toLocaleString("pl-PL") + " zł";
   return `<article class="card ${s === "rejected" || a.gone ? "dim" : ""}" id="c-${esc(a.id)}" data-id="${esc(a.id)}">
     <a class="ph" ${url ? `href="${esc(url)}" target="_blank" rel="noopener"` : ""} style="${photo ? `background-image:url('${esc(photo)}')` : ""}" aria-label="Zdjęcie oferty">
       ${photo ? "" : '<span class="noimg">brak zdjęcia</span>'}<div class="tags">${tags}</div></a>
     <div class="body">
       <div class="row1">
         <div class="price">${zl(a.total)} <span style="font-size:14px;font-weight:500;color:var(--soft)">/ mies. ${term("ze wszystkim")}</span><small>${breakdown}</small></div>
-        ${a.score != null && !a.gone ? `<div class="score" title="Dopasowanie do Twoich potrzeb"><b style="--p:${p}"><span>${p}</span></b><small>${term("dopasowanie")}</small></div>` : ""}
+        ${sp != null && !a.gone ? `<div class="score"><b class="${sp < 0 ? "neg" : ""}">${spTxt}</b><small>${term("wartość dla ciebie", "vs typowa oferta / mies.")}</small></div>` : ""}
       </div>
       <a class="title" ${url ? `href="${esc(url)}" target="_blank" rel="noopener"` : ""}>${esc(a.title || "Mieszkanie")}</a>
       <div class="facts">${facts.map(f => `<span>${esc(f)}</span>`).join("")}</div>
@@ -331,6 +338,9 @@ function card(a) {
       <button class="more" data-toggle>${all ? "Pokaż wszystkie plusy, minusy i szczegóły" : "Pokaż szczegóły"}</button>
       <div class="extra">
         <div class="why">${(a.pros || []).slice(3).map(x => `<div class="p">${esc(x)}</div>`).join("")}${(a.cons || []).slice(2).map(x => `<div class="c">${esc(x)}</div>`).join("")}</div>
+        ${(a.parts || []).length ? `<div style="margin-top:6px;color:var(--ink);font-weight:600">Skąd ta wartość</div>
+        <table class="parts">${a.parts.filter(p => p[1] && Math.abs(p[0]) > 1).map(([v, t]) => `<tr><td>${esc(t)}</td><td class="v ${v > 0 ? "p" : "n"}">${v > 0 ? "+" : "−"}${Math.abs(v)} zł</td></tr>`).join("")}
+        <tr><td><b>Razem względem typowej oferty</b></td><td class="v"><b>${esc(spTxt)}</b></td></tr></table>` : ""}
         <dl>${dl.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
       </div>
       <div class="foot">

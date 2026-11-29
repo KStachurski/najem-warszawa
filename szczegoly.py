@@ -12,9 +12,9 @@ CREATE TABLE IF NOT EXISTS details(
   id TEXT PRIMARY KEY, fetched TEXT, year INT, balcony INT, garage INT, garage_paid INT, ac INT,
   furnished INT, lift INT, floor INT, lat REAL, lon REAL, exact INT, desc TEXT);
 """
-V = 3  # wersja schematu szczegółów – starsze wpisy są doczytywane ponownie
+V = 4  # wersja schematu szczegółów – starsze wpisy są doczytywane ponownie
 EXTRA_COLS = {"dishwasher": "INT", "washer": "INT", "free_from": "TEXT", "shower": "INT", "bath": "INT",
-              "wallunit": "INT", "bright": "INT", "dark": "INT", "modern": "INT", "deposit": "REAL", "storage": "INT", "admin": "REAL", "v": "INT"}
+              "wallunit": "INT", "bright": "INT", "dark": "INT", "modern": "INT", "deposit": "REAL", "storage": "INT", "admin": "REAL", "building_type": "TEXT", "floors_total": "INT", "closed": "INT", "v": "INT"}
 MONTHS = {"stycz": 1, "lut": 2, "mar": 3, "kwie": 4, "maj": 5, "czerw": 6, "lip": 7, "sierp": 8, "wrze": 9,
           "paźdz": 10, "pazdz": 10, "listop": 11, "grud": 12}
 TEXT = {
@@ -146,6 +146,12 @@ def otodom_detail(fetch, url):
         ex["deposit"] = float(ch["deposit"])
     if extras & {"basement", "usable_room"}:
         ex["storage"] = 1
+    bt = (tg.get("Building_type") or [None])[0]
+    ex["building_type"] = {"apartment": "apartamentowiec", "block": "blok", "tenement": "kamienica", "house": "dom",
+                           "loft": "loft", "infill": "plomba"}.get(bt, bt)
+    ex["floors_total"] = int(tg["Building_floors_num"]) if str(tg.get("Building_floors_num", "")).isdigit() else None
+    sec = set(tg.get("Security_types") or [])
+    ex["closed"] = 1 if "closed_area" in sec or re.search(CLOSED, text, re.I) else 0
     return {
         **ex,
         "year": year,
@@ -165,6 +171,8 @@ def olx_detail(r):
     text = f"{r['title']} {r['desc'] or ''}"
     return {
         **text_extras(text),
+        "building_type": building_from_text(text), "floors_total": floors_from_text(text),
+        "closed": 1 if re.search(CLOSED, text, re.I) else 0,
         "year": text_year(text),
         "balcony": text_flag("balcony", text),
         "garage": text_flag("garage", text),
@@ -176,6 +184,26 @@ def olx_detail(r):
         "lat": r["lat"], "lon": r["lon"], "exact": 0,  # OLX podaje lokalizację przybliżoną
         "desc": None,
     }
+
+
+CLOSED = r"zamknięt\w*\s+osiedl|osiedl\w*\s+zamknięt|ogrodzon\w*\s+osiedl|ochron\w*\s+24|recepcj|concierge|portier"
+
+
+def building_from_text(text):
+    t = text.lower()
+    m = re.search(r"typ budynku\s*:?\s*(apartamentowiec|blok|kamienica|dom|loft|plomba)", t)
+    if m:
+        return m.group(1)
+    if re.search(r"apartamentow", t):
+        return "apartamentowiec"
+    if re.search(r"kamienic", t):
+        return "kamienica"
+    return None
+
+
+def floors_from_text(text):
+    m = re.search(r"Liczba pięter\w*\s*(?:w budynku)?\s*:?\s*(\d+)", text) or re.search(r"piętro\s*\d+\s*(?:/|z)\s*(\d+)", text, re.I)
+    return int(m.group(1)) if m else None
 
 
 def generic_detail(fetch, r):
@@ -194,6 +222,8 @@ def generic_detail(fetch, r):
         "floor": z["floor"] if z["floor"] is not None else r["floor"],
         "lat": z["lat"], "lon": z["lon"], "exact": 1 if z["lat"] else 0,
         "admin": z["admin"], "desc": z["desc"][:5000],
+        "building_type": building_from_text(text), "floors_total": floors_from_text(text),
+        "closed": 1 if re.search(CLOSED, text, re.I) else 0,
     }
 
 
@@ -271,6 +301,61 @@ def load_pois(max_age_days=14):
     return p
 
 
+NOISE_FILE = ROOT / "noise_cache.json"
+
+
+def load_noise(max_age_days=30):
+    """Odcinki dużych ulic, torów i tramwajów w Warszawie (OpenStreetMap), siatka do szybkiego szukania."""
+    if NOISE_FILE.exists():
+        p = json.loads(NOISE_FILE.read_text(encoding="utf-8"))
+        if datetime.fromisoformat(p["ts"]) > datetime.now() - timedelta(days=max_age_days):
+            return p["grid"]
+    s, w, n, e = WARSAW_BBOX
+    q = (f'[out:json][timeout:180];(way["highway"~"^(motorway|trunk|primary)$"]({s},{w},{n},{e});'
+         f'way["railway"~"^(rail|tram)$"]["service"!~"."]({s},{w},{n},{e}););out geom;')
+    els = None
+    for endpoint in ("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter",
+                     "https://maps.mail.ru/osm/tools/overpass/api/interpreter"):
+        try:
+            req = urllib.request.Request(endpoint, data=urllib.parse.urlencode({"data": q}).encode(),
+                                         headers={"User-Agent": "warsaw-rent-tracker/1.0"})
+            els = json.loads(urllib.request.urlopen(req, timeout=240).read())["elements"]
+            break
+        except Exception as ex:
+            print("  ! OpenStreetMap (hałas):", endpoint, ex)
+    if els is None:
+        return json.loads(NOISE_FILE.read_text(encoding="utf-8"))["grid"] if NOISE_FILE.exists() else {}
+    grid = {}
+    for el in els:
+        g = el.get("geometry") or []
+        for a, b in zip(g, g[1:]):
+            seg = [round(a["lat"], 6), round(a["lon"], 6), round(b["lat"], 6), round(b["lon"], 6)]
+            for key in {f"{int(a['lat'] * 200)}:{int(a['lon'] * 120)}", f"{int(b['lat'] * 200)}:{int(b['lon'] * 120)}"}:
+                grid.setdefault(key, []).append(seg)
+    NOISE_FILE.write_text(json.dumps({"ts": datetime.now().isoformat(timespec="seconds"), "grid": grid}), encoding="utf-8")
+    print(f"  OpenStreetMap: {len(els)} ulic/torów do oceny hałasu")
+    return grid
+
+
+def noise_dist(lat, lon, grid):
+    """Odległość (m) do najbliższej dużej ulicy / torów; komórki siatki ok. 550 m."""
+    gy, gx = int(lat * 200), int(lon * 120)
+    best = None
+    k = math.cos(math.radians(lat))
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            for a_lat, a_lon, b_lat, b_lon in grid.get(f"{gy + dy}:{gx + dx}", []):
+                # rzut punktu na odcinek w układzie lokalnym (metry)
+                ax, ay = (a_lon - lon) * 111320 * k, (a_lat - lat) * 110540
+                bx, by = (b_lon - lon) * 111320 * k, (b_lat - lat) * 110540
+                dx_, dy_ = bx - ax, by - ay
+                L = dx_ * dx_ + dy_ * dy_
+                t = 0 if L == 0 else max(0, min(1, -(ax * dx_ + ay * dy_) / L))
+                d = math.hypot(ax + t * dx_, ay + t * dy_)
+                best = d if best is None or d < best else best
+    return round(best) if best is not None else None
+
+
 def dist_m(a_lat, a_lon, b_lat, b_lon):
     k = math.pi / 180
     x = (b_lon - a_lon) * k * math.cos((a_lat + b_lat) / 2 * k)
@@ -308,6 +393,8 @@ def basic_ok(r, c):
         return False
     if c.get("max_deposit_pln") and (r.get("deposit") or 0) > c["max_deposit_pln"]:
         return False
+    if r["district"] in c.get("excluded_districts", []):
+        return False
     return True
 
 
@@ -317,7 +404,7 @@ LABELS = {"garage": "garaż", "ac": "klima", "balcony": "balkon", "furnished": "
 def apply(r, det, pois, crit):
     """Uzupełnia ofertę o cechy, odległości i wynik dopasowania („fit”)."""
     if det:
-        for k in ("year", "balcony", "garage", "garage_paid", "ac", "lift", "dishwasher", "washer", "free_from", "shower", "bath", "wallunit", "bright", "dark", "modern", "deposit", "storage"):
+        for k in ("year", "balcony", "garage", "garage_paid", "ac", "lift", "dishwasher", "washer", "free_from", "shower", "bath", "wallunit", "bright", "dark", "modern", "deposit", "storage", "building_type", "floors_total", "closed"):
             r[k] = det[k]
         if det["furnished"] is not None:
             r["furnished"] = det["furnished"]
@@ -329,23 +416,28 @@ def apply(r, det, pois, crit):
         if not r["no_fee"] and re.search(r"bez\s+prowizji", text, re.I):
             r["no_fee"] = True
     else:
-        for k in ("year", "balcony", "garage", "garage_paid", "ac", "lift", "dishwasher", "washer", "free_from", "shower", "bath", "wallunit", "bright", "dark", "modern", "deposit", "storage"):
+        for k in ("year", "balcony", "garage", "garage_paid", "ac", "lift", "dishwasher", "washer", "free_from", "shower", "bath", "wallunit", "bright", "dark", "modern", "deposit", "storage", "building_type", "floors_total", "closed"):
             r[k] = None
         lat, lon = r["lat"], r["lon"]
         r["loc_exact"] = False
     r["detailed"] = det is not None
-    r["zabka_m"] = r["gym_m"] = r["gym_name"] = r["shop_m"] = r["shop_name"] = None
+    r["zabka_m"] = r["gym_m"] = r["gym_name"] = r["shop_m"] = r["shop_name"] = r["noise_m"] = None
     if lat and lon:
         r["shop_m"], r["shop_name"] = nearest(lat, lon, pois.get("shop", []))
+        r["noise_m"] = noise_dist(lat, lon, pois.get("noise") or {})
         r["zabka_m"], _ = nearest(lat, lon, pois.get("zabka", []))
         r["gym_m"], r["gym_name"] = nearest(lat, lon, pois.get("gym", []))
 
     ok = basic_ok(r, crit)
-    missing = [LABELS[k] for k in crit.get("require", []) if r.get(k) != 1]
+    req = crit.get("require", [])
+    soft_unknown = set(crit.get("confirm_later", []))      # np. klima – rozstrzygną zdjęcia
+    denied = [LABELS[k] for k in req if r.get(k) == 0]     # ogłoszenie mówi wprost, że nie ma
+    missing = [LABELS[k] for k in req if r.get(k) is None and k not in soft_unknown]
+    r["to_confirm"] = [LABELS[k] for k in req if r.get(k) is None and k in soft_unknown]
     r["missing"] = missing
-    r["basic_ok"] = ok
-    r["match"] = ok and not missing
-    r["near"] = ok and len(missing) == 1
+    r["basic_ok"] = ok and not denied
+    r["match"] = r["basic_ok"] and not missing
+    r["near"] = r["basic_ok"] and len(missing) == 1
 
     # wynik dopasowania 0–100+: im wyżej, tym lepiej pasuje do profilu
     f, why = 50.0, []
@@ -410,9 +502,9 @@ def apply(r, det, pois, crit):
     r["fit_why"] = why
     r["over_budget"] = over > 0
     r["lat"], r["lon"] = lat, lon
-    r["pros"], r["cons"] = explain(r, crit)
-    if over > 0 and r["fit"] < crit.get("stretch_min_fit", 999):
-        r["match"] = r["near"] = r["basic_ok"] = False
+    apply_value(r, crit, {**DEFAULT_W, **(crit.get("value") or {})})
+    r["fit"] = r["surplus"]
+    r["_over"] = over
 
 
 # ---------------------------------------------------------------- wyjaśnienia prostym językiem
@@ -502,3 +594,143 @@ def explain(r, crit):
     pros.sort(key=lambda x: -x[0])
     cons.sort(key=lambda x: -x[0])
     return [p[1] for p in pros], [c[1] for c in cons]
+
+
+# ---------------------------------------------------------------- model „wartość dla Ciebie” (zł / miesiąc)
+CENTER = (52.2319, 21.0067)  # Rondo ONZ / Centrum
+RIGHT_BANK = {"Praga-Południe", "Praga-Północ", "Targówek", "Białołęka", "Rembertów", "Wawer", "Wesoła"}
+DEFAULT_W = {
+    "baseline": 3500,                 # punkt odniesienia: „przeciętne mieszkanie spełniające warunki”
+    "year_from": 2010, "year_per": 45, "year_2000s": -100, "year_old": -300, "year_unknown": -50,
+    "apartamentowiec": 120, "closed": 100, "kamienica": -150,
+    "two_rooms": 600, "per_m2_over_30": 15,
+    "floor_1": -60, "floor_high": 40, "top_floor": 80,
+    "right_bank": -350, "km_free": 2, "per_km": -100, "km_cap": -800, "noise_near": -100, "noise_mid": -50,
+    "modern": 250, "bright": 100, "dark": -250, "wallunit": -300,
+    "furnished": 200, "unfurnished": -300, "dishwasher": 80, "washer": 60, "shower": 100, "bath": -100,
+    "zabka_near": 60, "zabka_mid": 30, "gym_near": 60, "gym_mid": 30, "shop_near": 30,
+    "fee_months": 12, "garage_cost": 250,
+    "avail_now": -900, "avail_dec": -250, "avail_late": -400, "avail_unknown": -300,
+    "ac_unknown": -150,
+}
+
+
+def km_to_center(lat, lon):
+    return dist_m(lat, lon, *CENTER) / 1000 if lat and lon else None
+
+
+def value_model(r, crit, W):
+    """Zwraca listę (zł, opis) – składniki wartości mieszkania dla użytkownika."""
+    parts = []
+    add = lambda v, txt: parts.append((round(v), txt)) if round(v) else None
+    y = r.get("year")
+    if y and y >= W["year_from"]:
+        add((y - W["year_from"]) * W["year_per"], f"Budynek z {y} r.")
+    elif y and y >= 2000:
+        add(W["year_2000s"], f"Budynek z {y} r. (starszy)")
+    elif y:
+        add(W["year_old"], f"Stary budynek ({y} r.)")
+    else:
+        add(W["year_unknown"], "Ogłoszenie nie podaje roku budowy")
+    bt = r.get("building_type")
+    if bt == "apartamentowiec":
+        add(W["apartamentowiec"], "Apartamentowiec")
+    elif bt == "kamienica":
+        add(W["kamienica"], "Kamienica")
+    if r.get("closed"):
+        add(W["closed"], "Zamknięte / strzeżone osiedle")
+    if r["rooms"] and r["rooms"] >= 2:
+        add(W["two_rooms"], "Osobna sypialnia (2 pokoje)")
+    if r["area"] and r["area"] > 30:
+        add(min(r["area"] - 30, 25) * W["per_m2_over_30"], f"{r['area']:.0f} m² – więcej miejsca")
+    f, ft = r.get("floor"), r.get("floors_total")
+    if f == 1:
+        add(W["floor_1"], "1. piętro")
+    elif f is not None and ft and f >= ft and f >= 2:
+        add(W["top_floor"], "Ostatnie piętro – nikt nad głową")
+    elif f is not None and 6 <= f < 99:
+        add(W["floor_high"], f"Wysoko ({f}. piętro)")
+    # lokalizacja: brzeg Wisły + odległość od centrum
+    if r["district"] in RIGHT_BANK:
+        add(W["right_bank"], f"Prawy brzeg ({r['district']})")
+    km = km_to_center(r.get("lat"), r.get("lon"))
+    if km is not None and km > W["km_free"]:
+        add(max(W["km_cap"], (km - W["km_free"]) * W["per_km"]), f"{km:.0f} km od centrum")
+    nm = r.get("noise_m")
+    if nm is not None and r.get("loc_exact"):
+        if nm <= 50:
+            add(W["noise_near"], f"Ruchliwa ulica / tory / tramwaj ok. {nm} m od budynku")
+        elif nm <= 100:
+            add(W["noise_mid"], f"Ruchliwa ulica / tory ok. {nm} m od budynku")
+    # wnętrze (z opisu; po analizie zdjęć – z zdjęć)
+    if r.get("photo_quality") is not None:
+        add(r["photo_quality"], r.get("photo_quality_txt") or "Wnętrze ocenione na zdjęciach")
+    else:
+        if r.get("modern"):
+            add(W["modern"], "Opis: nowoczesne / wysoki standard")
+        if r.get("bright"):
+            add(W["bright"], "Opis: jasne, duże okna")
+        if r.get("dark"):
+            add(W["dark"], "Opis: ciemne wnętrze")
+        if r.get("wallunit"):
+            add(W["wallunit"], "Meblościanka")
+    if r.get("furnished") == 1:
+        add(W["furnished"], "Umeblowane")
+    elif r.get("furnished") == 0:
+        add(W["unfurnished"], "Nieumeblowane – trzeba kupić meble")
+    if r.get("dishwasher"):
+        add(W["dishwasher"], "Zmywarka")
+    if r.get("washer"):
+        add(W["washer"], "Pralka")
+    if r.get("shower"):
+        add(W["shower"], "Prysznic")
+    elif r.get("bath"):
+        add(W["bath"], "Wanna zamiast prysznica")
+    z, g, sh = r.get("zabka_m"), r.get("gym_m"), r.get("shop_m")
+    if z is not None:
+        add(W["zabka_near"] if z <= 300 else W["zabka_mid"] if z <= 600 else 0, f"Żabka ok. {walk(z)} min pieszo")
+    if g is not None:
+        add(W["gym_near"] if g <= 500 else W["gym_mid"] if g <= 1000 else 0, f"Siłownia ok. {walk(g)} min pieszo")
+    if sh is not None and sh <= 500:
+        add(W["shop_near"], f"{r.get('shop_name') or 'Supermarket'} ok. {walk(sh)} min pieszo")
+    # koszty, których nie widać w cenie
+    if not r["no_fee"] and r.get("agency"):
+        add(-r["price"] / W["fee_months"], f"Prowizja biura (ok. {r['price']:.0f} zł jednorazowo, rozłożona na rok)")
+    if r.get("garage_paid"):
+        add(-W["garage_cost"], f"Garaż płatny osobno (przyjmuję ok. {W['garage_cost']} zł)")
+    # termin
+    mv = crit.get("move_in") or {}
+    ff = r.get("free_from")
+    if not ff:
+        add(W["avail_unknown"], "Ogłoszenie nie podaje terminu – zapytaj, czy od stycznia")
+    elif mv and ff < mv.get("soft_from", mv["from"]):
+        add(W["avail_now"], "Dostępne od zaraz – trzeba by płacić już za grudzień albo negocjować start od stycznia")
+    elif mv and ff < mv["from"]:
+        add(W["avail_dec"], f"Dostępne od {ff} – kilka dni przed Twoim terminem")
+    elif mv and ff > mv["to"]:
+        add(W["avail_late"], f"Dostępne dopiero od {ff}")
+    elif mv:
+        add(0, "")
+        parts.append((1, f"Dostępne od {ff} – pasuje do Twojego terminu"))
+    if r.get("ac") is None:
+        add(W["ac_unknown"], "Klimatyzacja do potwierdzenia")
+    return parts
+
+
+def apply_value(r, crit, W):
+    parts = value_model(r, crit, W)
+    bonus = sum(v for v, _ in parts)
+    r["worth"] = round(W["baseline"] + bonus, -1)
+    r["surplus"] = round(r["worth"] - r["total"], -1)
+    r["parts"] = sorted(parts, key=lambda p: -abs(p[0]))
+    r["pros"] = [f"{t} (+{v} zł)" if v > 1 else t for v, t in r["parts"] if v > 0 and t]
+    r["cons"] = [f"{t} ({v} zł)" for v, t in r["parts"] if v < 0 and t]
+    # informacje bez wyceny
+    if r["suspect"]:
+        r["cons"].insert(0, "Cena podejrzanie niska jak na rynek – sprawdź, czy to nie błąd albo przynęta")
+    if r.get("over_budget"):
+        r["cons"].insert(0, f"{r['total'] - crit['max_total_pln']:.0f} zł ponad budżet – pokazuję, bo reszta jest bardzo dobra")
+    for m in r.get("missing") or []:
+        r["cons"].append(f"Ogłoszenie nie wspomina o: {m} – dopytaj")
+    if r.get("admin_est") is not None:
+        r["cons"].append(f"Czynsz administracyjny nie jest podany – przyjąłem ok. {r['admin_est']:.0f} zł")
