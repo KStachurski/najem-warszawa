@@ -29,7 +29,9 @@ Na podstawie WYŁĄCZNIE zdjęć oceń:
 - bathroom: co widać w łazience.
 - desk: czy zmieści się biurko 160×80 z krzesłem bez przemeblowania (tak_w_salonie / tak_w_sypialni / ciasno / nie / nie_wiadomo).
 - renders_only: true, jeśli zdjęcia to wizualizacje 3D, a nie prawdziwe zdjęcia.
-- red_flags: konkretne problemy widoczne na zdjęciach (np. wilgoć, pęknięcia, okno na ścianę sąsiada, brak okna w kuchni). Pusta lista, jeśli brak.
+- red_flags: tylko FIZYCZNE usterki lub wady widoczne na zdjęciach (np. wilgoć, grzyb, pęknięcia, odpadający tynk, uszkodzone płytki,
+  okno na ścianę sąsiada). NIE wpisuj tu braku klimatyzacji, braku zdjęć jakiegoś pomieszczenia ani meblościanki – te rzeczy mają
+  swoje pola. Pusta lista, jeśli brak usterek.
 - summary: 1–2 zdania po polsku dla najemcy, konkretnie (co widać, co dobre, co słabe).
 Nie zgaduj – jeśli czegoś nie widać, wybierz odpowiedź „nie wiadomo” / „nie_widac”."""
 
@@ -135,7 +137,7 @@ def analyze_one(client, model, r, urls):
     content.append({"type": "text", "text": PROMPT.format(title=r["title"], area=r["area"], rooms=r["rooms"])})
     resp = client.messages.create(
         model=model,
-        max_tokens=4000,
+        max_tokens=8000,
         output_config={"effort": "low", "format": {"type": "json_schema", "schema": OUTPUT_SCHEMA}},
         messages=[{"role": "user", "content": content}],
     )

@@ -28,7 +28,8 @@ ROOMS = {"ONE": 1, "TWO": 2, "THREE": 3, "FOUR": 4, "FIVE": 5, "SIX": 6, "SEVEN"
 FLOORS = {"CELLAR": -1, "GROUND": 0, "FIRST": 1, "SECOND": 2, "THIRD": 3, "FOURTH": 4, "FIFTH": 5, "SIXTH": 6,
           "SEVENTH": 7, "EIGHTH": 8, "NINTH": 9, "TENTH": 10, "ABOVE_TENTH": 11, "GARRET": 99}
 ROOM_AD = re.compile(r"\bpok[oó]j\s+(w|do|dla|jedno|dwu|z)\b|\b(room|stancja|miejsce\s+w|współlokator|wspollokator)\b", re.I)
-SHORT_TERM = re.compile(r"\b(na\s+doby|doba|nocleg|krótkoterminow|krotkoterminow|apartament\s+na\s+dni)\b", re.I)
+SHORT_TERM = re.compile(r"\b(na\s+doby|doba|nocleg|krótkoterminow|krotkoterminow|apartament\s+na\s+dni|na\s+tydzień|tygodniowo)\b|"
+                        r"посуточно|по\s*суткам|понедельно|подобово|щотижня|short[\s-]*term|\bdaily\b|\bweekly\b", re.I)
 NO_FEE = re.compile(r"bez\s+prowizji|bezpośrednio|bezposrednio|od\s+właściciela|od\s+wlasciciela", re.I)
 
 
