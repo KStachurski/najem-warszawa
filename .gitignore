@@ -5,3 +5,4 @@ site/
 *.log
 log.txt
 __pycache__/
+vantage_cache.json

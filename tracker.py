@@ -11,6 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import szczegoly as sz
 import zrodla
+zrodla.VANTAGE_CACHE = Path(__file__).parent / "vantage_cache.json"
 
 ROOT = Path(__file__).parent
 DB = ROOT / "rynek.db"
@@ -408,7 +409,7 @@ UI_FIELDS = ["id", "source", "url", "title", "price", "admin", "admin_est", "tot
              "loc_exact", "zabka_m", "gym_m", "shop_m", "free_from", "deposit", "dupes", "over_budget", "garage",
              "garage_paid", "ac", "balcony", "furnished", "dishwasher", "washer", "lift"]
 SOURCE_NAMES = {"otodom": "Otodom", "olx": "OLX", "morizon": "Morizon/Gratka", "nieruchomosci-online": "Nieruchomości-online",
-                "domiporta": "Domiporta", "adresowo": "Adresowo", "lifespot": "LifeSpot"}
+                "domiporta": "Domiporta", "adresowo": "Adresowo", "lifespot": "LifeSpot", "vantage": "Vantage Rent"}
 
 
 def report(c):

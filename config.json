@@ -44,14 +44,16 @@
       "nieruchomosci-online": 60,
       "domiporta": 80,
       "adresowo": 40,
-      "lifespot": 1
+      "lifespot": 1,
+      "vantage": 150
     },
     "quick_pages": {
       "morizon": 3,
       "nieruchomosci-online": 2,
       "domiporta": 2,
       "adresowo": 2,
-      "lifespot": 1
+      "lifespot": 1,
+      "vantage": 12
     }
   },
   "deal": {

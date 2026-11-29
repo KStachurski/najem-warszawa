@@ -26,7 +26,8 @@ AREAS = {
     "choszczowka": "Białołęka", "wawer": "Wawer", "anin": "Wawer", "falenica": "Wawer", "marysin": "Wawer", "miedzeszyn": "Wawer",
     "wesola": "Wesoła", "stara-milosna": "Wesoła", "rembertow": "Rembertów", "praga": "Praga-Północ",
     "miedzylesie": "Wawer", "radosc": "Wawer", "ostrobramska": "Praga-Południe", "pustelnicka": "Praga-Południe",
-    "postepu": "Mokotów", "wyczolki": "Ursynów", "zielona-bialoleka": "Białołęka", "kepa-zawadowska": "Wilanów",
+    "postepu": "Mokotów", "pohoskiego": "Mokotów", "bialej-floty": "Mokotów", "woronicza": "Mokotów", "tasmowa": "Mokotów",
+    "suwak": "Mokotów", "stepkarska": "Mokotów", "sluzewska": "Mokotów", "domaniewska": "Mokotów", "wyczolki": "Ursynów", "zielona-bialoleka": "Białołęka", "kepa-zawadowska": "Wilanów",
 }
 
 
@@ -365,3 +366,122 @@ def detail(fetch, r):
     return {"desc": desc[:5000], "table": table, "lat": lat, "lon": lon,
             "admin": num(admin.group(1)) if admin else None, "year": int(year.group(1)) if year else None,
             "floor": floor_from(floor.group(1)) if floor else None}
+
+
+# ---------------------------------------------------------------- Vantage Rent (najem instytucjonalny) – przez publiczną sitemapę
+VANTAGE_CACHE = None  # ustawiane przez tracker: ścieżka do vantage_cache.json
+MONTHS_PL = {"stycznia": 1, "lutego": 2, "marca": 3, "kwietnia": 4, "maja": 5, "czerwca": 6, "lipca": 7, "sierpnia": 8,
+             "września": 9, "października": 10, "listopada": 11, "grudnia": 12}
+
+
+def vantage_parse(url, t):
+    x = re.sub(r"\s+", " ", strip_html(t))
+    i = x.find("Strona główna Lokale")
+    if i < 0:
+        return None
+    x = x[i:i + 6000]
+    city = re.search(r"\s(Warszawa|Kraków|Wrocław|Poznań|Gdańsk|Łódź|Katowice|Gdynia),\s*(?:ul\.|al\.|pl\.|os\.)?\s*([^O]{2,50}?) Opłata", x)         or re.search(r"\s(Warszawa|Kraków|Wrocław|Poznań|Gdańsk|Łódź|Katowice|Gdynia)()\b", x)
+    price = re.search(r"Opłata za lokal (\d[\d ]{2,6}) PLN", x)
+    if not city or not price:
+        return {"city": city.group(1) if city else None}
+    area = re.search(r"Metraż: ([\d.,]+)", x)
+    rooms = re.search(r"Liczba pomieszczeń: (\d+)", x)
+    floor = re.search(r"Piętro: (-?\d+)", x)
+    avail = re.search(r"Dostępny od:? (Od zaraz|Już wkrótce|\d{1,2} \w+ \d{4})", x)
+    admin = re.search(r"Opłata administracyjna (\d[\d ]{1,5})", x)
+    desc = re.search(r"Opis lokalu (.*?)(?:Kalkulator Prezentowany|Zapytaj doradcę|$)", x[x.find("Opis lokalu") + 1:] if "Opis lokalu" in x else "")
+    og = re.search(r'<meta property="og:image" content="(https://[^"]+)"', t)
+    lat = re.search(r'data-lat="(5\d\.\d+)"[^>]*data-lng="(\d\d\.\d+)"', t) or re.search(r'"lat":\s*"?(5\d\.\d+)"?,\s*"lng":\s*"?(\d\d\.\d+)', t)
+    free = None
+    if avail:
+        a = avail.group(1)
+        if a == "Od zaraz":
+            free = time.strftime("%Y-%m-%d")
+        elif a != "Już wkrótce":
+            d, mon, y = a.split()
+            if mon in MONTHS_PL:
+                free = f"{y}-{MONTHS_PL[mon]:02d}-{int(d):02d}"
+    title = re.search(r"Strona główna Lokale \S+ (.+?) " + city.group(1), x)
+    return {"city": city.group(1), "street": (city.group(2) or "").strip() or None, "price": num(price.group(1)), "admin": num(admin.group(1)) if admin else None,
+            "area": num(area.group(1)), "rooms": int(rooms.group(1)) if rooms else None, "floor": int(floor.group(1)) if floor else None,
+            "avail": avail.group(1) if avail else None, "free_from": free, "photo": og.group(1) if og else None,
+            "lat": float(lat.group(1)) if lat else None, "lon": float(lat.group(2)) if lat else None,
+            "title": re.sub(r"^\S+–\S+\s+", "", title.group(1)) if title else None, "desc": (desc.group(1) if desc else "")[:2000]}
+
+
+def vantage(fetch, max_pages, delay, log=print):
+    """max_pages tutaj = limit pobranych stron lokali w jednym uruchomieniu (reszta w kolejnych)."""
+    cache = {}
+    if VANTAGE_CACHE and VANTAGE_CACHE.exists():
+        cache = json.loads(VANTAGE_CACHE.read_text(encoding="utf-8"))
+    units_c, cities = cache.setdefault("units", {}), cache.setdefault("cities", {})
+    idx = fetch("https://vantagerent.pl/sitemap_index.xml") or ""
+    units = []
+    for m in re.findall(r"<loc>([^<]+local-sitemap[^<]*)</loc>", idx):
+        units += re.findall(r"<url>\s*<loc>([^<]+)</loc>\s*<lastmod>([^<]+)</lastmod>", fetch(m) or "")
+    if not units:
+        log("  ! Vantage: pusta sitemapa")
+        return []
+    pref = lambda u: re.sub(r"-\d.*$", "", u.rstrip("/").split("/")[-1])
+    budget = max_pages * 10
+    now = time.time()
+    # 1) rozpoznaj miasto dla nowych ulic (sprawdź kilka najnowszych lokali)
+    groups = {}
+    for u, l in units:
+        groups.setdefault(pref(u), []).append((l, u))
+    for p, lst in groups.items():
+        known = cities.get(p)
+        if isinstance(known, str):
+            continue  # miasto ustalone
+        if isinstance(known, (int, float)) and now - known < 7 * 86400:
+            continue  # nie udało się ustalić niedawno – spróbuj za tydzień
+        cities[p] = now
+        for l, u in sorted(lst, reverse=True)[:8]:
+            t = fetch(u)
+            budget -= 1
+            time.sleep(delay)
+            d = vantage_parse(u, t) if t else None
+            if d and d.get("city"):
+                cities[p] = d["city"]
+                break
+    # 2) lokale w Warszawie: pobierz nowe / zmienione / dawno sprawdzone (dostępne co 2 dni, niedostępne co 7)
+    todo = []
+    for u, l in units:
+        if cities.get(pref(u)) != "Warszawa":
+            continue
+        c = units_c.get(u)
+        age = now - (c or {}).get("checked", 0)
+        if not c or c.get("lastmod") != l or age > (2 if c.get("live") else 7) * 86400:
+            todo.append((0 if not c else 1 if c.get("lastmod") != l else 2, -age, u, l))
+    todo.sort()
+    fetched = 0
+    for _, _, u, l in todo:
+        if budget <= 0:
+            break
+        t = fetch(u)
+        budget -= 1
+        fetched += 1
+        d = vantage_parse(u, t) if t else None
+        units_c[u] = {"lastmod": l, "checked": now, "live": bool(d and d.get("price")), "d": d if d and d.get("price") else None}
+        time.sleep(delay)
+    if VANTAGE_CACHE:
+        VANTAGE_CACHE.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
+    out = []
+    for u, c in units_c.items():
+        d = c.get("d")
+        if not c.get("live") or not d:
+            continue
+        slug = u.rstrip("/").split("/")[-1]
+        extra = "Dostępne „już wkrótce” – zapytaj o dokładny termin. " if d.get("avail") == "Już wkrótce" else ""
+        out.append(ad(id=f"vantage:{slug}", source="vantage", url=u, title=f"Vantage Rent · {d.get('title') or d['street'] or slug} · {d['area']} m²",
+                      price=d["price"], admin=d.get("admin"), area=d["area"], rooms=d["rooms"], floor=d["floor"],
+                      district=district_from(d["street"] or "", slug), street=d["street"], private=1,
+                      agency="Vantage Rent (najem instytucjonalny)", photo=d.get("photo"), lat=d.get("lat"), lon=d.get("lon"),
+                      desc=f"Najem instytucjonalny Vantage Rent – bez prowizji. {extra}{d.get('desc') or ''}"))
+    left = sum(1 for x in todo) - fetched
+    log(f"  Vantage: {len(out)} wolnych lokali w Warszawie (sprawdzono {fetched} stron, w kolejce {max(0, left)}; "
+        f"ulice w Warszawie: {sorted(p for p, c in cities.items() if c == 'Warszawa')})")
+    return out
+
+
+SOURCES["vantage"] = vantage
