@@ -8,3 +8,4 @@ __pycache__/
 vantage_cache.json
 noise_cache.json
 data/
+.claude/
