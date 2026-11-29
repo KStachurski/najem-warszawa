@@ -1,0 +1,7 @@
+rynek.db
+poi_cache.json
+dashboard.html
+site/
+*.log
+log.txt
+__pycache__/

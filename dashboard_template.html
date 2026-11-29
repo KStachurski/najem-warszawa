@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Najem Warszawa</title>
+<style>
+:root{--bg:#f6f5f2;--card:#fff;--ink:#1d1d1b;--mute:#6b6a65;--line:#e4e2dc;--acc:#1f6f5c;--accbg:#e3f1ec;--warn:#b4531a;--warnbg:#fbeee4;--blue:#2457a6;--bluebg:#e6eefb}
+@media (prefers-color-scheme:dark){:root{--bg:#151513;--card:#1f1f1c;--ink:#ecebe6;--mute:#9b9a93;--line:#33322e;--acc:#5cc6a6;--accbg:#173a30;--warn:#f0a06a;--warnbg:#3e2617;--blue:#8db4f2;--bluebg:#1b2a44}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{padding:20px 24px 8px;max-width:1400px;margin:auto}
+h1{font-size:22px;margin:0 0 4px}
+.sub{color:var(--mute);font-size:13px}
+.kpis{display:flex;gap:12px;flex-wrap:wrap;margin:14px 0 4px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-width:130px}
+.kpi b{display:block;font-size:20px}
+.kpi span{color:var(--mute);font-size:12px}
+nav{display:flex;gap:6px;flex-wrap:wrap;max-width:1400px;margin:10px auto 0;padding:0 24px}
+nav button{border:1px solid var(--line);background:var(--card);color:var(--ink);padding:7px 13px;border-radius:999px;cursor:pointer;font:inherit}
+nav button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.filters{display:flex;gap:10px;flex-wrap:wrap;align-items:end;max-width:1400px;margin:12px auto;padding:0 24px}
+.filters label{display:flex;flex-direction:column;font-size:12px;color:var(--mute);gap:3px}
+.filters input,.filters select{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--ink);min-width:90px}
+.filters .chk{flex-direction:row;align-items:center;gap:6px;padding-bottom:7px}
+main{max-width:1400px;margin:auto;padding:0 24px 40px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+.card.fav{outline:2px solid var(--acc)}
+.ph{aspect-ratio:16/10;background:var(--line) center/cover no-repeat;position:relative}
+.badges{position:absolute;top:8px;left:8px;display:flex;gap:4px;flex-wrap:wrap}
+.b{font-size:11px;font-weight:600;padding:2px 7px;border-radius:6px;background:var(--card);color:var(--ink)}
+.b.deal{background:var(--accbg);color:var(--acc)}.b.fit{background:var(--ink);color:var(--bg)}
+.chips{display:flex;flex-wrap:wrap;gap:4px}.chip{font-size:11.5px;padding:1px 7px;border-radius:6px;border:1px solid var(--line);color:var(--mute)}
+.chip.y{border-color:var(--acc);color:var(--acc)}.chip.n{border-color:var(--warn);color:var(--warn)}
+.why{font-size:11.5px;color:var(--mute)}.b.new{background:var(--bluebg);color:var(--blue)}.b.drop{background:var(--warnbg);color:var(--warn)}
+.body{padding:10px 12px 12px;display:flex;flex-direction:column;gap:5px;flex:1}
+.t{font-weight:600;line-height:1.3;color:var(--ink);text-decoration:none;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.t:hover{text-decoration:underline}
+.price{font-size:19px;font-weight:700}
+.price small{font-size:12px;color:var(--mute);font-weight:400}
+.meta{color:var(--mute);font-size:12.5px}
+.bar{height:6px;border-radius:3px;background:var(--line);position:relative;margin:4px 0}
+.bar i{position:absolute;top:-3px;width:2px;height:12px;background:var(--ink)}
+.bar u{position:absolute;top:0;bottom:0;border-radius:3px;background:var(--acc)}
+.acts{display:flex;gap:6px;margin-top:auto;padding-top:6px}
+.acts button{flex:1;font:inherit;font-size:12px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:7px;padding:5px;cursor:pointer}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}
+th{font-size:12px;color:var(--mute);font-weight:600}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+.empty{color:var(--mute);padding:40px;text-align:center}
+.more{display:block;margin:18px auto;font:inherit;padding:8px 18px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+@media (max-width:600px){header,nav,.filters,main{padding-left:16px;padding-right:16px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Najem mieszkań · Warszawa</h1>
+  <div class="sub" id="sub"></div>
+  <div class="kpis" id="kpis"></div>
+</header>
+<nav id="tabs"></nav>
+<div class="filters">
+  <label>Maks. koszt/mies. <input id="fMax" type="number" step="100"></label>
+  <label>Min. m² <input id="fArea" type="number"></label>
+  <label>Pokoje <select id="fRooms"><option value="">dowolne</option><option>1</option><option>2</option><option>3</option><option value="4">4+</option></select></label>
+  <label>Dzielnica <select id="fDist"><option value="">wszystkie</option></select></label>
+  <label>Szukaj <input id="fQ" placeholder="np. balkon, Metro"></label>
+  <label>Sortuj <select id="fSort">
+    <option value="fit">Dopasowanie</option><option value="score">Wynik okazji</option><option value="new">Najnowsze</option>
+    <option value="total">Najtańsze</option><option value="ppm">Najtańsze za m²</option><option value="area">Największe</option></select></label>
+  <label class="chk"><input id="fPriv" type="checkbox"> bez pośrednika</label>
+  <label class="chk"><input id="fCrit" type="checkbox" checked> tylko moje kryteria</label>
+</div>
+<main id="main"></main>
+<script>
+const D = /*__DATA__*/null;
+const $ = s => document.querySelector(s);
+const fmt = n => n == null ? '–' : Math.round(n).toLocaleString('pl-PL');
+const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } },
+                set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} } };
+let favs = new Set(store.get('favs', [])), hidden = new Set(store.get('hidden', []));
+// „powiadomienia” w dashboardzie: co pojawiło się od poprzedniego otwarcia
+const lastVisit = Date.parse(store.get('lastVisit', '1970-01-01T00:00:00Z'));
+store.set('lastVisit', new Date().toISOString());
+const TOP_FIT = 75;
+const lastDropTs = a => a.history.length > 1 ? Date.parse(a.history[a.history.length - 1][0]) : 0;
+const isAlert = a => !hidden.has(a.id) && (
+  (Date.parse(a.first_seen) > lastVisit && (a.match || (a.near && a.fit >= TOP_FIT))) ||
+  (favs.has(a.id) && a.price_drop > 0 && lastDropTs(a) >= lastVisit - 864e5));
+let tab = store.get('tab2', 'alerts'), limit = 60;
+const C = D.criteria;
+$('#fSort').value = 'fit'; $('#fMax').value = C.stretch_total_pln || C.max_total_pln || ''; $('#fArea').value = C.min_area_m2 || '';
+[...new Set(D.ads.map(a => a.district).filter(Boolean))].sort().forEach(d => $('#fDist').append(new Option(d, d)));
+
+const TABS = [
+  ['alerts', 'Od ostatniej wizyty', isAlert],
+  ['mine', 'Dla mnie', a => a.match],
+  ['near', 'Prawie (brak 1 cechy)', a => a.near],
+  ['deals', 'Okazje cenowe', a => a.deal],
+  ['new', 'Nowe (24h)', a => a.is_new],
+  ['drops', 'Spadki cen', a => a.price_drop > 0],
+  ['favs', 'Ulubione', a => favs.has(a.id)],
+  ['all', 'Wszystkie', a => true],
+  ['market', 'Rynek wg dzielnic', null],
+];
+function counts() {
+  const base = D.ads.filter(a => a.match && !hidden.has(a.id));
+  return { alerts: D.ads.filter(isAlert).length, top: base.filter(a => a.fit >= TOP_FIT).length, mine: base.length, near: D.ads.filter(a => a.near && !hidden.has(a.id)).length, new: base.filter(a => a.is_new).length, drops: base.filter(a => a.price_drop > 0).length };
+}
+function header() {
+  const c = counts(), last = D.runs[0];
+  $('#sub').textContent = `Otodom + OLX · zaktualizowano ${D.generated} · ${fmt(D.stats.total)} unikalnych mieszkań (${fmt(D.stats.raw)} ogłoszeń)`;
+  const med = D.ads.map(a => a.total).sort((a, b) => a - b)[Math.floor(D.ads.length / 2)];
+  $('#kpis').innerHTML = [
+    [c.alerts, 'nowe od ostatniej wizyty'], [c.mine, 'spełnia wszystkie warunki'], [c.top, `top (${TOP_FIT}+ pkt)`], [c.new, 'nowych dopasowań (24h)'], [c.near, 'brakuje 1 cechy'], [c.drops, 'obniżek cen'],
+    [fmt(med) + ' zł', 'mediana kosztu w mieście']
+  ].map(([v, l]) => `<div class="kpi"><b>${v}</b><span>${l}</span></div>`).join('');
+  $('#tabs').innerHTML = TABS.map(([k, l]) => `<button data-t="${k}" class="${k === tab ? 'on' : ''}">${l}</button>`).join('');
+}
+function filtered() {
+  const max = +$('#fMax').value || Infinity, area = +$('#fArea').value || 0, rooms = $('#fRooms').value,
+        dist = $('#fDist').value, q = $('#fQ').value.toLowerCase(), priv = $('#fPriv').checked, crit = $('#fCrit').checked;
+  const t = TABS.find(x => x[0] === tab)[2];
+  let r = D.ads.filter(a => t(a) && (tab === 'favs' || !hidden.has(a.id)) && a.total <= max && a.area >= area
+    && (!rooms || (rooms === '4' ? a.rooms >= 4 : a.rooms == rooms)) && (!dist || a.district === dist)
+    && (!priv || a.no_fee) && (!q || (a.title + ' ' + (a.street || '') + ' ' + (a.subdistrict || '')).toLowerCase().includes(q))
+    && (!crit || tab === 'favs' || tab === 'near' || tab === 'alerts' || a.match));
+  const s = $('#fSort').value;
+  const by = { fit: a => -a.fit, score: a => -a.score, new: a => -Date.parse(a.first_seen), total: a => a.total, ppm: a => a.ppm, area: a => -a.area }[s];
+  return r.sort((a, b) => by(a) - by(b));
+}
+function card(a) {
+  const drop = a.price_drop > 0 ? `<span class="b drop">−${fmt(a.price_drop)} zł</span>` : '';
+  const pct = Math.max(0, Math.min(100, a.ppm / (a.median_ppm * 2) * 100));
+  const dupes = a.dupes.length ? ` · +${a.dupes.length} inne ogł.` : '';
+  return `<div class="card ${favs.has(a.id) ? 'fav' : ''}">
+   <a class="ph" href="${a.url}" target="_blank" rel="noopener" style="background-image:url('${a.photo || ''}')">
+    <div class="badges"><span class="b fit" title="${esc(a.fit_why.join(' · '))}">${Math.round(a.fit)} pkt</span>${a.deal ? `<span class="b deal">−${a.discount}% vs rynek</span>` : ''}${Date.parse(a.first_seen) > lastVisit ? '<span class="b new">NOWE dla Ciebie</span>' : (a.is_new ? '<span class="b new">NOWE</span>' : '')}${a.fit >= TOP_FIT && a.match ? '<span class="b deal">TOP</span>' : ''}${drop}${a.no_fee ? '<span class="b">bez prowizji</span>' : ''}${a.suspect ? '<span class="b drop">podejrzanie tanio – sprawdź</span>' : ''}</div></a>
+   <div class="body">
+    <a class="t" href="${a.url}" target="_blank" rel="noopener">${esc(a.title)}</a>
+    <div class="price">${fmt(a.total)} zł <small>${a.admin_est == null ? `(${fmt(a.price)} + ${fmt(a.admin)} czynsz)` : `(${fmt(a.price)} + ~${fmt(a.admin_est)} szacowany czynsz)`}</small></div>
+    <div class="meta">${a.area} m² · ${a.rooms ?? '?'} pok.${a.floor != null ? ' · piętro ' + (a.floor === 99 ? 'poddasze' : a.floor) : ''} · ${fmt(a.ppm)} zł/m²</div>
+    <div class="meta">${esc([a.district, a.subdistrict, a.street].filter(Boolean).join(', '))}</div>
+    <div class="chips">${chips(a)}</div>
+    <div class="why">${esc(a.fit_why.filter(w => w.startsWith('+')).slice(0, 5).join(' · '))}</div>
+    <div class="bar" title="Twoja cena za m² vs mediana porównywalnych (kreska)"><u style="width:${pct}%"></u><i style="left:50%"></i></div>
+    <div class="meta">Rynek dla takiego mieszkania ≈ ${fmt(a.fair_total)} zł · ${a.source}${a.agency ? ' · ' + esc(a.agency) : ' · prywatne'}${dupes}</div>
+    <div class="acts"><button data-f="${a.id}">${favs.has(a.id) ? '★ Ulubione' : '☆ Zapisz'}</button><button data-h="${a.id}">${hidden.has(a.id) ? 'Przywróć' : 'Ukryj'}</button></div>
+   </div></div>`;
+}
+function chips(a) {
+  const f = (v, y, n, label) => v === 1 ? `<span class="chip y">${y}</span>` : v === 0 ? `<span class="chip n">${n}</span>` : (label ? `<span class="chip">${label}?</span>` : '');
+  return [
+    a.year ? `<span class="chip ${a.year >= 2018 ? 'y' : ''}">${a.year} r.</span>` : '<span class="chip">rok?</span>',
+    f(a.garage, a.garage_paid ? 'garaż (płatny osobno)' : 'garaż', 'brak garażu', 'garaż'),
+    f(a.ac, 'klima', 'brak klimy', 'klima'),
+    f(a.balcony, 'balkon', 'brak balkonu', 'balkon'),
+    f(a.furnished, 'umeblowane', 'nieumeblowane', ''),
+    f(a.lift, 'winda', 'bez windy', ''),
+    a.zabka_m != null ? `<span class="chip ${a.zabka_m <= 300 ? 'y' : ''}">Żabka ${a.loc_exact ? '' : '~'}${a.zabka_m} m</span>` : '',
+    a.gym_m != null ? `<span class="chip ${a.gym_m <= 800 ? 'y' : ''}" title="${esc(a.gym_name || '')}">siłownia ${a.loc_exact ? '' : '~'}${a.gym_m} m</span>` : '',
+    a.free_from ? `<span class="chip ${a.free_from >= (C.move_in||{}).from && a.free_from <= (C.move_in||{}).to ? 'y' : ''}">od ${a.free_from}</span>` : '',
+    a.dishwasher ? '<span class="chip y">zmywarka</span>' : '',
+    a.washer ? '<span class="chip y">pralka</span>' : '',
+    a.shower ? '<span class="chip y">prysznic</span>' : (a.bath ? '<span class="chip n">wanna</span>' : ''),
+    a.wallunit ? '<span class="chip n">meblościanka</span>' : '',
+    a.shop_m != null ? `<span class="chip ${a.shop_m <= 400 ? 'y' : ''}">${esc(a.shop_name)} ${a.loc_exact ? '' : '~'}${a.shop_m} m</span>` : '',
+    a.over_budget ? '<span class="chip n">ponad budżet</span>' : '',
+    a.deposit ? `<span class="chip">kaucja ${fmt(a.deposit)} zł</span>` : '',
+    a.storage ? '<span class="chip y">komórka</span>' : '',
+    a.missing.length && a.basic_ok ? `<span class="chip n">brak/nie podano: ${a.missing.join(', ')}</span>` : '',
+  ].join('');
+}
+const esc = s => (s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function market() {
+  return `<table><tr><th>Dzielnica</th><th class="n">Mediana zł/m²</th><th class="n">Mediana kosztu</th><th class="n">Ofert</th></tr>${
+    D.stats.districts.map(d => `<tr><td>${esc(d.name)}</td><td class="n">${fmt(d.median_ppm)}</td><td class="n">${fmt(d.median_total)} zł</td><td class="n">${d.n}</td></tr>`).join('')}</table>
+    <p class="sub">Koszt = najem + czynsz administracyjny. Okazja = cena za m² co najmniej o kilka–kilkanaście % niższa niż mediana mieszkań o podobnym metrażu w tej samej dzielnicy.</p>`;
+}
+function render() {
+  header();
+  if (tab === 'market') { $('#main').innerHTML = market(); return }
+  const r = filtered();
+  $('#main').innerHTML = r.length ? `<div class="sub" style="margin-bottom:10px">${r.length} wyników</div><div class="grid">${r.slice(0, limit).map(card).join('')}</div>${r.length > limit ? '<button class="more">Pokaż więcej</button>' : ''}`
+    : '<div class="empty">Brak ofert dla tych filtrów. Spróbuj odznaczyć „tylko moje kryteria” albo zwiększyć budżet.</div>';
+}
+document.addEventListener('click', e => {
+  const t = e.target;
+  if (t.dataset.t) { tab = t.dataset.t; store.set('tab2', tab); limit = 60; render() }
+  else if (t.dataset.f) { favs.has(t.dataset.f) ? favs.delete(t.dataset.f) : favs.add(t.dataset.f); store.set('favs', [...favs]); render() }
+  else if (t.dataset.h) { hidden.has(t.dataset.h) ? hidden.delete(t.dataset.h) : hidden.add(t.dataset.h); store.set('hidden', [...hidden]); render() }
+  else if (t.classList.contains('more')) { limit += 60; render() }
+});
+document.querySelectorAll('.filters input,.filters select').forEach(el => el.addEventListener('input', () => { limit = 60; render() }));
+render();
+</script>
+</body>
+</html>

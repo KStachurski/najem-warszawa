@@ -1,0 +1,52 @@
+{
+  "_info": "criteria = twarde warunki (oferta bez nich odpada). Rok budowy, piętro 2+, umeblowanie, brak prowizji, Żabka i siłownia blisko tylko podnoszą wynik dopasowania (szczegóły w szczegoly.py → apply).",
+  "criteria": {
+    "max_total_pln": 3500,
+    "min_area_m2": 30,
+    "rooms": [
+      1,
+      2
+    ],
+    "districts": [],
+    "min_floor": 1,
+    "require": [
+      "garage",
+      "ac",
+      "balcony"
+    ],
+    "private_only": false,
+    "pets_required": false,
+    "stretch_total_pln": 3800,
+    "stretch_min_fit": 80,
+    "move_in": {
+      "soft_from": "2026-12-20",
+      "from": "2027-01-01",
+      "to": "2027-02-28"
+    },
+    "max_deposit_pln": 4500,
+    "disliked_districts": [
+      "Praga-Południe",
+      "Praga-Północ",
+      "Targówek",
+      "Rembertów",
+      "Wawer",
+      "Wesoła",
+      "Białołęka",
+      "Bemowo"
+    ]
+  },
+  "scraping": {
+    "otodom_max_pages": 110,
+    "olx_max_pages": 25,
+    "delay_seconds": 1.5
+  },
+  "deal": {
+    "min_discount_pct": 18,
+    "suspect_discount_pct": 45,
+    "min_group_size": 8
+  },
+  "telegram": {
+    "bot_token": "",
+    "chat_id": ""
+  }
+}

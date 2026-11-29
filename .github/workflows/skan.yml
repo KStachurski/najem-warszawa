@@ -1,0 +1,82 @@
+name: Skan rynku
+
+on:
+  schedule:
+    - cron: "17 6-22 * * *"   # szybki skan co godzinę, 7:17–23:17 czasu polskiego (zima)
+    - cron: "40 4 * * *"      # pełny skan całego rynku ok. 5:40
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "quick / full / report"
+        default: "quick"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: skan
+  cancel-in-progress: false
+
+env:
+  TZ: Europe/Warsaw
+  PYTHONIOENCODING: utf-8
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  skan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Przywróć bazę ofert
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            rynek.db
+            poi_cache.json
+          key: db-${{ github.run_id }}
+          restore-keys: db-
+
+      - name: Skan
+        run: |
+          MODE="${{ inputs.mode }}"
+          if [ -z "$MODE" ]; then
+            if [ "${{ github.event.schedule }}" = "40 4 * * *" ]; then MODE=full; else MODE=quick; fi
+          fi
+          # bez bazy (pierwsze uruchomienie / wygasła pamięć) zawsze pełny skan
+          [ -f rynek.db ] || MODE=full
+          echo "Tryb: $MODE"
+          case "$MODE" in
+            full)   python tracker.py ;;
+            report) python tracker.py --report ;;
+            *)      python tracker.py --quick ;;
+          esac
+
+      - name: Zapisz bazę ofert
+        if: always() && hashFiles('rynek.db') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            rynek.db
+            poi_cache.json
+          key: db-${{ github.run_id }}
+
+      - name: Przygotuj stronę
+        run: mkdir -p site && cp dashboard.html site/index.html
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - id: deploy
+        uses: actions/deploy-pages@v4

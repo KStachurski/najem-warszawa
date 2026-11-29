@@ -1,0 +1,402 @@
+"""Tracker rynku najmu mieszkań w Warszawie (Otodom + OLX).
+
+Użycie:
+    python tracker.py            # pełny skan + dashboard
+    python tracker.py --quick    # tylko najnowsze strony (szybkie odświeżenie)
+    python tracker.py --report   # tylko przebuduj dashboard z bazy
+"""
+import json, re, sqlite3, statistics, sys, time, html, urllib.request, urllib.error, urllib.parse
+from datetime import datetime, timezone, timedelta
+from pathlib import Path
+import szczegoly as sz
+
+ROOT = Path(__file__).parent
+DB = ROOT / "rynek.db"
+CFG = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+    "Accept-Language": "pl-PL,pl;q=0.9",
+    "Accept": "text/html,application/xhtml+xml,*/*;q=0.8",
+}
+ROOMS = {"ONE": 1, "TWO": 2, "THREE": 3, "FOUR": 4, "FIVE": 5, "SIX": 6, "SEVEN": 7, "EIGHT": 8, "NINE": 9, "TEN": 10, "MORE": 10}
+FLOORS = {"CELLAR": -1, "GROUND": 0, "FIRST": 1, "SECOND": 2, "THIRD": 3, "FOURTH": 4, "FIFTH": 5, "SIXTH": 6,
+          "SEVENTH": 7, "EIGHTH": 8, "NINTH": 9, "TENTH": 10, "ABOVE_TENTH": 11, "GARRET": 99}
+ROOM_AD = re.compile(r"\bpok[oó]j\s+(w|do|dla|jedno|dwu|z)\b|\b(room|stancja|miejsce\s+w|współlokator|wspollokator)\b", re.I)
+SHORT_TERM = re.compile(r"\b(na\s+doby|doba|nocleg|krótkoterminow|krotkoterminow|apartament\s+na\s+dni)\b", re.I)
+NO_FEE = re.compile(r"bez\s+prowizji|bezpośrednio|bezposrednio|od\s+właściciela|od\s+wlasciciela", re.I)
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def fetch(url, tries=3):
+    for i in range(tries):
+        try:
+            req = urllib.request.Request(url, headers=HEADERS)
+            return urllib.request.urlopen(req, timeout=40).read().decode("utf-8", "replace")
+        except (urllib.error.URLError, TimeoutError) as e:
+            print(f"  ! {e} ({url[:80]}) próba {i + 1}")
+            time.sleep(5 * (i + 1))
+    return None
+
+
+# ---------------------------------------------------------------- Otodom
+def scrape_otodom(max_pages):
+    base = "https://www.otodom.pl/pl/wyniki/wynajem/mieszkanie/mazowieckie/warszawa/warszawa/warszawa"
+    out, page, total_pages = [], 1, 1
+    while page <= min(max_pages, total_pages):
+        t = fetch(f"{base}?limit=72&page={page}&by=LATEST&direction=DESC")
+        if not t:
+            break
+        m = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', t, re.S)
+        if not m:
+            print("  ! Otodom: brak danych na stronie", page)
+            break
+        sa = json.loads(m.group(1))["props"]["pageProps"]["data"]["searchAds"]
+        total_pages = sa["pagination"]["totalPages"]
+        for it in sa["items"]:
+            ad = parse_otodom(it)
+            if ad:
+                out.append(ad)
+        print(f"  Otodom str. {page}/{total_pages}: {len(out)} ofert")
+        page += 1
+        time.sleep(CFG["scraping"]["delay_seconds"])
+    return out
+
+
+def parse_otodom(it):
+    if it.get("hidePrice") or not it.get("totalPrice"):
+        return None
+    district = sub = None
+    for loc in (it.get("location") or {}).get("reverseGeocoding", {}).get("locations", []):
+        if loc["locationLevel"] == "district":
+            district = loc["name"]
+        elif loc["locationLevel"] == "residential":
+            sub = loc["name"]
+    street = (((it.get("location") or {}).get("address") or {}).get("street") or {}).get("name")
+    agency = it.get("agency")
+    imgs = it.get("images") or []
+    return {
+        "id": f"otodom:{it['id']}",
+        "source": "otodom",
+        "url": "https://www.otodom.pl/pl/oferta/" + it["slug"],
+        "title": it.get("title") or "",
+        "price": it["totalPrice"]["value"],
+        "admin": (it.get("rentPrice") or {}).get("value"),
+        "area": it.get("areaInSquareMeters"),
+        "rooms": ROOMS.get(it.get("roomsNumber")),
+        "floor": FLOORS.get(it.get("floorNumber")),
+        "district": district,
+        "subdistrict": sub,
+        "street": street,
+        "private": 1 if it.get("isPrivateOwner") else 0,
+        "agency": agency["name"] if agency else None,
+        "pets": None,
+        "furnished": None,
+        "photo": imgs[0]["url"] if imgs else None,
+        "created": it.get("createdAtFirst") or it.get("dateCreated"),
+        "lat": None, "lon": None,
+        "desc": "",
+    }
+
+
+# ---------------------------------------------------------------- OLX
+def scrape_olx(max_pages):
+    base = "https://www.olx.pl/nieruchomosci/mieszkania/wynajem/warszawa/"
+    out, page, total_pages = [], 1, 1
+    while page <= min(max_pages, total_pages):
+        q = urllib.parse.urlencode({"search[order]": "created_at:desc", "page": page})
+        t = fetch(f"{base}?{q}")
+        if not t:
+            break
+        try:
+            i = t.index("window.__PRERENDERED_STATE__")
+            raw, _ = json.JSONDecoder().raw_decode(t[t.index('"', i):])
+            L = json.loads(raw)["listing"]["listing"]
+        except (ValueError, KeyError) as e:
+            print("  ! OLX: nie udało się odczytać strony", page, e)
+            break
+        total_pages = L.get("totalPages") or 1
+        if page > 1 and L.get("pageNumber") != page - 1:  # OLX numeruje strony od 0
+            print("  ! OLX zignorował paginację – przerywam")
+            break
+        for a in L["ads"]:
+            ad = parse_olx(a)
+            if ad:
+                out.append(ad)
+        print(f"  OLX str. {page}/{total_pages}: {len(out)} ofert")
+        page += 1
+        time.sleep(CFG["scraping"]["delay_seconds"])
+    return out
+
+
+def _num(s):
+    if s is None:
+        return None
+    s = str(s).replace(" ", "").replace(",", ".")
+    m = re.search(r"\d+(\.\d+)?", s)
+    return float(m.group()) if m else None
+
+
+def parse_olx(a):
+    if "otodom.pl" in (a.get("url") or "") or a.get("externalUrl"):
+        return None  # crosslisty z Otodom mamy już z pierwszego źródła
+    price = ((a.get("price") or {}).get("regularPrice") or {}).get("value")
+    if not price:
+        return None
+    p = {x["key"]: x for x in a.get("params", [])}
+    g = lambda k: (p.get(k) or {}).get("normalizedValue") or (p.get(k) or {}).get("value")
+    rooms_raw = g("rooms")
+    rooms_map = {"one": 1, "two": 2, "three": 3, "four": 4}
+    rooms = rooms_map.get(str(rooms_raw).lower()) or (int(_num(rooms_raw)) if _num(rooms_raw) else None)
+    floor_raw = g("floor_select") or ""
+    floor = None
+    if "floor_" in floor_raw:
+        f = floor_raw.split("_")[1]
+        floor = 11 if f.startswith("1") and len(f) > 1 else (int(f) if f.isdigit() else None)
+    loc = a.get("location") or {}
+    desc = re.sub(r"<[^>]+>", " ", a.get("description") or "")
+    photos = a.get("photos") or []
+    return {
+        "id": f"olx:{a['id']}",
+        "source": "olx",
+        "url": a["url"],
+        "title": a.get("title") or "",
+        "price": price,
+        "admin": _num(g("rent")),
+        "area": _num(g("m")),
+        "rooms": rooms,
+        "floor": floor,
+        "district": loc.get("districtName"),
+        "subdistrict": None,
+        "street": None,
+        "private": 0 if a.get("isBusiness") else 1,
+        "agency": None if not a.get("isBusiness") else ((a.get("user") or {}).get("company_name") or "firma"),
+        "pets": {"Tak": 1, "Nie": 0}.get((p.get("pets") or {}).get("value")),
+        "furnished": {"yes": 1, "no": 0}.get(g("furniture")),
+        "photo": photos[0].replace(":443", "") if photos else None,
+        "created": a.get("createdTime"),
+        "lat": (a.get("map") or {}).get("lat"), "lon": (a.get("map") or {}).get("lon"),
+        "desc": desc[:4000],
+    }
+
+
+# ---------------------------------------------------------------- baza
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS listings(
+  id TEXT PRIMARY KEY, source TEXT, url TEXT, title TEXT, price REAL, admin REAL, area REAL, rooms INT,
+  floor INT, district TEXT, subdistrict TEXT, street TEXT, private INT, agency TEXT, pets INT, furnished INT,
+  photo TEXT, created TEXT, lat REAL, lon REAL, desc TEXT,
+  first_seen TEXT, last_seen TEXT, active INT DEFAULT 1, notified INT DEFAULT 0);
+CREATE TABLE IF NOT EXISTS price_history(id TEXT, ts TEXT, price REAL, admin REAL);
+CREATE TABLE IF NOT EXISTS runs(ts TEXT, source TEXT, count INT, full INT);
+"""
+COLS = ["id", "source", "url", "title", "price", "admin", "area", "rooms", "floor", "district", "subdistrict", "street",
+        "private", "agency", "pets", "furnished", "photo", "created", "lat", "lon", "desc"]
+
+
+def db():
+    c = sqlite3.connect(DB)
+    c.row_factory = sqlite3.Row
+    c.executescript(SCHEMA)
+    return c
+
+
+def store(c, ads, source, full):
+    ts = now()
+    new = changed = 0
+    seen = set()
+    for ad in ads:
+        if ad["id"] in seen:
+            continue
+        seen.add(ad["id"])
+        old = c.execute("SELECT price, admin FROM listings WHERE id=?", (ad["id"],)).fetchone()
+        if old is None:
+            c.execute(f"INSERT INTO listings({','.join(COLS)},first_seen,last_seen) VALUES({','.join('?' * len(COLS))},?,?)",
+                      [ad[k] for k in COLS] + [ts, ts])
+            c.execute("INSERT INTO price_history VALUES(?,?,?,?)", (ad["id"], ts, ad["price"], ad["admin"]))
+            new += 1
+        else:
+            if old["price"] != ad["price"]:
+                c.execute("INSERT INTO price_history VALUES(?,?,?,?)", (ad["id"], ts, ad["price"], ad["admin"]))
+                changed += 1
+            sets = ",".join(f"{k}=?" for k in COLS[1:])
+            c.execute(f"UPDATE listings SET {sets}, last_seen=?, active=1 WHERE id=?", [ad[k] for k in COLS[1:]] + [ts, ad["id"]])
+    if full and ads:
+        # oferty, których nie było w pełnym skanie, uznajemy za zdjęte
+        c.execute("UPDATE listings SET active=0 WHERE source=? AND last_seen<?", (source, ts))
+    c.execute("INSERT INTO runs VALUES(?,?,?,?)", (ts, source, len(seen), int(full)))
+    c.commit()
+    print(f"  {source}: {len(seen)} ofert, nowych {new}, zmian ceny {changed}")
+
+
+# ---------------------------------------------------------------- analiza
+def parse_ts(s):
+    if not s:
+        return None
+    try:
+        d = datetime.fromisoformat(s.replace("Z", "+00:00"))
+        return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def area_bucket(a):
+    for lo, hi in [(0, 30), (30, 40), (40, 50), (50, 65), (65, 85), (85, 9999)]:
+        if lo <= a < hi:
+            return f"{lo}-{hi if hi < 9999 else '+'}"
+    return "?"
+
+
+def analyze(c, with_pois=True):
+    rows = [dict(r) for r in c.execute("SELECT * FROM listings WHERE active=1")]
+    hist = {}
+    for h in c.execute("SELECT id, ts, price FROM price_history ORDER BY ts"):
+        hist.setdefault(h["id"], []).append((h["ts"][:10], h["price"]))
+    rows = [r for r in rows if r["area"] and 10 <= r["area"] <= 400 and 800 <= r["price"] <= 60000
+            and not ROOM_AD.search(r["title"]) and not SHORT_TERM.search(r["title"])]
+
+    # deduplikacja: ta sama dzielnica, metraż, pokoje i cena => jedno mieszkanie z wieloma ogłoszeniami
+    groups = {}
+    for r in rows:
+        key = (r["district"], round(r["area"]), r["rooms"], round(r["price"], -1))
+        groups.setdefault(key, []).append(r)
+    uniq = []
+    for g in groups.values():
+        g.sort(key=lambda r: (r["source"] != "otodom", r["first_seen"]))
+        best = g[0]
+        best["dupes"] = [{"source": x["source"], "url": x["url"]} for x in g[1:]]
+        best["first_seen"] = min(x["first_seen"] for x in g)
+        uniq.append(best)
+
+    # czynsz administracyjny: brak / symboliczny => przyjmij medianę zł/m² z ofert, które go podają (ostrożnie)
+    known = [r["admin"] / r["area"] for r in uniq if r["admin"] and r["admin"] >= 100]
+    admin_ppm = statistics.median(known) if known else 12
+    for r in uniq:
+        r["admin_est"] = None
+        if r["admin"] is None or r["admin"] < 100:
+            r["admin_est"] = round(admin_ppm * r["area"] / 10) * 10
+        r["total"] = r["price"] + (r["admin_est"] if r["admin_est"] is not None else r["admin"])
+        r["ppm"] = r["total"] / r["area"]
+
+    # mediany zł/m² w podziale: dzielnica × przedział metrażu, z fallbackiem do samego przedziału metrażu
+    def med(keyf):
+        d = {}
+        for r in uniq:
+            d.setdefault(keyf(r), []).append(r["ppm"])
+        return {k: (statistics.median(v), len(v)) for k, v in d.items()}
+    by_dist_area = med(lambda r: (r["district"], area_bucket(r["area"])))
+    by_area = med(lambda r: area_bucket(r["area"]))
+    by_dist = med(lambda r: r["district"])
+    min_n = CFG["deal"]["min_group_size"]
+
+    crit = CFG["criteria"]
+    sz.ensure(c)
+    details = {d["id"]: dict(d) for d in c.execute("SELECT * FROM details")}
+    pois = sz.load_pois() if with_pois else {}
+    cutoff_dt = datetime.now(timezone.utc) - timedelta(hours=24)
+    cutoff = cutoff_dt.isoformat()
+    # pierwszy skan danego źródła to „baza” – nie oznaczamy go jako nowości ("~" > każdy znak ISO)
+    first_run = {s: ts + "~" for s, ts in c.execute("SELECT source, MIN(ts) FROM runs GROUP BY source")}
+    for r in uniq:
+        m, n = by_dist_area.get((r["district"], area_bucket(r["area"])), (None, 0))
+        if n < min_n:
+            m, n = by_area[area_bucket(r["area"])]
+        r["median_ppm"] = m
+        r["discount"] = round((m - r["ppm"]) / m * 100, 1) if m else 0
+        r["fair_total"] = round(m * r["area"]) if m else None
+        h = hist.get(r["id"], [])
+        r["history"] = h
+        r["price_drop"] = round(h[0][1] - h[-1][1]) if len(h) > 1 and h[-1][1] < h[0][1] else 0
+        # nowe = opublikowane w ostatnich 24h (data z portalu), albo wykryte w tym czasie, ale nie w pierwszym skanie
+        created = parse_ts(r["created"])
+        r["is_new"] = bool(created and created >= cutoff_dt) or (r["first_seen"] >= cutoff and r["first_seen"] > first_run.get(r["source"], ""))
+        text = f"{r['title']} {r['desc']}"
+        r["no_fee"] = bool(r["private"]) or bool(NO_FEE.search(text))
+        # wynik okazji: rabat względem rynku + bonusy
+        score = r["discount"]
+        score += 6 if r["no_fee"] else 0
+        score += min(r["price_drop"] / r["total"] * 100, 10) if r["price_drop"] else 0
+        score += 3 if r["is_new"] else 0
+        # skrajnie tanio = zwykle przynęta, błąd w ogłoszeniu albo coś „nie tak” – nie licz jako okazja
+        r["suspect"] = r["discount"] >= CFG["deal"]["suspect_discount_pct"]
+        if r["suspect"]:
+            score = CFG["deal"]["min_discount_pct"] - 1
+        r["score"] = round(score, 1)
+        r["deal"] = CFG["deal"]["min_discount_pct"] <= r["discount"] and not r["suspect"]
+        sz.apply(r, details.get(r["id"]), pois, crit)
+    stats = {
+        "districts": sorted(
+            [{"name": k or "?", "median_ppm": round(v[0], 1), "n": v[1],
+              "median_total": round(statistics.median([r["total"] for r in uniq if r["district"] == k]))}
+             for k, v in by_dist.items()], key=lambda x: -x["median_ppm"]),
+        "total": len(uniq), "raw": len(rows),
+    }
+    return uniq, stats
+
+
+# ---------------------------------------------------------------- powiadomienia
+def notify(c, uniq):
+    tg = CFG.get("telegram") or {}
+    if not tg.get("bot_token") or not tg.get("chat_id"):
+        return
+    picks = [r for r in uniq if r["match"] and (r["is_new"] or r["price_drop"])]
+    done = {x["id"] for x in c.execute("SELECT id FROM listings WHERE notified=1")}
+    for r in sorted(picks, key=lambda r: -r["fit"]):
+        if r["id"] in done:
+            continue
+        msg = (f"🏠 {r['title']}\n{r['district']} · {r['area']:.0f} m² · {r['rooms']} pok.\n"
+               f"{r['total']:.0f} zł/mies. (rynek ≈ {r['fair_total']} zł, −{r['discount']}%)\n{r['url']}")
+        data = urllib.parse.urlencode({"chat_id": tg["chat_id"], "text": msg}).encode()
+        try:
+            urllib.request.urlopen(f"https://api.telegram.org/bot{tg['bot_token']}/sendMessage", data, timeout=20)
+            c.execute("UPDATE listings SET notified=1 WHERE id=?", (r["id"],))
+        except urllib.error.URLError as e:
+            print("  ! Telegram:", e)
+    c.commit()
+
+
+# ---------------------------------------------------------------- dashboard
+def report(c):
+    uniq, stats = analyze(c)
+    keep = ["id", "source", "url", "title", "price", "admin", "admin_est", "suspect", "total", "area", "rooms", "floor", "district", "subdistrict",
+            "street", "private", "agency", "pets", "furnished", "photo", "first_seen", "ppm", "median_ppm", "discount",
+            "fair_total", "price_drop", "is_new", "no_fee", "match", "score", "deal", "dupes", "history",
+            "year", "balcony", "garage", "garage_paid", "ac", "lift", "loc_exact", "detailed", "zabka_m", "gym_m",
+            "gym_name", "missing", "basic_ok", "near", "fit", "fit_why", "dishwasher", "washer", "free_from", "shower",
+            "bath", "wallunit", "bright", "dark", "modern", "shop_m", "shop_name", "over_budget", "deposit", "storage"]
+    data = [{k: r[k] for k in keep} for r in uniq]
+    runs = [dict(r) for r in c.execute("SELECT * FROM runs ORDER BY ts DESC LIMIT 6")]
+    payload = json.dumps({"ads": data, "stats": stats, "criteria": CFG["criteria"], "runs": runs,
+                          "generated": datetime.now().strftime("%Y-%m-%d %H:%M")}, ensure_ascii=False)
+    tpl = (ROOT / "dashboard_template.html").read_text(encoding="utf-8")
+    out = ROOT / "dashboard.html"
+    out.write_text(tpl.replace("/*__DATA__*/null", payload.replace("</", "<\\/")), encoding="utf-8")
+    print(f"Dashboard: {out}  ({stats['total']} unikalnych mieszkań, spełnia wszystkie warunki: "
+          f"{sum(1 for r in uniq if r['match'])}, brakuje 1 cechy: {sum(1 for r in uniq if r['near'])})")
+    return uniq
+
+
+def main():
+    args = sys.argv[1:]
+    c = db()
+    if "--report" not in args:
+        quick = "--quick" in args
+        sc = CFG["scraping"]
+        only = args[args.index("--only") + 1] if "--only" in args else None
+        if only in (None, "otodom"):
+            print("Otodom…")
+            store(c, scrape_otodom(5 if quick else sc["otodom_max_pages"]), "otodom", not quick)
+        if only in (None, "olx"):
+            print("OLX…")
+            store(c, scrape_olx(3 if quick else sc["olx_max_pages"]), "olx", not quick)
+        # doczytaj szczegóły ofert, które przechodzą podstawowe filtry (cena, metraż, pokoje, piętro)
+        uniq, _ = analyze(c, with_pois=False)
+        sz.enrich(c, [r for r in uniq if r["basic_ok"]], fetch, CFG["scraping"]["delay_seconds"])
+    uniq = report(c)
+    notify(c, uniq)
+
+
+if __name__ == "__main__":
+    main()
