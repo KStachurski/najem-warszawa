@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "quick / full / report"
+        description: "quick / full / report / details (szczegóły + zdjęcia bez skanu portali)"
         default: "quick"
 
 permissions:
@@ -27,7 +27,7 @@ env:
 jobs:
   skan:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
@@ -66,6 +66,7 @@ jobs:
           case "$MODE" in
             full)   python tracker.py ;;
             report) python tracker.py --report ;;
+            details) python tracker.py --only details ;;
             *)      python tracker.py --quick ;;
           esac
 
