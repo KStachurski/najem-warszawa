@@ -421,6 +421,9 @@ def apply(r, det, pois, crit):
         lat, lon = r["lat"], r["lon"]
         r["loc_exact"] = False
     r["detailed"] = det is not None
+    if r.get("_photo"):
+        import zdjecia
+        zdjecia.apply(r, r.pop("_photo"), {**DEFAULT_W, **(crit.get("value") or {})})
     r["zabka_m"] = r["gym_m"] = r["gym_name"] = r["shop_m"] = r["shop_name"] = r["noise_m"] = None
     if lat and lon:
         r["shop_m"], r["shop_name"] = nearest(lat, lon, pois.get("shop", []))
@@ -611,7 +614,12 @@ DEFAULT_W = {
     "zabka_near": 60, "zabka_mid": 30, "gym_near": 60, "gym_mid": 30, "shop_near": 30,
     "fee_months": 12, "garage_cost": 250,
     "avail_now": -900, "avail_dec": -250, "avail_late": -400, "avail_unknown": -300,
-    "ac_unknown": -150,
+    "ac_unknown": -150, "ac_not_seen": -100,
+    "photo_values": {
+        "interior": {"designerskie": 600, "dobre": 300, "przecietne": 0, "do_odswiezenia": -300, "zle": -600},
+        "brightness": {"bardzo_jasne": 150, "jasne": 50, "srednie": 0, "ciemne": -250},
+        "wall_unit": -300, "desk": {"ciasno": -150, "nie": -400}, "renders_only": -100, "red_flag": -100,
+    },
 }
 
 
@@ -712,8 +720,12 @@ def value_model(r, crit, W):
     elif mv:
         add(0, "")
         parts.append((1, f"Dostępne od {ff} – pasuje do Twojego terminu"))
+    pa = r.get("photo_ai") or {}
     if r.get("ac") is None:
-        add(W["ac_unknown"], "Klimatyzacja do potwierdzenia")
+        if pa.get("ac") == "brak_na_zdjeciach":
+            add(W["ac_unknown"] + W["ac_not_seen"], "Klimy nie widać na zdjęciach – raczej jej nie ma, dopytaj")
+        else:
+            add(W["ac_unknown"], "Klimatyzacja do potwierdzenia")
     return parts
 
 
@@ -732,5 +744,7 @@ def apply_value(r, crit, W):
         r["cons"].insert(0, f"{r['total'] - crit['max_total_pln']:.0f} zł ponad budżet – pokazuję, bo reszta jest bardzo dobra")
     for m in r.get("missing") or []:
         r["cons"].append(f"Ogłoszenie nie wspomina o: {m} – dopytaj")
+    for f in (r.get("photo_ai") or {}).get("red_flags") or []:
+        r["cons"].append(f"Na zdjęciach: {f}")
     if r.get("admin_est") is not None:
         r["cons"].append(f"Czynsz administracyjny nie jest podany – przyjąłem ok. {r['admin_est']:.0f} zł")

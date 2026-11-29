@@ -49,7 +49,12 @@ jobs:
           key: db-${{ github.run_id }}
           restore-keys: db-
 
+      - name: Biblioteki (analiza zdjęć)
+        run: pip install --quiet anthropic pillow
+
       - name: Skan
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
           MODE="${{ inputs.mode }}"
           if [ -z "$MODE" ]; then

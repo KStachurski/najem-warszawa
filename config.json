@@ -65,5 +65,17 @@
   "telegram": {
     "bot_token": "",
     "chat_id": ""
+  },
+  "photos": {
+    "enabled": true,
+    "model": "claude-haiku-5-5",
+    "max_images": 8,
+    "per_run_quick": 80,
+    "per_run_full": 700,
+    "delay_seconds": 0.3,
+    "price_per_mtok": {
+      "in": 0.1,
+      "out": 0.5
+    }
   }
 }

@@ -60,6 +60,8 @@ select{font:inherit;font-size:14px;padding:7px 10px;border:1px solid var(--line)
 .parts td.v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;padding-left:12px}
 .parts td.v.p{color:var(--good)}.parts td.v.n{color:var(--warn)}
 .tag.conf{background:#fff7e6;color:var(--warn)}
+.ai{font-size:13.5px;color:var(--ink);background:var(--blue-soft);border-radius:10px;padding:7px 10px;margin-top:4px}
+.ai b{color:var(--blue);font-weight:600}
 .title{font-weight:600;font-size:15.5px;color:var(--ink);text-decoration:none;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .title:hover{text-decoration:underline}
 .facts{color:var(--soft);font-size:14px}
@@ -162,7 +164,9 @@ dialog::backdrop{background:rgba(20,20,10,.35)}
   </ul>
   <h3>Wartość dla Ciebie (w zł)</h3>
   <p>Każda cecha ma cenę w złotówkach miesięcznie, ustaloną na podstawie Twoich wyborów w wywiadzie. Na przykład osobna sypialnia jest warta ok. +600 zł, każdy rok nowszy budynek (od 2010) ok. +45 zł, prawy brzeg Wisły −350 zł, a „od zaraz” zamiast od stycznia −900 zł. Prowizję rozkładam na 12 miesięcy. Liczba na karcie mówi, o ile oferta jest lepsza od typowej oferty spełniającej Twoje warunki, już po uwzględnieniu ceny. Pełne rozbicie jest w „Pokaż szczegóły”.</p>
-  <p>Klimatyzacji prawie nikt nie wpisuje, dlatego jej brak w opisie nie wyklucza oferty. Oferta dostaje wtedy znacznik „klima do potwierdzenia”, a rozstrzygnie to analiza zdjęć.</p>
+  <p>Klimatyzacji prawie nikt nie wpisuje, dlatego jej brak w opisie nie wyklucza oferty. Oferta dostaje wtedy znacznik „klima do potwierdzenia”, a rozstrzyga to analiza zdjęć.</p>
+  <h3>Analiza zdjęć</h3>
+  <p>Zdjęcia każdej oferty spełniającej Twoje warunki ogląda model AI (Claude). Sprawdza, czy widać klimatyzację, ocenia standard i jasność wnętrza, szuka meblościanki, sprawdza, czy jest prysznic i czy zmieści się biurko 160×80, oraz wypisuje widoczne problemy. Ocena wnętrza ze zdjęć zastępuje domysły z opisu. To pomoc, nie wyrocznia: zdjęcia bywają wybiórcze.</p>
   <h3>Słowniczek</h3>
   <dl id="glossary"></dl>
 </div></dialog>
@@ -310,7 +314,8 @@ function card(a) {
   const dl = [
     ["Dostępne od", a.free_from], [term("kaucja", "Kaucja"), a.deposit && zl(a.deposit)],
     ["Garaż", a.garage === 1 ? (a.garage_paid ? "tak, płatny osobno" : "tak") : a.garage === 0 ? "nie" : "brak informacji"],
-    ["Klimatyzacja", a.ac === 1 ? "tak" : a.ac === 0 ? "nie" : "brak informacji"],
+    ["Klimatyzacja", a.ac === 1 ? (a.photo_ai && a.photo_ai.ac === "widoczna" ? `tak – widać na zdjęciach (${esc(a.photo_ai.ac_evidence)})` : "tak") : a.ac === 0 ? "nie" : (a.photo_ai && a.photo_ai.ac === "brak_na_zdjeciach" ? "nie widać na zdjęciach" : "brak informacji")],
+    ["Biurko 160×80", a.photo_ai && {tak_w_salonie: "zmieści się w salonie", tak_w_sypialni: "zmieści się w sypialni", ciasno: "ciasno", nie: "raczej się nie zmieści", nie_wiadomo: null}[a.photo_ai.desk]],
     ["Balkon / loggia / taras", a.balcony === 1 ? "tak" : a.balcony === 0 ? "nie" : "brak informacji"],
     ["Winda", a.lift === 1 ? "tak" : a.lift === 0 ? "nie" : null],
     ["Żabka", a.zabka_m != null && `${a.loc_exact ? "" : "ok. "}${a.zabka_m} m`], ["Siłownia", a.gym_m != null && `${a.loc_exact ? "" : "ok. "}${a.gym_m} m`],
@@ -335,6 +340,7 @@ function card(a) {
       <div class="facts">${facts.map(f => `<span>${esc(f)}</span>`).join("")}</div>
       ${loc ? `<div class="loc">📍 ${esc(loc)}${a.lat ? ` · <a href="#" data-showmap="${esc(a.id)}">pokaż na mapie</a>` : ""}</div>` : ""}
       <div class="why">${pros.map(x => `<div class="p">${esc(x)}</div>`).join("")}${cons.map(x => `<div class="c">${esc(x)}</div>`).join("")}</div>
+      ${a.photo_ai ? `<div class="ai"><b>📷 Ze zdjęć:</b> ${esc(a.photo_ai.summary)}</div>` : ""}
       <button class="more" data-toggle>${all ? "Pokaż wszystkie plusy, minusy i szczegóły" : "Pokaż szczegóły"}</button>
       <div class="extra">
         <div class="why">${(a.pros || []).slice(3).map(x => `<div class="p">${esc(x)}</div>`).join("")}${(a.cons || []).slice(2).map(x => `<div class="c">${esc(x)}</div>`).join("")}</div>

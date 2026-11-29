@@ -11,6 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import szczegoly as sz
 import zrodla
+import zdjecia
 zrodla.VANTAGE_CACHE = Path(__file__).parent / "vantage_cache.json"
 
 ROOT = Path(__file__).parent
@@ -284,6 +285,8 @@ def analyze(c, with_pois=True):
     # uzupełnij czynsz i dzielnicę ze szczegółów (portale, które nie podają ich na liście)
     sz.ensure(c)
     details = {d["id"]: dict(d) for d in c.execute("SELECT * FROM details")}
+    zdjecia.ensure(c)
+    photo_res = {p["id"]: json.loads(p["result"]) for p in c.execute("SELECT id, result FROM photo_ai WHERE result IS NOT NULL")}
     anchors = [(d["lat"], d["lon"], r["district"]) for r in uniq if (d := details.get(r["id"])) and d["exact"] and d["lat"] and r["district"]]
     for r in uniq:
         d = details.get(r["id"])
@@ -372,6 +375,7 @@ def analyze(c, with_pois=True):
             score = CFG["deal"]["min_discount_pct"] - 1
         r["score"] = round(score, 1)
         r["deal"] = CFG["deal"]["min_discount_pct"] <= r["discount"] and not r["suspect"]
+        r["_photo"] = photo_res.get(r["id"])
         sz.apply(r, details.get(r["id"]), pois, crit)
     # nadwyżka liczona względem typowej oferty spełniającej podstawowe warunki (0 = typowa)
     pool = [r["surplus"] for r in uniq if r["basic_ok"]]
@@ -418,7 +422,7 @@ UI_FIELDS = ["id", "source", "url", "title", "price", "admin", "admin_est", "tot
              "subdistrict", "street", "agency", "photo", "first_seen", "created", "discount", "fair_total", "price_drop",
              "is_new", "no_fee", "suspect", "match", "near", "fit", "pros", "cons", "missing", "year", "lat", "lon",
              "loc_exact", "zabka_m", "gym_m", "shop_m", "free_from", "deposit", "dupes", "over_budget", "garage",
-             "surplus", "worth", "parts", "to_confirm", "noise_m", "building_type", "floors_total", "closed",
+             "surplus", "worth", "parts", "to_confirm", "noise_m", "photo_ai", "building_type", "floors_total", "closed",
              "garage_paid", "ac", "balcony", "furnished", "dishwasher", "washer", "lift"]
 SOURCE_NAMES = {"otodom": "Otodom", "olx": "OLX", "morizon": "Morizon/Gratka", "nieruchomosci-online": "Nieruchomości-online",
                 "domiporta": "Domiporta", "adresowo": "Adresowo", "lifespot": "LifeSpot", "vantage": "Vantage Rent"}
@@ -475,6 +479,11 @@ def main():
         # doczytaj szczegóły ofert, które przechodzą podstawowe filtry (cena, metraż, pokoje, piętro)
         uniq, _ = analyze(c, with_pois=False)
         sz.enrich(c, [r for r in uniq if r["basic_ok"]], fetch, CFG["scraping"]["delay_seconds"])
+        # zdjęcia: oceniamy oferty, które przechodzą twarde warunki (najlepsze najpierw)
+        pc = CFG.get("photos") or {}
+        uniq, _ = analyze(c)
+        zdjecia.run(c, [r for r in uniq if r["basic_ok"]], fetch, pc,
+                    pc.get("per_run_quick", 80) if quick else pc.get("per_run_full", 700))
     uniq = report(c)
     notify(c, uniq)
 
