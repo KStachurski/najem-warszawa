@@ -261,6 +261,22 @@ def area_bucket(a):
     return "?"
 
 
+def scam_batch(uniq, window_min=45, min_count=4, min_discount=15):
+    """Oznacza oferty z serii: ≥4 tanie ogłoszenia bez biura z jednego serwisu dodane w ciągu 45 min."""
+    by_src = {}
+    for r in uniq:
+        t = parse_ts(r.get("created"))
+        if t and not r.get("agency") and r["discount"] >= min_discount:
+            by_src.setdefault(r["source"], []).append((t, r))
+    for lst in by_src.values():
+        lst.sort(key=lambda x: x[0])
+        for i, (t0, _) in enumerate(lst):
+            group = [r for t, r in lst[i:] if (t - t0).total_seconds() <= window_min * 60]
+            if len(group) >= min_count:
+                for r in group:
+                    r["scam_batch"] = len(group)
+
+
 def analyze(c, with_pois=True):
     rows = [dict(r) for r in c.execute("SELECT * FROM listings WHERE active=1")]
     hist = {}
@@ -377,6 +393,13 @@ def analyze(c, with_pois=True):
         r["deal"] = CFG["deal"]["min_discount_pct"] <= r["discount"] and not r["suspect"]
         r["_photo"] = photo_res.get(r["id"])
         sz.apply(r, details.get(r["id"]), pois, crit)
+    # seria tanich ofert „od osoby prywatnej” dodanych w krótkim czasie = typowy schemat oszustwa
+    scam_batch(uniq)
+    W = {**sz.DEFAULT_W, **(crit.get("value") or {})}
+    for r in uniq:
+        if r.get("scam_batch"):
+            sz.apply_value(r, crit, W)
+
     # nadwyżka liczona względem typowej oferty spełniającej podstawowe warunki (0 = typowa)
     pool = [r["surplus"] for r in uniq if r["basic_ok"]]
     med = statistics.median(pool) if pool else 0
@@ -422,7 +445,7 @@ UI_FIELDS = ["id", "source", "url", "title", "price", "admin", "admin_est", "tot
              "subdistrict", "street", "agency", "photo", "first_seen", "created", "discount", "fair_total", "price_drop",
              "is_new", "no_fee", "suspect", "match", "near", "fit", "pros", "cons", "missing", "year", "lat", "lon",
              "loc_exact", "zabka_m", "gym_m", "shop_m", "free_from", "deposit", "dupes", "over_budget", "garage",
-             "surplus", "worth", "parts", "to_confirm", "noise_m", "photo_ai", "building_type", "floors_total", "closed",
+             "surplus", "worth", "parts", "to_confirm", "noise_m", "photo_ai", "scam_batch", "building_type", "floors_total", "closed",
              "garage_paid", "ac", "balcony", "furnished", "dishwasher", "washer", "lift"]
 SOURCE_NAMES = {"otodom": "Otodom", "olx": "OLX", "morizon": "Morizon/Gratka", "nieruchomosci-online": "Nieruchomości-online",
                 "domiporta": "Domiporta", "adresowo": "Adresowo", "lifespot": "LifeSpot", "vantage": "Vantage Rent"}

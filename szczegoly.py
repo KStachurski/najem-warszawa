@@ -607,13 +607,13 @@ DEFAULT_W = {
     "year_from": 2010, "year_per": 45, "year_2000s": -100, "year_old": -300, "year_unknown": -50,
     "apartamentowiec": 120, "closed": 100, "kamienica": -150,
     "two_rooms": 600, "per_m2_over_30": 15,
-    "floor_1": -60, "floor_high": 40, "top_floor": 80,
+    "floor_1": -120, "floor_high": 40, "top_floor": 80,
     "right_bank": -350, "km_free": 2, "per_km": -100, "km_cap": -800, "noise_near": -100, "noise_mid": -50,
     "modern": 250, "bright": 100, "dark": -250, "wallunit": -300,
     "furnished": 200, "unfurnished": -300, "dishwasher": 80, "washer": 60, "shower": 100, "bath": -100,
     "zabka_near": 60, "zabka_mid": 30, "gym_near": 60, "gym_mid": 30, "shop_near": 30,
     "fee_months": 12, "garage_cost": 250,
-    "avail_now": -900, "avail_dec": -250, "avail_late": -400, "avail_unknown": -300,
+    "avail_now": -900, "avail_dec": -250, "avail_late": -400, "avail_unknown": -900,
     "ac_unknown": -150, "ac_not_seen": -100,
     "photo_values": {
         "interior": {"designerskie": 600, "dobre": 300, "przecietne": 0, "do_odswiezenia": -300, "zle": -600},
@@ -710,7 +710,7 @@ def value_model(r, crit, W):
     mv = crit.get("move_in") or {}
     ff = r.get("free_from")
     if not ff:
-        add(W["avail_unknown"], "Ogłoszenie nie podaje terminu – zapytaj, czy od stycznia")
+        add(W["avail_unknown"], "Ogłoszenie nie podaje terminu – zakładam „od zaraz”, zapytaj o styczeń")
     elif mv and ff < mv.get("soft_from", mv["from"]):
         add(W["avail_now"], "Dostępne od zaraz – trzeba by płacić już za grudzień albo negocjować start od stycznia")
     elif mv and ff < mv["from"]:
@@ -731,6 +731,11 @@ def value_model(r, crit, W):
 
 def apply_value(r, crit, W):
     parts = value_model(r, crit, W)
+    if r.get("scam_batch"):
+        big = r["scam_batch"] >= 6
+        parts.append((W.get("scam_batch", -2000) if big else W.get("scam_batch_small", -800),
+                      "Uwaga: jedna z serii tanich ogłoszeń bez biura dodanych w ciągu 45 minut – "
+                      + ("typowy schemat oszustwa" if big else "możliwy schemat oszustwa, sprawdź ostrożnie")))
     bonus = sum(v for v, _ in parts)
     r["worth"] = round(W["baseline"] + bonus, -1)
     r["surplus"] = round(r["worth"] - r["total"], -1)
@@ -740,6 +745,9 @@ def apply_value(r, crit, W):
     # informacje bez wyceny
     if r["suspect"]:
         r["cons"].insert(0, "Cena podejrzanie niska jak na rynek – sprawdź, czy to nie błąd albo przynęta")
+    if r.get("scam_batch"):
+        r["cons"].insert(0, f"Ryzyko oszustwa: {r['scam_batch']} podobnie tanie ogłoszenia bez biura dodane w ciągu 45 minut. "
+                            "Nigdy nie płać zaliczki przed obejrzeniem mieszkania i podpisaniem umowy.")
     if r.get("over_budget"):
         r["cons"].insert(0, f"{r['total'] - crit['max_total_pln']:.0f} zł ponad budżet – pokazuję, bo reszta jest bardzo dobra")
     for m in r.get("missing") or []:
