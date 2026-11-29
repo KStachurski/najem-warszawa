@@ -445,7 +445,8 @@ function message(a) {
   const q = [];
   const mv = D.criteria.move_in || {};
   q.push(mv.from ? `Szukam mieszkania od stycznia/lutego (najchętniej od ${mv.from.split("-").reverse().join(".")}). Czy start najmu od tego terminu jest możliwy?` : "Od kiedy mieszkanie jest dostępne?");
-  if ((a.to_confirm || []).length || a.ac == null) q.push("Czy w mieszkaniu jest klimatyzacja? W ilu pomieszczeniach?");
+  if (!a.district) q.push("W jakiej dzielnicy i przy jakiej ulicy jest mieszkanie?");
+  if (a.ac == null) q.push("Czy w mieszkaniu jest klimatyzacja? W ilu pomieszczeniach?");
   if (a.garage == null) q.push("Czy w cenie jest miejsce w garażu / hali garażowej?");
   else if (a.garage_paid) q.push("Ile kosztuje miejsce w garażu i czy jest dostępne od razu?");
   if (a.balcony == null) q.push("Czy mieszkanie ma balkon lub loggię?");

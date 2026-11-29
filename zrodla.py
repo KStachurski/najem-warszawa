@@ -27,7 +27,7 @@ AREAS = {
     "wesola": "Wesoła", "stara-milosna": "Wesoła", "rembertow": "Rembertów", "praga": "Praga-Północ",
     "miedzylesie": "Wawer", "radosc": "Wawer", "ostrobramska": "Praga-Południe", "pustelnicka": "Praga-Południe",
     "postepu": "Mokotów", "pohoskiego": "Mokotów", "bialej-floty": "Mokotów", "woronicza": "Mokotów", "tasmowa": "Mokotów",
-    "suwak": "Mokotów", "stepkarska": "Mokotów", "sluzewska": "Mokotów", "domaniewska": "Mokotów", "wyczolki": "Ursynów", "zielona-bialoleka": "Białołęka", "kepa-zawadowska": "Wilanów",
+    "centrum": "Śródmieście", "stare-miasto": "Śródmieście", "nowe-miasto": "Śródmieście", "suwak": "Mokotów", "stepkarska": "Mokotów", "sluzewska": "Mokotów", "domaniewska": "Mokotów", "wyczolki": "Ursynów", "zielona-bialoleka": "Białołęka", "kepa-zawadowska": "Wilanów",
 }
 
 
@@ -36,13 +36,28 @@ def norm(s):
     return re.sub(r"[^a-z0-9]+", "-", "".join(c for c in s if not unicodedata.combining(c))).strip("-")
 
 
-def district_from(*texts):
+# słowa, które w zwykłym tekście znaczą co innego („koło metra”, „czyste mieszkanie”, „blisko centrum”) –
+# liczą się tylko w polach lokalizacji (loose=True) i adresach URL, nie w tytułach i opisach
+AMBIGUOUS = {"kolo", "czyste", "radosc", "piaski", "filtry", "centrum", "praga", "zeran", "gorce", "rakow", "solec"}
+
+
+def district_from(*texts, loose=False):
+    """Pierwsze pole (URL, lokalizacja, tytuł, opis…), które wskazuje dzielnicę; w nim wygrywa nazwa,
+    która pada najwcześniej (przy remisie dłuższa: praga-poludnie przed praga)."""
     for t in texts:
+        if not t:
+            continue
         n = "-" + norm(t) + "-"
-        # dłuższe nazwy najpierw (praga-poludnie przed praga)
-        for key in sorted(AREAS, key=len, reverse=True):
-            if f"-{key}-" in n:
-                return AREAS[key]
+        lo = loose or " " not in t.strip()   # pole lokalizacji albo adres URL / slug
+        best = None
+        for key, val in AREAS.items():
+            if key in AMBIGUOUS and not lo:
+                continue
+            i = n.find(f"-{key}-")
+            if i >= 0 and (best is None or (i, -len(key)) < best[0]):
+                best = ((i, -len(key)), val)
+        if best:
+            return best[1]
     return None
 
 
@@ -177,7 +192,7 @@ def morizon(fetch, max_pages, delay, log=print):
                 id=f"morizon:{n['id']}", source="morizon", url="https://www.morizon.pl" + n["url"],
                 title=n.get("advertisementText") or n.get("title"), price=num((n.get("price") or {}).get("amount")),
                 area=num(n.get("area")), rooms=int(num(n.get("numberOfRooms")) or 0) or None,
-                floor=floor_from(n.get("floorFormatted")), district=district_from(*(loc[2:] or [""])) or (loc[2] if len(loc) > 2 else None),
+                floor=floor_from(n.get("floorFormatted")), district=district_from(*(loc[2:] or [""]), loose=True) or (loc[2] if len(loc) > 2 else None),
                 subdistrict=loc[3] if len(loc) > 3 else None, street=(n.get("location") or {}).get("street"),
                 private=0 if company.get("type") == "AGENCY" else 1, agency=company.get("name") if company.get("type") == "AGENCY" else None,
                 photo=photo, created=n.get("addedAt"), desc=n.get("description")))
@@ -188,6 +203,21 @@ def morizon(fetch, max_pages, delay, log=print):
 
 
 # ---------------------------------------------------------------- nieruchomosci-online
+def nol_meta(t):
+    """Dane kafelków z nieruchomosci-online: {id: {loc, street, prc, rsur, title}} (dzielnica/osiedle jest tylko tu)."""
+    out = {}
+    for m in re.finditer(r'"a(\d{6,})":(\{"rccata"[^{}]*\})', t):
+        try:
+            d = json.loads(m.group(2))
+        except ValueError:
+            continue
+        out[m.group(1)] = {"loc": d.get("rlocqtn"), "street": d.get("rlocstsn"),
+                           "prc": num(d.get("prc")), "rsur": num(d.get("rsur"))}
+    for m in re.finditer(r'/(\d{6,})\.html"[^>]*id="tertiary-name_\d+">([^<]{5,200})<', t):
+        out.setdefault(m.group(1), {})["title"] = htmllib.unescape(m.group(2)).strip()
+    return out
+
+
 def nol(fetch, max_pages, delay, log=print):
     out, page = [], 1
     while page <= max_pages:
@@ -195,6 +225,7 @@ def nol(fetch, max_pages, delay, log=print):
         if not t:
             break
         items = []
+        meta = nol_meta(t)
         for g in lds(t):
             if g.get("@type") == "CollectionPage":
                 for agg in (g.get("mainEntity") or {}).get("offers") or []:
@@ -205,14 +236,18 @@ def nol(fetch, max_pages, delay, log=print):
             url = o.get("url") or ""
             m = re.search(r"/(\d{6,})\.html", url)
             io = o.get("itemOffered") or {}
-            if not m or not o.get("price"):
+            mt = meta.get(m.group(1), {}) if m else {}
+            price = num(o.get("price")) or mt.get("prc")   # część ofert ma pustą cenę w JSON-LD
+            if not m or not price:
                 continue
             addr = io.get("address") or {}
             text = f"{o.get('name', '')} {io.get('description', '')}"
-            out.append(ad(id=f"nol:{m.group(1)}", source="nieruchomosci-online", url=url, title=o.get("name"),
-                          price=num(o.get("price")), area=num((io.get("floorSize") or {}).get("value")),
+            # dzielnica/osiedle z danych kafelka (JSON-LD ma tylko ulicę); opis tylko w ostateczności
+            district = district_from(mt.get("loc") or "", loose=True) or district_from(url, text)
+            out.append(ad(id=f"nol:{m.group(1)}", source="nieruchomosci-online", url=url, title=mt.get("title") or o.get("name"),
+                          price=price, area=num((io.get("floorSize") or {}).get("value")) or mt.get("rsur"),
                           rooms=int(io["numberOfRooms"]) if str(io.get("numberOfRooms", "")).isdigit() else None,
-                          street=addr.get("streetAddress"), district=district_from(url, text),
+                          street=addr.get("streetAddress") or mt.get("street"), district=district,
                           photo=o.get("image"), desc=io.get("description")))
         log(f"  nieruchomosci-online str. {page}: {len(out)} ofert")
         if f"?p={page + 1}" not in t:

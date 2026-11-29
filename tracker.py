@@ -298,6 +298,75 @@ def scam_batch(uniq, window_min=45, min_count=4, min_discount=15):
                     r["scam_batch"] = max(r.get("scam_batch", 0), len(group))
 
 
+STREET_SKIP = {"ul", "ulica", "al", "aleja", "aleje", "pl", "plac", "os", "osiedle", "gen", "ks", "sw", "marsz", "prof", "dr",
+               "rondo", "warszawa", "im", "bp", "kard", "mjr", "plk", "kpt", "inz", "por"}
+
+
+def street_key(s):
+    """„gen. Stanisława Skalskiego 21A” -> „skalskiego” (ostatni człon nazwy, bez numeru i skrótów)."""
+    words = [w for w in zrodla.norm(s or "").split("-") if w and not any(ch.isdigit() for ch in w) and w not in STREET_SKIP]
+    words = [w for w in words if len(w) >= 3]
+    return words[-1] if words else None
+
+
+def dedup_street(uniq):
+    """Trzeci etap deduplikacji (bez współrzędnych): ta sama ulica, pokoje, metraż ±1,5 m² i cena ±3% na innych
+    portalach => to samo mieszkanie, nawet gdy portale podają inną dzielnicę albo nie podają jej wcale."""
+    by = {}
+    for r in uniq:
+        k = street_key(r.get("street"))
+        if k and r["rooms"]:
+            by.setdefault((k, r["rooms"]), []).append(r)
+    drop = set()
+    for g in by.values():
+        g.sort(key=lambda r: (r["source"] != "otodom", r["first_seen"]))
+        for i, keep in enumerate(g):
+            if keep["id"] in drop:
+                continue
+            for q in g[i + 1:]:
+                if q["id"] in drop or q["source"] == keep["source"]:
+                    continue
+                srcs = {keep["source"]} | {x["source"] for x in keep.get("dupes", [])}
+                if q["source"] in srcs:
+                    continue
+                if abs(q["area"] - keep["area"]) <= 1.5 and abs(q["price"] - keep["price"]) <= 0.03 * keep["price"] \
+                        and (not keep["district"] or not q["district"] or keep["district"] == q["district"]
+                             or {keep["district"], q["district"]} <= NEIGHBOURS.get(keep["district"], set()) | {keep["district"]}):
+                    keep["dupes"] = keep.get("dupes", []) + [{"source": q["source"], "url": q["url"]}] + q.get("dupes", [])
+                    keep["first_seen"] = min(keep["first_seen"], q["first_seen"])
+                    keep["district"] = keep["district"] or q["district"]
+                    drop.add(q["id"])
+    return [r for r in uniq if r["id"] not in drop]
+
+
+# sąsiednie dzielnice – portale często różnią się przy granicach (np. Podleśna: Bielany / Żoliborz)
+_NB = [("Bielany", "Żoliborz"), ("Bielany", "Bemowo"), ("Żoliborz", "Wola"), ("Żoliborz", "Śródmieście"), ("Wola", "Śródmieście"),
+       ("Wola", "Ochota"), ("Wola", "Bemowo"), ("Ochota", "Śródmieście"), ("Ochota", "Mokotów"), ("Ochota", "Włochy"),
+       ("Mokotów", "Śródmieście"), ("Mokotów", "Ursynów"), ("Mokotów", "Wilanów"), ("Ursynów", "Wilanów"), ("Włochy", "Ursus"),
+       ("Bemowo", "Ursus"), ("Bemowo", "Włochy"), ("Praga-Północ", "Praga-Południe"), ("Praga-Północ", "Targówek"),
+       ("Praga-Południe", "Wawer"), ("Praga-Południe", "Rembertów"), ("Targówek", "Białołęka"), ("Targówek", "Rembertów"),
+       ("Praga-Północ", "Białołęka"), ("Wawer", "Wesoła"), ("Rembertów", "Wesoła"), ("Wola", "Włochy")]
+NEIGHBOURS = {}
+for _a, _b in _NB:
+    NEIGHBOURS.setdefault(_a, set()).add(_b)
+    NEIGHBOURS.setdefault(_b, set()).add(_a)
+
+TOTAL_RE = re.compile(r"(?:całkowit\w*\s+(?:koszt\w*|kwot\w*|opłat\w*)|łączn\w*\s+(?:koszt\w*|kwot\w*|opłat\w*)|"
+                      r"łącznie(?:\s+z\s+(?:opłat\w*|czynsz\w*|mediami))?|(?:razem|wraz)\s+z\s+czynsz\w*(?:\s+administracyjn\w*)?|koszt\s+całkowit\w*|"
+                      r"(?:cena|czynsz\s+najmu|najem)\s+z\s+(?:czynsz\w*|opłat\w*)(?:\s+administracyjn\w*)?|"
+                      r"all\s+inclusive|total\s+(?:cost|price|rent))"
+                      r"[^\d\n]{0,25}?(\d{1,2}[ .\u00a0]?\d{3}(?:,\d{1,2})?)\s*(?:zł|pln|,-)", re.I)
+
+
+def total_from_text(text, price):
+    """Łączny miesięczny koszt (najem + czynsz) wprost z opisu, jeśli jest wiarygodny względem ceny najmu."""
+    for m in TOTAL_RE.finditer(text or ""):
+        v = float(m.group(1).replace(" ", "").replace(".", "").replace("\u00a0", "").replace(",", "."))
+        if price < v <= price * 1.8 and v - price >= 100:
+            return v
+    return None
+
+
 def analyze(c, with_pois=True):
     rows = [dict(r) for r in c.execute("SELECT * FROM listings WHERE active=1")]
     hist = {}
@@ -354,6 +423,17 @@ def analyze(c, with_pois=True):
                 if lose is r:
                     break
     uniq = [r for r in uniq if r["id"] not in drop]
+    uniq = dedup_street(uniq)
+
+    # łączny koszt podany w opisie („całkowity koszt: 2 584 zł + prąd”) ma pierwszeństwo przed szacunkiem czynszu
+    for r in uniq:
+        if r["source"] in ALL_INCLUSIVE or (r["admin"] or 0) >= 100:
+            continue
+        d = details.get(r["id"]) or {}
+        tot = total_from_text(f"{r['desc'] or ''} {d.get('desc') or ''}", r["price"])
+        if tot:
+            r["admin"] = round(tot - r["price"])
+            r["total_stated"] = tot
 
     # czynsz administracyjny: brak / symboliczny => przyjmij medianę zł/m² z ofert, które go podają (ostrożnie)
     known = [r["admin"] / r["area"] for r in uniq if r["admin"] and r["admin"] >= 100]

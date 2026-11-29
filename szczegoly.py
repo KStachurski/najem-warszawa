@@ -476,6 +476,9 @@ def apply(r, det, pois, crit):
     denied = [LABELS[k] for k in req if r.get(k) == 0]     # ogłoszenie mówi wprost, że nie ma
     missing = [LABELS[k] for k in req if r.get(k) is None and k not in soft_unknown]
     r["to_confirm"] = [LABELS[k] for k in req if r.get(k) is None and k in soft_unknown]
+    if not r.get("district") and crit.get("excluded_districts"):
+        # nie wiemy, czy to nie wykluczona dzielnica – nie odrzucamy, ale wymagamy potwierdzenia adresu
+        r["to_confirm"].append("dzielnica")
     r["missing"] = missing
     r["basic_ok"] = ok and not denied
     r["match"] = r["basic_ok"] and not missing
