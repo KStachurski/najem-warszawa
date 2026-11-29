@@ -430,6 +430,8 @@ def vantage(fetch, max_pages, delay, log=print):
     for u, l in units:
         groups.setdefault(pref(u), []).append((l, u))
     for p, lst in groups.items():
+        if budget <= 0:
+            break
         known = cities.get(p)
         if isinstance(known, str):
             continue  # miasto ustalone

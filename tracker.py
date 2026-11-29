@@ -12,10 +12,12 @@ sys.path.insert(0, str(Path(__file__).parent))
 import szczegoly as sz
 import zrodla
 import zdjecia
-zrodla.VANTAGE_CACHE = Path(__file__).parent / "vantage_cache.json"
+STATE = Path(__file__).parent / "data"   # cały stan (baza, cache) w jednym folderze – stały klucz cache w GitHub Actions
+STATE.mkdir(exist_ok=True)
+zrodla.VANTAGE_CACHE = STATE / "vantage_cache.json"
 
 ROOT = Path(__file__).parent
-DB = ROOT / "rynek.db"
+DB = STATE / "rynek.db"
 CFG = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
@@ -32,6 +34,24 @@ NO_FEE = re.compile(r"bez\s+prowizji|bezpośrednio|bezposrednio|od\s+właścicie
 
 def now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def timed_fetch(minutes):
+    """fetch z limitem czasu dla jednego źródła – po terminie od razu zwraca None (źródło kończy pracę)."""
+    deadline = time.time() + minutes * 60
+    fails = [0]
+
+    def f(url, tries=3, encoding="utf-8"):
+        if time.time() > deadline:
+            if not f.expired:
+                print(f"  ! limit czasu ({minutes} min) – kończę to źródło, resztę zrobię przy następnym uruchomieniu")
+            f.expired = True
+            return None
+        out = fetch(url, tries=1 if fails[0] >= 3 else tries, encoding=encoding)
+        fails[0] = 0 if out is not None else fails[0] + 1
+        return out
+    f.expired = False
+    return f
 
 
 def fetch(url, tries=3, encoding="utf-8"):
@@ -495,15 +515,19 @@ def main():
                 continue
             print(f"{name}…")
             pages = sc.get("quick_pages", {}).get(name, 2) if quick else sc.get("max_pages", {}).get(name, 50)
+            minutes = sc.get("source_minutes", {}).get(name, sc.get("source_minutes_default", 15))
             try:
-                store(c, fn(fetch, pages, sc["delay_seconds"]), name, not quick)
+                tf = timed_fetch(minutes)
+                ads = fn(tf, pages, sc["delay_seconds"])
+                # pełny skan przerwany limitem czasu nie może oznaczać reszty ofert jako zdjętych
+                store(c, ads, name, not quick and not tf.expired)
             except Exception as e:  # jedno zepsute źródło nie może zatrzymać reszty
                 print(f"  ! {name}: {type(e).__name__}: {e}")
         # doczytaj szczegóły ofert, które przechodzą podstawowe filtry (cena, metraż, pokoje, piętro)
         uniq, _ = analyze(c, with_pois=False)
         crit_ = CFG["criteria"]
         sz.enrich(c, [r for r in uniq if r["basic_ok"] or sz.almost_reasons(r, crit_) is not None],
-                  fetch, CFG["scraping"]["delay_seconds"])
+                  timed_fetch(CFG["scraping"].get("details_minutes", 60)), CFG["scraping"]["delay_seconds"])
         # zdjęcia: oceniamy oferty, które przechodzą twarde warunki (najlepsze najpierw)
         pc = CFG.get("photos") or {}
         uniq, _ = analyze(c)

@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).parent
-POI_FILE = ROOT / "poi_cache.json"
+POI_FILE = ROOT / "data" / "poi_cache.json"
 WARSAW_BBOX = (52.09, 20.85, 52.37, 21.28)
 
 SCHEMA = """
@@ -301,7 +301,7 @@ def load_pois(max_age_days=14):
     return p
 
 
-NOISE_FILE = ROOT / "noise_cache.json"
+NOISE_FILE = ROOT / "data" / "noise_cache.json"
 
 
 def load_noise(max_age_days=30):

@@ -55,7 +55,14 @@
       "adresowo": 2,
       "lifespot": 1,
       "vantage": 12
-    }
+    },
+    "source_minutes_default": 15,
+    "source_minutes": {
+      "otodom": 25,
+      "vantage": 8,
+      "lifespot": 3
+    },
+    "details_minutes": 60
   },
   "deal": {
     "min_discount_pct": 18,

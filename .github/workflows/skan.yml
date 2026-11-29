@@ -42,11 +42,7 @@ jobs:
       - name: Przywróć bazę ofert
         uses: actions/cache/restore@v4
         with:
-          path: |
-            rynek.db
-            poi_cache.json
-            vantage_cache.json
-            noise_cache.json
+          path: data
           key: db-${{ github.run_id }}
           restore-keys: db-
 
@@ -62,7 +58,7 @@ jobs:
             if [ "${{ github.event.schedule }}" = "40 4 * * *" ]; then MODE=full; else MODE=quick; fi
           fi
           # bez bazy (pierwsze uruchomienie / wygasła pamięć) zawsze pełny skan
-          [ -f rynek.db ] || MODE=full
+          [ -f data/rynek.db ] || MODE=full
           echo "Tryb: $MODE"
           case "$MODE" in
             full)   python tracker.py ;;
@@ -73,14 +69,10 @@ jobs:
           esac
 
       - name: Zapisz bazę ofert
-        if: always() && hashFiles('rynek.db') != ''
+        if: always() && hashFiles('data/rynek.db') != ''
         uses: actions/cache/save@v4
         with:
-          path: |
-            rynek.db
-            poi_cache.json
-            vantage_cache.json
-            noise_cache.json
+          path: data
           key: db-${{ github.run_id }}
 
       - uses: actions/upload-pages-artifact@v3
