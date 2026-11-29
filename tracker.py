@@ -8,7 +8,9 @@ Użycie:
 import json, re, sqlite3, statistics, sys, time, html, urllib.request, urllib.error, urllib.parse
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).parent))
 import szczegoly as sz
+import zrodla
 
 ROOT = Path(__file__).parent
 DB = ROOT / "rynek.db"
@@ -30,11 +32,16 @@ def now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def fetch(url, tries=3):
+def fetch(url, tries=3, encoding="utf-8"):
     for i in range(tries):
         try:
             req = urllib.request.Request(url, headers=HEADERS)
-            return urllib.request.urlopen(req, timeout=40).read().decode("utf-8", "replace")
+            return urllib.request.urlopen(req, timeout=40).read().decode(encoding, "replace")
+        except urllib.error.HTTPError as e:
+            if e.code in (404, 410):  # oferta zdjęta – nie ponawiaj
+                return None
+            print(f"  ! {e} ({url[:80]}) próba {i + 1}")
+            time.sleep(5 * (i + 1))
         except (urllib.error.URLError, TimeoutError) as e:
             print(f"  ! {e} ({url[:80]}) próba {i + 1}")
             time.sleep(5 * (i + 1))
@@ -232,6 +239,9 @@ def store(c, ads, source, full):
 
 
 # ---------------------------------------------------------------- analiza
+ALL_INCLUSIVE = {"lifespot"}  # cena zawiera już wszystkie opłaty
+
+
 def parse_ts(s):
     if not s:
         return None
@@ -254,7 +264,7 @@ def analyze(c, with_pois=True):
     hist = {}
     for h in c.execute("SELECT id, ts, price FROM price_history ORDER BY ts"):
         hist.setdefault(h["id"], []).append((h["ts"][:10], h["price"]))
-    rows = [r for r in rows if r["area"] and 10 <= r["area"] <= 400 and 800 <= r["price"] <= 60000
+    rows = [r for r in rows if r["area"] and r["price"] and 10 <= r["area"] <= 400 and 800 <= r["price"] <= 60000
             and not ROOM_AD.search(r["title"]) and not SHORT_TERM.search(r["title"])]
 
     # deduplikacja: ta sama dzielnica, metraż, pokoje i cena => jedno mieszkanie z wieloma ogłoszeniami
@@ -270,12 +280,48 @@ def analyze(c, with_pois=True):
         best["first_seen"] = min(x["first_seen"] for x in g)
         uniq.append(best)
 
+    # uzupełnij czynsz i dzielnicę ze szczegółów (portale, które nie podają ich na liście)
+    sz.ensure(c)
+    details = {d["id"]: dict(d) for d in c.execute("SELECT * FROM details")}
+    anchors = [(d["lat"], d["lon"], r["district"]) for r in uniq if (d := details.get(r["id"])) and d["exact"] and d["lat"] and r["district"]]
+    for r in uniq:
+        d = details.get(r["id"])
+        if not d:
+            continue
+        if r["admin"] is None and d.get("admin"):
+            r["admin"] = d["admin"]
+        if not r["district"] and d["lat"] and anchors:
+            near = sorted(anchors, key=lambda a: (a[0] - d["lat"]) ** 2 + ((a[1] - d["lon"]) * 0.61) ** 2)[:7]
+            r["district"] = max(set(x[2] for x in near), key=[x[2] for x in near].count)
+        # drugi etap deduplikacji: te same współrzędne (±70 m), pokoje i metraż (±1,5 m²) => to samo mieszkanie
+    geo = sorted([r for r in uniq if (d := details.get(r["id"])) and d["exact"] and d["lat"]], key=lambda r: details[r["id"]]["lat"])
+    drop = set()
+    for i, r in enumerate(geo):
+        if r["id"] in drop:
+            continue
+        a = details[r["id"]]
+        for q in geo[i + 1:]:
+            b = details[q["id"]]
+            if b["lat"] - a["lat"] > 0.0007:
+                break
+            if q["id"] in drop or q["source"] == r["source"] or q["rooms"] != r["rooms"]:
+                continue
+            if abs(b["lon"] - a["lon"]) < 0.001 and abs((q["area"] or 0) - (r["area"] or 0)) <= 1.5                     and abs(q["price"] - r["price"]) <= 0.08 * r["price"]:
+                keep, lose = (r, q) if (r["source"] == "otodom" or q["source"] != "otodom") else (q, r)
+                keep["dupes"] = keep.get("dupes", []) + [{"source": lose["source"], "url": lose["url"]}] + lose.get("dupes", [])
+                drop.add(lose["id"])
+                if lose is r:
+                    break
+    uniq = [r for r in uniq if r["id"] not in drop]
+
     # czynsz administracyjny: brak / symboliczny => przyjmij medianę zł/m² z ofert, które go podają (ostrożnie)
     known = [r["admin"] / r["area"] for r in uniq if r["admin"] and r["admin"] >= 100]
     admin_ppm = statistics.median(known) if known else 12
     for r in uniq:
         r["admin_est"] = None
-        if r["admin"] is None or r["admin"] < 100:
+        if r["source"] in ALL_INCLUSIVE:
+            r["admin"] = 0
+        elif r["admin"] is None or r["admin"] < 100:
             r["admin_est"] = round(admin_ppm * r["area"] / 10) * 10
         r["total"] = r["price"] + (r["admin_est"] if r["admin_est"] is not None else r["admin"])
         r["ppm"] = r["total"] / r["area"]
@@ -292,8 +338,6 @@ def analyze(c, with_pois=True):
     min_n = CFG["deal"]["min_group_size"]
 
     crit = CFG["criteria"]
-    sz.ensure(c)
-    details = {d["id"]: dict(d) for d in c.execute("SELECT * FROM details")}
     pois = sz.load_pois() if with_pois else {}
     cutoff_dt = datetime.now(timezone.utc) - timedelta(hours=24)
     cutoff = cutoff_dt.isoformat()
@@ -358,23 +402,39 @@ def notify(c, uniq):
 
 
 # ---------------------------------------------------------------- dashboard
+UI_FIELDS = ["id", "source", "url", "title", "price", "admin", "admin_est", "total", "area", "rooms", "floor", "district",
+             "subdistrict", "street", "agency", "photo", "first_seen", "created", "discount", "fair_total", "price_drop",
+             "is_new", "no_fee", "suspect", "match", "near", "fit", "pros", "cons", "missing", "year", "lat", "lon",
+             "loc_exact", "zabka_m", "gym_m", "shop_m", "free_from", "deposit", "dupes", "over_budget", "garage",
+             "garage_paid", "ac", "balcony", "furnished", "dishwasher", "washer", "lift"]
+SOURCE_NAMES = {"otodom": "Otodom", "olx": "OLX", "morizon": "Morizon/Gratka", "nieruchomosci-online": "Nieruchomości-online",
+                "domiporta": "Domiporta", "adresowo": "Adresowo", "lifespot": "LifeSpot"}
+
+
 def report(c):
     uniq, stats = analyze(c)
-    keep = ["id", "source", "url", "title", "price", "admin", "admin_est", "suspect", "total", "area", "rooms", "floor", "district", "subdistrict",
-            "street", "private", "agency", "pets", "furnished", "photo", "first_seen", "ppm", "median_ppm", "discount",
-            "fair_total", "price_drop", "is_new", "no_fee", "match", "score", "deal", "dupes", "history",
-            "year", "balcony", "garage", "garage_paid", "ac", "lift", "loc_exact", "detailed", "zabka_m", "gym_m",
-            "gym_name", "missing", "basic_ok", "near", "fit", "fit_why", "dishwasher", "washer", "free_from", "shower",
-            "bath", "wallunit", "bright", "dark", "modern", "shop_m", "shop_name", "over_budget", "deposit", "storage"]
-    data = [{k: r[k] for k in keep} for r in uniq]
-    runs = [dict(r) for r in c.execute("SELECT * FROM runs ORDER BY ts DESC LIMIT 6")]
-    payload = json.dumps({"ads": data, "stats": stats, "criteria": CFG["criteria"], "runs": runs,
-                          "generated": datetime.now().strftime("%Y-%m-%d %H:%M")}, ensure_ascii=False)
-    tpl = (ROOT / "dashboard_template.html").read_text(encoding="utf-8")
-    out = ROOT / "dashboard.html"
-    out.write_text(tpl.replace("/*__DATA__*/null", payload.replace("</", "<\\/")), encoding="utf-8")
-    print(f"Dashboard: {out}  ({stats['total']} unikalnych mieszkań, spełnia wszystkie warunki: "
-          f"{sum(1 for r in uniq if r['match'])}, brakuje 1 cechy: {sum(1 for r in uniq if r['near'])})")
+    # na stronę trafiają oferty, które przechodzą podstawowe warunki (cena, metraż, pokoje, piętro) – reszta to statystyki
+    shown = [r for r in uniq if r["basic_ok"]]
+    data = []
+    for r in shown:
+        d = {k: r.get(k) for k in UI_FIELDS}
+        d["fit"] = round(r["fit"])
+        # skala 0–100 do wyświetlenia: 30 pkt surowych = 0, 110 = 100
+        d["score"] = max(0, min(100, round((r["fit"] - 30) / 0.8)))
+        if d["photo"] and not str(d["photo"]).startswith("https://"):
+            d["photo"] = None
+        data.append(d)
+    runs = [dict(x) for x in c.execute("SELECT source, MAX(ts) ts, MAX(count) count FROM runs GROUP BY source")]
+    per_source = {}
+    for r in uniq:
+        per_source[r["source"]] = per_source.get(r["source"], 0) + 1
+    payload = {"ads": data, "stats": stats, "criteria": CFG["criteria"], "runs": runs, "sources": SOURCE_NAMES,
+               "per_source": per_source, "generated": datetime.now().strftime("%Y-%m-%d %H:%M")}
+    (ROOT / "site").mkdir(exist_ok=True)
+    (ROOT / "site" / "data.json").write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    (ROOT / "site" / "index.html").write_text((ROOT / "strona.html").read_text(encoding="utf-8"), encoding="utf-8")
+    print(f"Strona: {ROOT / 'site'}  ({stats['total']} unikalnych mieszkań z {len(per_source)} źródeł, na stronie {len(data)}, "
+          f"spełnia wszystkie warunki: {sum(1 for r in uniq if r['match'])}, brakuje 1 cechy: {sum(1 for r in uniq if r['near'])})")
     return uniq
 
 
@@ -391,6 +451,15 @@ def main():
         if only in (None, "olx"):
             print("OLX…")
             store(c, scrape_olx(3 if quick else sc["olx_max_pages"]), "olx", not quick)
+        for name, fn in zrodla.SOURCES.items():
+            if only not in (None, name):
+                continue
+            print(f"{name}…")
+            pages = sc.get("quick_pages", {}).get(name, 2) if quick else sc.get("max_pages", {}).get(name, 50)
+            try:
+                store(c, fn(fetch, pages, sc["delay_seconds"]), name, not quick)
+            except Exception as e:  # jedno zepsute źródło nie może zatrzymać reszty
+                print(f"  ! {name}: {type(e).__name__}: {e}")
         # doczytaj szczegóły ofert, które przechodzą podstawowe filtry (cena, metraż, pokoje, piętro)
         uniq, _ = analyze(c, with_pois=False)
         sz.enrich(c, [r for r in uniq if r["basic_ok"]], fetch, CFG["scraping"]["delay_seconds"])

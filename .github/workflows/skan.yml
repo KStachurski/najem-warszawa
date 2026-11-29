@@ -71,9 +71,6 @@ jobs:
             poi_cache.json
           key: db-${{ github.run_id }}
 
-      - name: Przygotuj stronę
-        run: mkdir -p site && cp dashboard.html site/index.html
-
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

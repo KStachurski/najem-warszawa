@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS details(
 """
 V = 3  # wersja schematu szczegółów – starsze wpisy są doczytywane ponownie
 EXTRA_COLS = {"dishwasher": "INT", "washer": "INT", "free_from": "TEXT", "shower": "INT", "bath": "INT",
-              "wallunit": "INT", "bright": "INT", "dark": "INT", "modern": "INT", "deposit": "REAL", "storage": "INT", "v": "INT"}
+              "wallunit": "INT", "bright": "INT", "dark": "INT", "modern": "INT", "deposit": "REAL", "storage": "INT", "admin": "REAL", "v": "INT"}
 MONTHS = {"stycz": 1, "lut": 2, "mar": 3, "kwie": 4, "maj": 5, "czerw": 6, "lip": 7, "sierp": 8, "wrze": 9,
           "paźdz": 10, "pazdz": 10, "listop": 11, "grud": 12}
 TEXT = {
@@ -178,6 +178,25 @@ def olx_detail(r):
     }
 
 
+def generic_detail(fetch, r):
+    """Szczegóły z Morizon / nieruchomosci-online / Domiporta / Adresowo / LifeSpot."""
+    import zrodla
+    z = zrodla.detail(fetch, r)
+    if not z:
+        return None
+    text = f"{r['title']} {z['desc']} {z['table']}"
+    ex = text_extras(text)
+    return {
+        **ex,
+        "year": z["year"] or text_year(text),
+        "balcony": text_flag("balcony", text), "garage": text_flag("garage", text), "garage_paid": garage_paid(text),
+        "ac": text_flag("ac", text), "furnished": text_flag("furnished", text), "lift": text_flag("lift", text),
+        "floor": z["floor"] if z["floor"] is not None else r["floor"],
+        "lat": z["lat"], "lon": z["lon"], "exact": 1 if z["lat"] else 0,
+        "admin": z["admin"], "desc": z["desc"][:5000],
+    }
+
+
 def enrich(c, candidates, fetch, delay, max_age_days=7):
     ensure(c)
     old = (datetime.now(timezone.utc) - timedelta(days=max_age_days)).isoformat()
@@ -191,14 +210,17 @@ def enrich(c, candidates, fetch, delay, max_age_days=7):
             time.sleep(delay)
             if i % 25 == 0:
                 print(f"  {i}/{len(todo)}")
-        else:
+        elif r["source"] == "olx":
             d = olx_detail(r)
+        else:
+            d = generic_detail(fetch, r)
+            time.sleep(delay)
         if not d:
             continue
         d["v"] = V
         cols = ["year", "balcony", "garage", "garage_paid", "ac", "furnished", "lift", "floor", "lat", "lon", "exact", "desc"] + list(EXTRA_COLS)
         c.execute(f"INSERT OR REPLACE INTO details(id, fetched, {','.join(cols)}) VALUES(?,?,{','.join('?' * len(cols))})",
-                  [r["id"], datetime.now(timezone.utc).isoformat(timespec="seconds")] + [d[k] for k in cols])
+                  [r["id"], datetime.now(timezone.utc).isoformat(timespec="seconds")] + [d.get(k) for k in cols])
         if i % 25 == 0:
             c.commit()
     c.commit()
@@ -387,5 +409,96 @@ def apply(r, det, pois, crit):
     r["fit"] = round(f, 1)
     r["fit_why"] = why
     r["over_budget"] = over > 0
+    r["lat"], r["lon"] = lat, lon
+    r["pros"], r["cons"] = explain(r, crit)
     if over > 0 and r["fit"] < crit.get("stretch_min_fit", 999):
         r["match"] = r["near"] = r["basic_ok"] = False
+
+
+# ---------------------------------------------------------------- wyjaśnienia prostym językiem
+def walk(m):
+    """Metry -> minuty pieszo (ok. 80 m/min)."""
+    return max(1, round(m / 80))
+
+
+LOC = {"Bemowo": "na Bemowie", "Białołęka": "na Białołęce", "Bielany": "na Bielanach", "Mokotów": "na Mokotowie",
+       "Ochota": "na Ochocie", "Praga-Południe": "na Pradze-Południe", "Praga-Północ": "na Pradze-Północ",
+       "Rembertów": "w Rembertowie", "Śródmieście": "w Śródmieściu", "Targówek": "na Targówku", "Ursus": "w Ursusie",
+       "Ursynów": "na Ursynowie", "Wawer": "w Wawrze", "Wesoła": "w Wesołej", "Wilanów": "w Wilanowie",
+       "Włochy": "we Włochach", "Wola": "na Woli", "Żoliborz": "na Żoliborzu"}
+
+
+def explain(r, crit):
+    """Zwraca (plusy, minusy) – krótkie zdania, od najważniejszych."""
+    pros, cons = [], []
+    d = r["discount"]
+    where = LOC.get(r["district"], "w okolicy")
+    if r["suspect"]:
+        cons.append((10, f"Cena aż {d:.0f}% niższa od rynku – to często błąd albo przynęta. Sprawdź dokładnie."))
+    elif d >= 5:
+        pros.append((d, f"Tańsze o {d:.0f}% niż podobne mieszkania {where}"))
+    elif d <= -8:
+        cons.append((-d / 2, f"Droższe o {-d:.0f}% niż podobne mieszkania {where}"))
+    y = r.get("year")
+    if y and y >= 2018:
+        pros.append((8 + (y - 2018), f"Nowy budynek ({y} r.)"))
+    elif y:
+        cons.append((6 if y < 2012 else 3, f"Starszy budynek ({y} r.)"))
+    else:
+        cons.append((1, "Ogłoszenie nie podaje roku budowy"))
+    if r["no_fee"]:
+        pros.append((6, "Bez prowizji dla pośrednika"))
+    elif r.get("agency"):
+        cons.append((4, "Prawdopodobnie z prowizją (ogłoszenie biura)"))
+    z = r.get("zabka_m")
+    if z is not None and z <= 400:
+        pros.append((5 - z / 100, f"Żabka ok. {walk(z)} min pieszo"))
+    g = r.get("gym_m")
+    if g is not None and g <= 900:
+        pros.append((4 - g / 300, f"Siłownia ok. {walk(g)} min pieszo"))
+    sh = r.get("shop_m")
+    if sh is not None and sh <= 600:
+        pros.append((2, f"{r.get('shop_name') or 'Supermarket'} ok. {walk(sh)} min pieszo"))
+    if r["floor"] is not None and r["floor"] >= 2:
+        pros.append((2, f"{r['floor']}. piętro" if r["floor"] < 99 else "Ostatnie piętro"))
+    elif r["floor"] == 1:
+        cons.append((2, "1. piętro"))
+    if r.get("furnished") == 1:
+        pros.append((4, "Umeblowane"))
+    elif r.get("furnished") == 0:
+        cons.append((3, "Nieumeblowane"))
+    eq = [n for k, n in (("dishwasher", "zmywarka"), ("washer", "pralka")) if r.get(k)]
+    if eq:
+        pros.append((2, "W wyposażeniu: " + " i ".join(eq)))
+    if r.get("shower"):
+        pros.append((2, "Prysznic"))
+    elif r.get("bath"):
+        cons.append((2, "Wanna (bez wzmianki o prysznicu)"))
+    if r.get("bright"):
+        pros.append((2, "Opis wspomina o jasnym wnętrzu / dużych oknach"))
+    if r.get("dark"):
+        cons.append((5, "Opis wspomina, że jest ciemno"))
+    if r.get("wallunit"):
+        cons.append((5, "Meblościanka w opisie"))
+    if r.get("garage_paid"):
+        cons.append((3, "Garaż płatny osobno – doliczy się do kosztu"))
+    if r["district"] in crit.get("disliked_districts", []):
+        cons.append((4, f"{r['district']} – mniej preferowana lokalizacja"))
+    mv = crit.get("move_in") or {}
+    ff = r.get("free_from")
+    if ff and mv:
+        if mv["from"] <= ff <= mv["to"]:
+            pros.append((7, f"Dostępne od {ff} – pasuje do Twojego terminu"))
+        elif ff < mv["from"]:
+            cons.append((2, "Dostępne od zaraz – właściciel może nie chcieć czekać do stycznia"))
+        else:
+            cons.append((5, f"Dostępne dopiero od {ff}"))
+    if r.get("over_budget"):
+        cons.append((6, f"{r['total'] - crit['max_total_pln']:.0f} zł ponad budżet (pokazuję, bo reszta jest bardzo dobra)"))
+    if r.get("admin_est") is not None:
+        cons.append((1, f"Ogłoszenie nie podaje czynszu administracyjnego – przyjąłem ok. {r['admin_est']:.0f} zł"))
+    for m in r.get("missing") or []:
+        cons.append((5, f"Ogłoszenie nie wspomina o: {m} – dopytaj"))
+    pros.sort(key=lambda x: -x[0])
+    cons.sort(key=lambda x: -x[0])
+    return [p[1] for p in pros], [c[1] for c in cons]

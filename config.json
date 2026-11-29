@@ -38,7 +38,21 @@
   "scraping": {
     "otodom_max_pages": 110,
     "olx_max_pages": 25,
-    "delay_seconds": 1.5
+    "delay_seconds": 1.5,
+    "max_pages": {
+      "morizon": 130,
+      "nieruchomosci-online": 60,
+      "domiporta": 80,
+      "adresowo": 40,
+      "lifespot": 1
+    },
+    "quick_pages": {
+      "morizon": 3,
+      "nieruchomosci-online": 2,
+      "domiporta": 2,
+      "adresowo": 2,
+      "lifespot": 1
+    }
   },
   "deal": {
     "min_discount_pct": 18,

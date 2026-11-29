@@ -1,0 +1,464 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mieszkanie w Warszawie</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f766e'/%3E%3Cpath d='M14 34 32 18l18 16v14a2 2 0 0 1-2 2H38V38H26v12H16a2 2 0 0 1-2-2z' fill='white'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{
+  --bg:#f7f6f2; --card:#ffffff; --ink:#1f2328; --soft:#5b6169; --faint:#8b9098; --line:#e7e4dc;
+  --brand:#0f766e; --brand-soft:#e6f4f1; --good:#15803d; --good-soft:#eaf6ee; --warn:#b45309; --warn-soft:#fdf3e4;
+  --bad:#b91c1c; --blue:#1d4ed8; --blue-soft:#e8eefc; --shadow:0 1px 2px rgba(20,20,10,.05),0 4px 16px rgba(20,20,10,.05);
+  --r:14px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--brand)}
+button{font:inherit;color:inherit}
+.wrap{max-width:1440px;margin:0 auto;padding:0 20px}
+header{background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:500}
+.top{display:flex;align-items:center;gap:14px;padding:14px 0}
+.logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px;letter-spacing:-.01em}
+.logo i{width:32px;height:32px;border-radius:9px;background:var(--brand);display:grid;place-items:center}
+.logo small{display:block;font-weight:400;font-size:12.5px;color:var(--soft);letter-spacing:0}
+.top .sp{flex:1}
+.btn{border:1px solid var(--line);background:var(--card);padding:8px 13px;border-radius:10px;cursor:pointer;font-size:14px;white-space:nowrap}
+.btn:hover{border-color:#cfcac0}
+.btn.pri{background:var(--brand);border-color:var(--brand);color:#fff}
+.tabs{display:flex;gap:4px;padding:0 0 10px;overflow-x:auto;scrollbar-width:none}
+.tab{border:0;background:transparent;padding:8px 14px;border-radius:999px;cursor:pointer;color:var(--soft);font-weight:500;white-space:nowrap}
+.tab b{font-weight:600;color:var(--faint);margin-left:4px}
+.tab.on{background:var(--ink);color:#fff}.tab.on b{color:#c9ccd1}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:14px 0 6px}
+.bar .hint{color:var(--soft);font-size:14px;flex:1;min-width:220px}
+select{font:inherit;font-size:14px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.chk{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--soft);cursor:pointer}
+.viewtog{display:none}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 42%;gap:20px;padding:8px 0 40px}
+#map{position:sticky;top:120px;height:calc(100vh - 140px);border-radius:var(--r);border:1px solid var(--line);overflow:hidden;background:#e9e6df}
+.list{display:flex;flex-direction:column;gap:14px;min-width:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);display:grid;grid-template-columns:260px minmax(0,1fr);overflow:hidden;scroll-margin-top:130px;transition:outline-color .2s}
+.card.flash{outline:3px solid var(--brand);outline-offset:2px}
+.card.dim{opacity:.55}
+.ph{position:relative;background:#ece9e2 center/cover no-repeat;min-height:200px;display:block}
+.ph .tags{position:absolute;left:10px;top:10px;display:flex;gap:6px;flex-wrap:wrap}
+.tag{font-size:12px;font-weight:600;padding:3px 8px;border-radius:7px;background:rgba(255,255,255,.95);color:var(--ink)}
+.tag.new{background:var(--blue);color:#fff}.tag.top{background:var(--brand);color:#fff}
+.ph .noimg{position:absolute;inset:0;display:grid;place-items:center;color:var(--faint);font-size:13px}
+.body{padding:16px 18px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.row1{display:flex;align-items:flex-start;gap:12px}
+.price{font-size:22px;font-weight:700;letter-spacing:-.01em;line-height:1.2}
+.price small{display:block;font-size:12.5px;font-weight:400;color:var(--soft);letter-spacing:0}
+.score{margin-left:auto;text-align:center;flex:none}
+.score b{display:grid;place-items:center;width:46px;height:46px;border-radius:50%;font-size:16px;font-weight:700;color:var(--brand);background:conic-gradient(var(--brand) calc(var(--p)*1%),#e8e5de 0);position:relative}
+.score b::before{content:"";position:absolute;inset:4px;border-radius:50%;background:var(--card)}
+.score b span{position:relative}
+.score small{display:block;font-size:11px;color:var(--faint);margin-top:2px}
+.title{font-weight:600;font-size:15.5px;color:var(--ink);text-decoration:none;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.title:hover{text-decoration:underline}
+.facts{color:var(--soft);font-size:14px}
+.facts span+span::before{content:" · ";color:var(--faint)}
+.loc{font-size:14px;color:var(--soft)}
+.why{display:grid;gap:3px;margin-top:4px;font-size:14px}
+.why div{display:flex;gap:8px;align-items:flex-start}
+.why .p::before{content:"✓";color:var(--good);font-weight:700;flex:none;width:14px}
+.why .c::before{content:"!";color:var(--warn);font-weight:800;flex:none;width:14px;text-align:center}
+.more{border:0;background:none;color:var(--brand);padding:2px 0;cursor:pointer;font-size:14px;text-align:left;width:max-content}
+.extra{display:none;border-top:1px dashed var(--line);margin-top:6px;padding-top:8px;font-size:14px;color:var(--soft)}
+.card.open .extra{display:block}
+.extra dl{display:grid;grid-template-columns:max-content 1fr;gap:3px 14px;margin:6px 0 0}
+.extra dt{color:var(--faint)}.extra dd{margin:0;color:var(--ink)}
+.foot{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:8px}
+.status{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.status button{border:0;background:var(--card);padding:6px 10px;font-size:13px;cursor:pointer;color:var(--soft);white-space:nowrap}
+.status button+button{border-left:1px solid var(--line)}
+.status button.on[data-s=saved]{background:var(--blue-soft);color:var(--blue);font-weight:600}
+.status button.on[data-s=wrote]{background:var(--brand-soft);color:var(--brand);font-weight:600}
+.status button.on[data-s=viewing]{background:var(--good-soft);color:var(--good);font-weight:600}
+.status button.on[data-s=rejected]{background:#f3f2ee;color:var(--bad);font-weight:600}
+.open-ad{margin-left:auto;font-size:14px;font-weight:500;text-decoration:none;white-space:nowrap}
+.open-ad:hover{text-decoration:underline}
+.also{font-size:12.5px;color:var(--faint)}
+.term{border-bottom:1px dotted var(--faint);cursor:help}
+.empty{background:var(--card);border:1px dashed var(--line);border-radius:var(--r);padding:40px 24px;text-align:center;color:var(--soft)}
+.pager{display:flex;justify-content:center;padding:8px}
+dialog{border:0;border-radius:18px;padding:0;max-width:640px;width:calc(100% - 32px);box-shadow:0 20px 60px rgba(0,0,0,.25);color:var(--ink)}
+dialog::backdrop{background:rgba(20,20,10,.35)}
+.dlg{padding:22px 24px}
+.dlg h2{margin:0 0 10px;font-size:20px}
+.dlg h3{margin:18px 0 6px;font-size:15px}
+.dlg p,.dlg li{color:var(--soft);font-size:14.5px}
+.dlg dl dt{font-weight:600;margin-top:10px}.dlg dl dd{margin:2px 0 0;color:var(--soft);font-size:14.5px}
+.dlg .x{float:right;border:0;background:none;font-size:22px;cursor:pointer;color:var(--faint);line-height:1}
+.dlg input{width:100%;font:inherit;padding:9px 11px;border:1px solid var(--line);border-radius:10px;margin:6px 0 10px}
+.sync{font-size:12.5px;color:var(--faint)}
+.sync.ok{color:var(--good)}.sync.err{color:var(--bad)}
+#tip{position:fixed;z-index:2000;max-width:300px;background:var(--ink);color:#fff;font-size:13px;line-height:1.45;padding:9px 11px;border-radius:10px;pointer-events:none;display:none}
+.leaflet-popup-content{margin:10px 12px;font:13.5px/1.45 system-ui,sans-serif}
+.leaflet-popup-content b{font-size:15px}
+@media (max-width:1000px){
+  .layout{grid-template-columns:1fr}
+  #map{position:relative;top:0;height:calc(100vh - 190px);display:none}
+  body.mapview #map{display:block}
+  body.mapview .list{display:none}
+  .viewtog{display:flex}
+}
+@media (max-width:640px){
+  .wrap{padding:0 16px}
+  .card{grid-template-columns:1fr}
+  .ph{min-height:190px}
+  .top .btn span{display:none}
+  .price{font-size:20px}
+  .open-ad{margin-left:0}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="top">
+      <div class="logo"><i><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 3l9 8"/><path d="M5 10v10h14V10"/></svg></i><div>Mieszkanie w Warszawie<small id="sub">Wczytuję…</small></div></div>
+      <div class="sp"></div>
+      <button class="btn" id="btnHelp">❓ <span>Jak to czytać</span></button>
+      <button class="btn" id="btnSync">⟳ <span>Synchronizacja</span></button>
+    </div>
+    <nav class="tabs" id="tabs"></nav>
+  </div>
+</header>
+<main class="wrap">
+  <div class="bar">
+    <div class="hint" id="hint"></div>
+    <label class="chk"><input type="checkbox" id="onlyNew"> tylko nowe od ostatniej wizyty</label>
+    <select id="sort" aria-label="Sortowanie">
+      <option value="fit">Najlepiej dopasowane</option>
+      <option value="new">Najnowsze</option>
+      <option value="cheap">Najtańsze</option>
+      <option value="big">Największe</option>
+    </select>
+    <div class="viewtog status" role="group" aria-label="Widok"><button data-v="list" class="on">Lista</button><button data-v="map">Mapa</button></div>
+  </div>
+  <div class="layout">
+    <section class="list" id="list"></section>
+    <div id="map" aria-label="Mapa ofert"></div>
+  </div>
+</main>
+<div id="tip"></div>
+
+<dialog id="dlgHelp"><div class="dlg">
+  <button class="x" data-close aria-label="Zamknij">×</button>
+  <h2>Jak czytać wyniki</h2>
+  <p>Co godzinę zbieram oferty najmu z serwisów: <span id="srcList"></span>. To samo mieszkanie wystawione w kilku miejscach pokazuję raz.</p>
+  <h3>Zakładki</h3>
+  <ul>
+    <li><b>Dla Ciebie</b>: spełnia wszystkie Twoje warunki: do <span class="cBudget"></span> zł ze wszystkimi opłatami, <span class="cArea"></span>+ m², <span class="cRooms"></span> pokoje, nie parter, garaż, klimatyzacja i balkon.</li>
+    <li><b>Warte sprawdzenia</b>: wszystko się zgadza, ale ogłoszenie nie wspomina o jednej z rzeczy (najczęściej o klimie). Często po prostu jej nie wpisano, więc warto zapytać.</li>
+    <li><b>Moje</b>: oferty, którym nadałeś status. Statusy przechodzą między urządzeniami, jeśli włączysz synchronizację.</li>
+  </ul>
+  <h3>Wynik dopasowania (0–100)</h3>
+  <p>Startuje od 50 i rośnie za rzeczy, które są dla Ciebie ważne: nowy budynek (im nowszy, tym lepiej), cena niższa niż za podobne mieszkania w tej dzielnicy, brak prowizji, Żabka i siłownia blisko, piętro 2+, umeblowanie, zmywarka, pralka, prysznic, termin od stycznia. Spada za: starszy budynek, prowizję, mniej preferowaną dzielnicę, wannę, meblościankę, ciemne wnętrze i cenę ponad budżet. Każda karta mówi po ludzku, za co dostała punkty.</p>
+  <h3>Słowniczek</h3>
+  <dl id="glossary"></dl>
+</div></dialog>
+
+<dialog id="dlgSync"><div class="dlg">
+  <button class="x" data-close aria-label="Zamknij">×</button>
+  <h2>Synchronizacja między urządzeniami</h2>
+  <p>Statusy („zapisane”, „napisałem”, „oglądam”, „odpada”) są zapisywane w tej przeglądarce. Żeby widzieć je też na Macu i telefonie, zapisuję je w Twoim prywatnym (sekretnym) Gist na GitHubie.</p>
+  <ol>
+    <li>Otwórz <a href="https://github.com/settings/tokens/new?scopes=gist&description=Mieszkanie%20w%20Warszawie" target="_blank" rel="noopener">GitHub → nowy token</a> (wystarczy uprawnienie <b>gist</b>, wygaśnięcie np. 90 dni).</li>
+    <li>Skopiuj token i wklej poniżej. Zrób to raz na każdym urządzeniu. Token zostaje tylko w tej przeglądarce.</li>
+  </ol>
+  <input id="tok" type="password" placeholder="ghp_…" autocomplete="off">
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    <button class="btn pri" id="tokSave">Połącz</button>
+    <button class="btn" id="tokDel">Odłącz to urządzenie</button>
+    <span class="sync" id="syncState"></span>
+  </div>
+</div></dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const safeUrl = u => typeof u === "string" && u.startsWith("https://") ? u : null;
+const zl = n => n == null ? "–" : Math.round(n).toLocaleString("pl-PL") + " zł";
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v) } catch { return d } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} },
+  del(k) { try { localStorage.removeItem(k) } catch {} },
+};
+const GLOSS = {
+  "ze wszystkim": "Najem plus czynsz administracyjny, czyli stała kwota, którą płacisz co miesiąc. Prąd i internet zwykle dochodzą osobno.",
+  "czynsz administracyjny": "Opłata dla spółdzielni lub wspólnoty: utrzymanie budynku, często woda, ogrzewanie i śmieci. Dolicza się ją do ceny najmu.",
+  "kaucja": "Zwrotny depozyt na start, zwykle 1–2 czynsze. Właściciel oddaje go po wyprowadzce, jeśli mieszkanie nie jest zniszczone.",
+  "prowizja": "Jednorazowa opłata dla biura nieruchomości, zwykle 50–100% miesięcznego czynszu. Oferty „bez prowizji” jej nie mają.",
+  "umowa okazjonalna": "Najczęstsza umowa najmu w Polsce. Podpisujesz u notariusza oświadczenie o dobrowolnym poddaniu się eksmisji i wskazujesz adres, pod który się wyprowadzisz. Koszt notariusza to zwykle kilkaset zł.",
+  "najem instytucjonalny": "Mieszkania wynajmowane przez firmy, które mają całe budynki (np. LifeSpot, Vantage Rent, Resi4Rent). Zwykle nowe, bez prowizji, z jasnymi zasadami i obsługą na miejscu.",
+  "dopasowanie": "Ocena 0–100, jak bardzo oferta pasuje do Twoich potrzeb. Rozbicie widać po kliknięciu „Pokaż szczegóły”.",
+};
+const STATUSES = [["saved", "☆ Zapisane"], ["wrote", "✉ Napisałem"], ["viewing", "👁 Oglądam"], ["rejected", "✕ Odpada"]];
+const STATUS_LABEL = Object.fromEntries(STATUSES);
+
+let D = null, map = null, layer = null, markers = {};
+let tab = ["fit", "near", "mine"].includes(LS.get("tab", "")) ? LS.get("tab") : "fit", limit = 40;
+let statuses = LS.get("statuses", {});          // id -> {s, t, snap}
+const lastVisit = Date.parse(LS.get("lastVisit", "1970-01-01T00:00:00Z"));
+
+// ---------------------------------------------------------------- tooltipy słowniczka
+const tip = $("#tip");
+document.addEventListener("mouseover", e => {
+  const t = e.target.closest("[data-term]"); if (!t) return;
+  tip.textContent = GLOSS[t.dataset.term] || ""; tip.style.display = "block";
+  const r = t.getBoundingClientRect();
+  tip.style.left = Math.min(innerWidth - 316, Math.max(8, r.left)) + "px"; tip.style.top = (r.bottom + 6) + "px";
+});
+document.addEventListener("mouseout", e => { if (e.target.closest("[data-term]")) tip.style.display = "none" });
+const term = (t, label) => `<span class="term" data-term="${t}" tabindex="0">${esc(label || t)}</span>`;
+
+// ---------------------------------------------------------------- dane
+async function load() {
+  try {
+    const r = await fetch("data.json?v=" + Date.now());
+    D = await r.json();
+  } catch (e) {
+    $("#list").innerHTML = '<div class="empty">Nie udało się wczytać danych. Odśwież stronę za chwilę.</div>';
+    return;
+  }
+  const n = Object.keys(D.per_source || {}).length;
+  const total = Object.values(D.per_source || {}).reduce((a, b) => a + b, 0);
+  $("#sub").textContent = `Zaktualizowano ${D.generated} · ${total.toLocaleString("pl-PL")} mieszkań z ${n} serwisów`;
+  $("#srcList").textContent = Object.keys(D.per_source || {}).map(k => D.sources[k] || k).join(", ");
+  const c = D.criteria;
+  document.querySelectorAll(".cBudget").forEach(e => e.textContent = c.max_total_pln.toLocaleString("pl-PL"));
+  document.querySelectorAll(".cArea").forEach(e => e.textContent = c.min_area_m2);
+  document.querySelectorAll(".cRooms").forEach(e => e.textContent = c.rooms.join("–"));
+  $("#glossary").innerHTML = Object.entries(GLOSS).map(([k, v]) => `<dt>${esc(k[0].toUpperCase() + k.slice(1))}</dt><dd>${esc(v)}</dd>`).join("");
+  LS.set("lastVisit", new Date().toISOString());
+  initMap();
+  render();
+  syncPull();
+}
+
+const isNew = a => Date.parse(a.first_seen) > lastVisit;
+const st = id => statuses[id]?.s || null;
+
+function pool() {
+  const byId = new Map(D.ads.map(a => [a.id, a]));
+  if (tab === "mine") {
+    const out = [];
+    for (const [id, v] of Object.entries(statuses)) {
+      if (!v.s) continue;
+      out.push(byId.get(id) || { ...v.snap, id, gone: true, pros: [], cons: ["Tej oferty nie ma już w serwisach – pewnie wynajęta"], missing: [] });
+    }
+    return out;
+  }
+  const t = tab === "fit" ? a => a.match : a => a.near;
+  return D.ads.filter(a => t(a) && st(a.id) !== "rejected");
+}
+
+function counts() {
+  const mine = Object.values(statuses).filter(v => v.s).length;
+  return { fit: D.ads.filter(a => a.match && st(a.id) !== "rejected").length,
+           near: D.ads.filter(a => a.near && st(a.id) !== "rejected").length, mine };
+}
+
+function render() {
+  const c = counts();
+  const TABS = [["fit", "Dla Ciebie", c.fit], ["near", "Warte sprawdzenia", c.near], ["mine", "Moje", c.mine]];
+  $("#tabs").innerHTML = TABS.map(([k, l, n]) => `<button class="tab ${k === tab ? "on" : ""}" data-tab="${k}">${l}<b>${n}</b></button>`).join("");
+  const hints = {
+    fit: "Spełniają wszystkie Twoje warunki. Na górze te, które pasują najlepiej.",
+    near: "Brakuje im jednej rzeczy w opisie (zwykle klimy). Warto zapytać właściciela.",
+    mine: "Oferty, którym nadałeś status. Kolejność: oglądam → napisałem → zapisane → odpada.",
+  };
+  $("#hint").textContent = hints[tab];
+  let r = pool();
+  if ($("#onlyNew").checked) r = r.filter(isNew);
+  const s = $("#sort").value;
+  const order = { viewing: 0, wrote: 1, saved: 2, rejected: 3 };
+  const key = {
+    fit: a => -(a.score || 0), new: a => -Date.parse(a.first_seen || 0), cheap: a => a.total || 1e9, big: a => -(a.area || 0),
+  }[s];
+  r.sort((a, b) => tab === "mine" ? (order[st(a.id)] - order[st(b.id)]) || key(a) - key(b) : key(a) - key(b));
+  const list = $("#list");
+  if (!r.length) {
+    list.innerHTML = `<div class="empty">${tab === "mine" ? "Nie masz jeszcze zapisanych ofert. Kliknij „☆ Zapisane” przy ofercie, która Ci się podoba." : "Brak ofert w tym widoku. Nowe pojawiają się co godzinę."}</div>`;
+  } else {
+    list.innerHTML = r.slice(0, limit).map(card).join("") + (r.length > limit ? `<div class="pager"><button class="btn" id="more">Pokaż kolejne (${r.length - limit})</button></div>` : "");
+  }
+  drawMap(r);
+}
+
+function card(a) {
+  const url = safeUrl(a.url), photo = safeUrl(a.photo);
+  const s = st(a.id);
+  const facts = [a.area && `${String(a.area).replace(".", ",")} m²`, a.rooms && `${a.rooms} ${a.rooms === 1 ? "pokój" : "pokoje"}`,
+    a.floor != null && (a.floor === 0 ? "parter" : a.floor === 99 ? "poddasze" : `${a.floor}. piętro`), a.year && `budynek ${a.year}`].filter(Boolean);
+  const loc = [a.district, a.street].filter(Boolean).join(" · ");
+  const breakdown = a.admin_est != null ? `${zl(a.price)} + ok. ${zl(a.admin_est)} ${term("czynsz administracyjny", "czynszu")} (szacunek)`
+    : a.admin ? `${zl(a.price)} + ${zl(a.admin)} ${term("czynsz administracyjny", "czynszu")}` : "w cenie wszystkie stałe opłaty";
+  const pros = (a.pros || []).slice(0, 3), cons = (a.cons || []).slice(0, 2);
+  const all = (a.pros || []).length + (a.cons || []).length > pros.length + cons.length;
+  const dl = [
+    ["Dostępne od", a.free_from], [term("kaucja", "Kaucja"), a.deposit && zl(a.deposit)],
+    ["Garaż", a.garage === 1 ? (a.garage_paid ? "tak, płatny osobno" : "tak") : a.garage === 0 ? "nie" : "brak informacji"],
+    ["Klimatyzacja", a.ac === 1 ? "tak" : a.ac === 0 ? "nie" : "brak informacji"],
+    ["Balkon / loggia / taras", a.balcony === 1 ? "tak" : a.balcony === 0 ? "nie" : "brak informacji"],
+    ["Winda", a.lift === 1 ? "tak" : a.lift === 0 ? "nie" : null],
+    ["Żabka", a.zabka_m != null && `${a.loc_exact ? "" : "ok. "}${a.zabka_m} m`], ["Siłownia", a.gym_m != null && `${a.loc_exact ? "" : "ok. "}${a.gym_m} m`],
+    ["Cena rynkowa", a.fair_total && `podobne mieszkania kosztują ok. ${zl(a.fair_total)}`],
+    ["Wystawił", a.agency ? `${esc(a.agency)} (${term("prowizja", "możliwa prowizja")})` : "osoba prywatna / bez pośrednika"],
+  ].filter(x => x[1]);
+  const also = (a.dupes || []).map(d => safeUrl(d.url) ? `<a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(D.sources[d.source] || d.source)}</a>` : "").filter(Boolean);
+  const tags = [isNew(a) && !a.gone && '<span class="tag new">Nowe</span>', a.match && a.score >= 75 && '<span class="tag top">Top</span>',
+    a.price_drop > 0 && `<span class="tag">Taniej o ${zl(a.price_drop)}</span>`, a.source === "lifespot" && `<span class="tag">${term("najem instytucjonalny")}</span>`].filter(Boolean).join("");
+  const p = a.score ?? 0;
+  return `<article class="card ${s === "rejected" || a.gone ? "dim" : ""}" id="c-${esc(a.id)}" data-id="${esc(a.id)}">
+    <a class="ph" ${url ? `href="${esc(url)}" target="_blank" rel="noopener"` : ""} style="${photo ? `background-image:url('${esc(photo)}')` : ""}" aria-label="Zdjęcie oferty">
+      ${photo ? "" : '<span class="noimg">brak zdjęcia</span>'}<div class="tags">${tags}</div></a>
+    <div class="body">
+      <div class="row1">
+        <div class="price">${zl(a.total)} <span style="font-size:14px;font-weight:500;color:var(--soft)">/ mies. ${term("ze wszystkim")}</span><small>${breakdown}</small></div>
+        ${a.score != null && !a.gone ? `<div class="score" title="Dopasowanie do Twoich potrzeb"><b style="--p:${p}"><span>${p}</span></b><small>${term("dopasowanie")}</small></div>` : ""}
+      </div>
+      <a class="title" ${url ? `href="${esc(url)}" target="_blank" rel="noopener"` : ""}>${esc(a.title || "Mieszkanie")}</a>
+      <div class="facts">${facts.map(f => `<span>${esc(f)}</span>`).join("")}</div>
+      ${loc ? `<div class="loc">📍 ${esc(loc)}${a.lat ? ` · <a href="#" data-showmap="${esc(a.id)}">pokaż na mapie</a>` : ""}</div>` : ""}
+      <div class="why">${pros.map(x => `<div class="p">${esc(x)}</div>`).join("")}${cons.map(x => `<div class="c">${esc(x)}</div>`).join("")}</div>
+      <button class="more" data-toggle>${all ? "Pokaż wszystkie plusy, minusy i szczegóły" : "Pokaż szczegóły"}</button>
+      <div class="extra">
+        <div class="why">${(a.pros || []).slice(3).map(x => `<div class="p">${esc(x)}</div>`).join("")}${(a.cons || []).slice(2).map(x => `<div class="c">${esc(x)}</div>`).join("")}</div>
+        <dl>${dl.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
+      </div>
+      <div class="foot">
+        <div class="status" role="group" aria-label="Status">${STATUSES.map(([k, l]) => `<button data-s="${k}" class="${s === k ? "on" : ""}">${l}</button>`).join("")}</div>
+        ${url ? `<a class="open-ad" href="${esc(url)}" target="_blank" rel="noopener">Otwórz w ${esc(D.sources[a.source] || a.source)} ↗</a>` : ""}
+      </div>
+      ${also.length ? `<div class="also">To samo mieszkanie jest też na: ${also.join(", ")}</div>` : ""}
+    </div></article>`;
+}
+
+// ---------------------------------------------------------------- mapa
+function initMap() {
+  if (!window.L) { $("#map").innerHTML = '<div class="empty" style="margin:20px">Mapa niedostępna.</div>'; return }
+  map = L.map("map", { zoomControl: true, attributionControl: true }).setView([52.2297, 21.0122], 11);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
+  layer = L.layerGroup().addTo(map);
+  if (window.ResizeObserver) new ResizeObserver(() => { map.invalidateSize(); fitMap() }).observe($("#map"));
+}
+function color(a) {
+  const s = st(a.id);
+  if (s === "viewing") return "#15803d"; if (s === "wrote") return "#0f766e"; if (s === "saved") return "#1d4ed8"; if (s === "rejected") return "#9ca3af";
+  return a.match ? "#0f766e" : "#d97706";
+}
+let lastPts = [];
+function fitMap() {
+  const el = $("#map");
+  if (!map || map._fitted || !lastPts.length || !el.clientWidth || !el.clientHeight) return;
+  map.fitBounds(lastPts, { padding: [30, 30], maxZoom: 13, animate: false }); map._fitted = true;
+}
+function drawMap(rows) {
+  if (!map) return;
+  map.invalidateSize();
+  layer.clearLayers(); markers = {};
+  const pts = [];
+  for (const a of rows.slice(0, 400)) {
+    if (!a.lat || !a.lon) continue;
+    const m = L.circleMarker([a.lat, a.lon], { radius: a.match ? 8 : 6, color: "#fff", weight: 2, fillColor: color(a), fillOpacity: a.loc_exact ? .95 : .55 });
+    m.bindPopup(`<b>${esc(zl(a.total))}</b> · ${esc(a.area)} m² · ${esc(a.rooms)} pok.<br>${esc(a.title || "").slice(0, 70)}<br><a href="#" data-goto="${esc(a.id)}">Pokaż na liście ↓</a>${a.loc_exact ? "" : "<br><i>lokalizacja przybliżona</i>"}`);
+    m.addTo(layer); markers[a.id] = m; pts.push([a.lat, a.lon]);
+  }
+  lastPts = pts; fitMap();
+  setTimeout(() => { map.invalidateSize(); fitMap(); layer.eachLayer(l => l.redraw && l.redraw()) }, 80);
+}
+
+// ---------------------------------------------------------------- statusy + synchronizacja (Gist)
+const GIST_FILE = "najem-warszawa-statusy.json";
+function setStatus(id, s) {
+  const a = D.ads.find(x => x.id === id);
+  const prev = statuses[id];
+  const snap = a ? { title: a.title, url: a.url, photo: a.photo, total: a.total, area: a.area, rooms: a.rooms, district: a.district, street: a.street, source: a.source } : prev?.snap;
+  statuses[id] = { s: prev?.s === s ? null : s, t: Date.now(), snap };
+  LS.set("statuses", statuses);
+  render(); syncPushSoon();
+}
+const syncEl = () => $("#syncState");
+function syncMsg(t, cls) { const e = syncEl(); if (e) { e.textContent = t; e.className = "sync " + (cls || "") } }
+async function gh(path, opt = {}) {
+  const tok = LS.get("ghToken", null); if (!tok) throw new Error("brak tokenu");
+  const r = await fetch("https://api.github.com" + path, { ...opt, headers: { "Authorization": "Bearer " + tok, "Accept": "application/vnd.github+json", ...(opt.body ? { "Content-Type": "application/json" } : {}) } });
+  if (!r.ok) throw new Error("GitHub " + r.status);
+  return r.json();
+}
+async function findGist() {
+  let id = LS.get("gistId", null); if (id) return id;
+  const list = await gh("/gists?per_page=100");
+  const g = list.find(x => x.files && x.files[GIST_FILE]);
+  if (g) id = g.id;
+  else id = (await gh("/gists", { method: "POST", body: JSON.stringify({ description: "Mieszkanie w Warszawie – statusy ofert", public: false, files: { [GIST_FILE]: { content: "{}" } } }) })).id;
+  LS.set("gistId", id); return id;
+}
+function merge(remote) {
+  let changed = false;
+  for (const [id, v] of Object.entries(remote || {})) {
+    if (!statuses[id] || (v.t || 0) > (statuses[id].t || 0)) { statuses[id] = v; changed = true }
+  }
+  return changed;
+}
+async function syncPull() {
+  if (!LS.get("ghToken", null)) return;
+  try {
+    const g = await gh("/gists/" + await findGist());
+    const f = g.files[GIST_FILE];
+    const content = f.truncated ? await (await fetch(f.raw_url)).text() : f.content;
+    const remote = JSON.parse(content || "{}");
+    if (merge(remote)) { LS.set("statuses", statuses); render() }
+    const missing = Object.keys(statuses).some(k => !remote[k] || remote[k].t !== statuses[k].t);
+    if (missing) syncPushSoon();
+    syncMsg("Zsynchronizowano ✓", "ok");
+  } catch (e) { syncMsg("Błąd synchronizacji: " + e.message, "err") }
+}
+let pushTimer = null;
+function syncPushSoon() { if (!LS.get("ghToken", null)) return; clearTimeout(pushTimer); pushTimer = setTimeout(syncPush, 1500) }
+async function syncPush() {
+  try {
+    const id = await findGist();
+    const cur = await gh("/gists/" + id);
+    const f = cur.files[GIST_FILE];
+    merge(JSON.parse((f.truncated ? await (await fetch(f.raw_url)).text() : f.content) || "{}"));
+    LS.set("statuses", statuses);
+    await gh("/gists/" + id, { method: "PATCH", body: JSON.stringify({ files: { [GIST_FILE]: { content: JSON.stringify(statuses) } } }) });
+    syncMsg("Zapisano ✓", "ok");
+  } catch (e) { syncMsg("Błąd synchronizacji: " + e.message, "err") }
+}
+
+// ---------------------------------------------------------------- zdarzenia
+document.addEventListener("click", e => {
+  const t = e.target;
+  const tb = t.closest("[data-tab]");
+  if (tb) { tab = tb.dataset.tab; LS.set("tab", tab); limit = 40; map && (map._fitted = false); render(); scrollTo({ top: 0 }); return }
+  const sb = t.closest(".status button[data-s]");
+  if (sb && sb.closest(".card")) { setStatus(sb.closest(".card").dataset.id, sb.dataset.s); return }
+  const vb = t.closest(".viewtog button");
+  if (vb) { document.body.classList.toggle("mapview", vb.dataset.v === "map"); document.querySelectorAll(".viewtog button").forEach(b => b.classList.toggle("on", b === vb)); map && map.invalidateSize(); return }
+  if (t.closest("[data-toggle]")) { const c = t.closest(".card"); c.classList.toggle("open"); t.textContent = c.classList.contains("open") ? "Zwiń" : "Pokaż szczegóły"; return }
+  if (t.id === "more") { limit += 40; render(); return }
+  const sm = t.closest("[data-showmap]");
+  if (sm) { e.preventDefault(); const m = markers[sm.dataset.showmap]; if (m) { if (innerWidth <= 1000) document.querySelector('.viewtog [data-v=map]').click(); map.setView(m.getLatLng(), 15); m.openPopup() } return }
+  const gt = t.closest("[data-goto]");
+  if (gt) { e.preventDefault(); if (innerWidth <= 1000) document.querySelector('.viewtog [data-v=list]').click(); const c = document.getElementById("c-" + gt.dataset.goto); if (c) { c.scrollIntoView({ behavior: "smooth" }); c.classList.add("flash"); setTimeout(() => c.classList.remove("flash"), 1600) } return }
+  if (t.closest("[data-close]")) { t.closest("dialog").close(); return }
+});
+$("#sort").addEventListener("change", render);
+$("#onlyNew").addEventListener("change", render);
+$("#btnHelp").onclick = () => $("#dlgHelp").showModal();
+$("#btnSync").onclick = () => { $("#tok").value = ""; syncMsg(LS.get("ghToken", null) ? "To urządzenie jest połączone." : "Nie połączono.", LS.get("ghToken", null) ? "ok" : ""); $("#dlgSync").showModal() };
+$("#tokSave").onclick = async () => { const v = $("#tok").value.trim(); if (!v) return; LS.set("ghToken", v); LS.del("gistId"); syncMsg("Łączę…"); await syncPull(); await syncPush() };
+$("#tokDel").onclick = () => { LS.del("ghToken"); LS.del("gistId"); syncMsg("Odłączono. Statusy zostają w tej przeglądarce.") };
+load();
+</script>
+</body>
+</html>

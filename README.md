@@ -1,19 +1,25 @@
 # Tracker najmu – Warszawa
 
-Zbiera **wszystkie** oferty najmu mieszkań w Warszawie z Otodom i OLX, trzyma historię w SQLite
-(`rynek.db`) i generuje `dashboard.html` z okazjami, nowościami i obniżkami cen.
+Zbiera oferty najmu mieszkań w Warszawie z **Otodom, OLX, Morizon/Gratka, nieruchomosci-online,
+Domiporta, Adresowo** i z najmu instytucjonalnego (**LifeSpot**; Vantage Rent i Heimstaden trafiają
+tu przez Otodom). Duplikaty łączy w jedną ofertę, trzyma historię w SQLite (`rynek.db`) i publikuje
+stronę (`site/index.html` + `site/data.json`) z mapą, rankingiem i wyjaśnieniami prostym językiem.
+
+Pliki: `tracker.py` (Otodom, OLX, analiza, raport), `zrodla.py` (pozostałe serwisy),
+`szczegoly.py` (doczytywanie szczegółów, Żabki/siłownie z OpenStreetMap, ranking i opisy),
+`strona.html` (strona), `config.json` (kryteria).
 
 Wymaga tylko Pythona 3 (bez dodatkowych bibliotek).
 
 ## Uruchamianie
 
 ```powershell
-python tracker.py            # pełny skan całego rynku (~5–7 min) + dashboard
+python tracker.py            # pełny skan całego rynku (~25–40 min przy pierwszym razie) + strona
 python tracker.py --quick    # najnowsze ~400 ofert (ok. 30 s) – do częstego odświeżania
-python tracker.py --report   # tylko przebuduj dashboard
+python tracker.py --report   # tylko przebuduj stronę
 ```
 
-Potem otwórz `dashboard.html` w przeglądarce.
+Podgląd lokalnie: `python -m http.server -d site 8765` i otwórz http://localhost:8765.
 
 ## Jak liczone są okazje
 
@@ -47,7 +53,7 @@ ogłoszeniu, warto dopytać.
 ## Automatyczne odświeżanie – w chmurze (GitHub Actions)
 
 `.github/workflows/skan.yml` uruchamia szybki skan co godzinę (7–23) i pełny skan ok. 5:40.
-Baza ofert jest przechowywana w cache GitHub Actions (nie w repo), a dashboard publikowany na
+Baza ofert jest przechowywana w cache GitHub Actions (nie w repo), a strona publikowana na
 GitHub Pages – działa na każdym urządzeniu. Ręczne uruchomienie: zakładka **Actions → Skan rynku →
 Run workflow** (tryb `quick` / `full` / `report`).
 
