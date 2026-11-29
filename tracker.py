@@ -445,7 +445,7 @@ UI_FIELDS = ["id", "source", "url", "title", "price", "admin", "admin_est", "tot
              "subdistrict", "street", "agency", "photo", "first_seen", "created", "discount", "fair_total", "price_drop",
              "is_new", "no_fee", "suspect", "match", "near", "fit", "pros", "cons", "missing", "year", "lat", "lon",
              "loc_exact", "zabka_m", "gym_m", "shop_m", "free_from", "deposit", "dupes", "over_budget", "garage",
-             "surplus", "worth", "parts", "to_confirm", "noise_m", "photo_ai", "scam_batch", "building_type", "floors_total", "closed",
+             "surplus", "worth", "parts", "to_confirm", "noise_m", "photo_ai", "scam_batch", "almost", "almost_why", "building_type", "floors_total", "closed",
              "garage_paid", "ac", "balcony", "furnished", "dishwasher", "washer", "lift"]
 SOURCE_NAMES = {"otodom": "Otodom", "olx": "OLX", "morizon": "Morizon/Gratka", "nieruchomosci-online": "Nieruchomości-online",
                 "domiporta": "Domiporta", "adresowo": "Adresowo", "lifespot": "LifeSpot", "vantage": "Vantage Rent"}
@@ -454,7 +454,7 @@ SOURCE_NAMES = {"otodom": "Otodom", "olx": "OLX", "morizon": "Morizon/Gratka", "
 def report(c):
     uniq, stats = analyze(c)
     # na stronę trafiają oferty, które przechodzą podstawowe warunki (cena, metraż, pokoje, piętro) – reszta to statystyki
-    shown = [r for r in uniq if r["basic_ok"]]
+    shown = [r for r in uniq if r["basic_ok"] or r.get("almost")]
     data = []
     for r in shown:
         d = {k: r.get(k) for k in UI_FIELDS}
@@ -501,7 +501,9 @@ def main():
                 print(f"  ! {name}: {type(e).__name__}: {e}")
         # doczytaj szczegóły ofert, które przechodzą podstawowe filtry (cena, metraż, pokoje, piętro)
         uniq, _ = analyze(c, with_pois=False)
-        sz.enrich(c, [r for r in uniq if r["basic_ok"]], fetch, CFG["scraping"]["delay_seconds"])
+        crit_ = CFG["criteria"]
+        sz.enrich(c, [r for r in uniq if r["basic_ok"] or sz.almost_reasons(r, crit_) is not None],
+                  fetch, CFG["scraping"]["delay_seconds"])
         # zdjęcia: oceniamy oferty, które przechodzą twarde warunki (najlepsze najpierw)
         pc = CFG.get("photos") or {}
         uniq, _ = analyze(c)

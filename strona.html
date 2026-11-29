@@ -19,7 +19,8 @@ a{color:var(--brand)}
 button{font:inherit;color:inherit}
 .wrap{max-width:1440px;margin:0 auto;padding:0 20px}
 header{background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:500}
-.top{display:flex;align-items:center;gap:14px;padding:14px 0}
+.top{display:flex;align-items:center;gap:10px 14px;padding:14px 0;flex-wrap:wrap}
+.top .logo{min-width:0;flex:1 1 200px}
 .logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px;letter-spacing:-.01em}
 .logo i{width:32px;height:32px;border-radius:9px;background:var(--brand);display:grid;place-items:center}
 .logo small{display:block;font-weight:400;font-size:12.5px;color:var(--soft);letter-spacing:0}
@@ -60,6 +61,23 @@ select{font:inherit;font-size:14px;padding:7px 10px;border:1px solid var(--line)
 .parts td.v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;padding-left:12px}
 .parts td.v.p{color:var(--good)}.parts td.v.n{color:var(--warn)}
 .tag.conf{background:#fff7e6;color:var(--warn)}
+.rate{background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);overflow:hidden;max-width:760px}
+.rate .ph{min-height:340px}
+.rate .body{padding:18px 20px}
+.rate .progress{height:6px;background:#ece9e2;border-radius:3px;overflow:hidden;margin:4px 0 2px}
+.rate .progress i{display:block;height:100%;background:var(--brand)}
+.rbtns{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+.rbtns button{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:12px 6px;font-size:15px;font-weight:600;cursor:pointer}
+.rbtns button:hover{border-color:var(--brand)}
+.rbtns [data-rate="2"]{background:var(--good-soft);color:var(--good)}
+.rbtns [data-rate="1"]{background:var(--brand-soft);color:var(--brand)}
+.rbtns [data-rate="0"]{background:#f6f3ea;color:var(--warn)}
+.rbtns [data-rate="-1"]{background:#f6eeee;color:var(--bad)}
+.rbtns small{display:block;font-weight:400;font-size:11.5px;opacity:.75}
+.chips2{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chips2 button{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:5px 11px;font-size:13px;cursor:pointer;color:var(--soft)}
+.chips2 button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.almost{font-size:13.5px;color:var(--warn);background:var(--warn-soft);border-radius:10px;padding:6px 10px}
 .ai{font-size:13.5px;color:var(--ink);background:var(--blue-soft);border-radius:10px;padding:7px 10px;margin-top:4px}
 .ai b{color:var(--blue);font-weight:600}
 .title{font-weight:600;font-size:15.5px;color:var(--ink);text-decoration:none;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
@@ -212,7 +230,24 @@ const STATUSES = [["saved", "☆ Zapisane"], ["wrote", "✉ Napisałem"], ["view
 const STATUS_LABEL = Object.fromEntries(STATUSES);
 
 let D = null, map = null, layer = null, markers = {};
-let tab = ["fit", "near", "mine"].includes(LS.get("tab", "")) ? LS.get("tab") : "fit", limit = 40;
+let tab = ["fit", "near", "almost", "mine", "rate"].includes(LS.get("tab", "")) ? LS.get("tab") : "fit", limit = 40;
+const RATE_GOAL = 100;
+const WHY = ["za drogo", "za daleko", "zła okolica", "brzydkie / stare wnętrze", "ciemne", "za małe", "zły układ",
+  "stary budynek", "słaba kuchnia / łazienka", "wygląda podejrzanie", "super lokalizacja", "piękne wnętrze", "świetna cena", "trudno powiedzieć"];
+let rateWhy = new Set();
+const rated = id => statuses["r:" + id];
+function hashStr(s) { let h = 2166136261; for (const ch of s) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) } return h >>> 0 }
+function nextToRate() {
+  const tiers = [a => a.match, a => a.near, a => a.almost];
+  const n = Object.keys(statuses).filter(k => k.startsWith("r:")).length;
+  const order = [0, 1, 0, 2, 0, 1, 2];  // więcej pełnych dopasowań, ale też „prawie” i „tuż obok”
+  for (let k = 0; k < tiers.length * 3; k++) {
+    const t = tiers[order[(n + k) % order.length]];
+    const pool = D.ads.filter(a => t(a) && !rated(a.id) && a.photo).sort((x, y) => hashStr(x.id) - hashStr(y.id));
+    if (pool.length) return pool[0];
+  }
+  return null;
+}
 let statuses = LS.get("statuses", {});          // id -> {s, t, snap}
 const lastVisit = Date.parse(LS.get("lastVisit", "1970-01-01T00:00:00Z"));
 
@@ -264,26 +299,32 @@ function pool() {
     }
     return out;
   }
-  const t = tab === "fit" ? a => a.match : a => a.near;
+  const t = tab === "fit" ? a => a.match : tab === "almost" ? a => a.almost : a => a.near;
   return D.ads.filter(a => t(a) && st(a.id) !== "rejected");
 }
 
 function counts() {
   const mine = Object.values(statuses).filter(v => v.s).length;
   return { fit: D.ads.filter(a => a.match && st(a.id) !== "rejected").length,
-           near: D.ads.filter(a => a.near && st(a.id) !== "rejected").length, mine };
+           near: D.ads.filter(a => a.near && st(a.id) !== "rejected").length,
+           almost: D.ads.filter(a => a.almost && st(a.id) !== "rejected").length, mine,
+           rate: Object.keys(statuses).filter(k => k.startsWith("r:") && statuses[k].r != null).length };
 }
 
 function render() {
   const c = counts();
-  const TABS = [["fit", "Dla Ciebie", c.fit], ["near", "Warte sprawdzenia", c.near], ["mine", "Moje", c.mine]];
+  const TABS = [["fit", "Dla Ciebie", c.fit], ["near", "Warte sprawdzenia", c.near], ["almost", "Tuż obok", c.almost],
+                ["mine", "Moje", c.mine], ["rate", "⭐ Oceń", `${c.rate}/${RATE_GOAL}`]];
   $("#tabs").innerHTML = TABS.map(([k, l, n]) => `<button class="tab ${k === tab ? "on" : ""}" data-tab="${k}">${l}<b>${n}</b></button>`).join("");
   const hints = {
     fit: "Spełniają Twoje warunki. Na górze te, które są dla Ciebie warte najwięcej w stosunku do ceny.",
     near: "Ogłoszenie nie wspomina o garażu albo balkonie. Warto zapytać właściciela.",
     mine: "Oferty, którym nadałeś status. Kolejność: oglądam → napisałem → zapisane → odpada.",
+    almost: "Łamią dokładnie jeden Twój warunek (np. trochę ponad budżet, brak balkonu, 28 m²). Pokazuję, czego brakuje – może warto.",
+    rate: "Oceń, czy chciałbyś tam mieszkać. Z Twoich ocen policzę, ile naprawdę warte są dla Ciebie poszczególne cechy. Kliknij zdjęcie, żeby zobaczyć całe ogłoszenie.",
   };
   $("#hint").textContent = hints[tab];
+  if (tab === "rate") { renderRate(c.rate); return }
   let r = pool();
   if ($("#onlyNew").checked) r = r.filter(isNew);
   const s = $("#sort").value;
@@ -299,6 +340,47 @@ function render() {
     list.innerHTML = r.slice(0, limit).map(card).join("") + (r.length > limit ? `<div class="pager"><button class="btn" id="more">Pokaż kolejne (${r.length - limit})</button></div>` : "");
   }
   drawMap(r);
+}
+
+function renderRate(done) {
+  const a = nextToRate();
+  if (!a) { $("#list").innerHTML = '<div class="empty">Oceniłeś wszystko, co jest teraz dostępne. Dziękuję! Nowe oferty dojdą przy kolejnych odświeżeniach.</div>'; drawMap([]); return }
+  const url = safeUrl(a.url), photo = safeUrl(a.photo);
+  const facts = [a.area && `${String(a.area).replace(".", ",")} m²`, a.rooms && `${a.rooms} ${a.rooms === 1 ? "pokój" : "pokoje"}`,
+    a.floor != null && (a.floor === 0 ? "parter" : `${a.floor}. piętro`), a.year && `budynek ${a.year}`].filter(Boolean);
+  const pct = Math.min(100, Math.round(done / RATE_GOAL * 100));
+  $("#list").innerHTML = `<div class="rate">
+    <a class="ph" ${url ? `href="${esc(url)}" target="_blank" rel="noopener"` : ""} style="${photo ? `background-image:url('${esc(photo)}')` : ""}"><div class="tags"><span class="tag">kliknij, by zobaczyć wszystkie zdjęcia ↗</span></div></a>
+    <div class="body">
+      <div class="sync">Oceniono ${done} z ${RATE_GOAL}</div><div class="progress"><i style="width:${pct}%"></i></div>
+      <div class="price">${zl(a.total)} <span style="font-size:14px;font-weight:500;color:var(--soft)">/ mies. ze wszystkim</span></div>
+      <div class="title">${esc(a.title || "")}</div>
+      <div class="facts">${facts.map(f => `<span>${esc(f)}</span>`).join("")}</div>
+      <div class="loc">📍 ${esc([a.district, a.street].filter(Boolean).join(" · "))}</div>
+      ${a.almost_why ? `<div class="almost">Łamie warunek: ${esc(a.almost_why.join(", "))}</div>` : ""}
+      ${a.photo_ai ? `<div class="ai"><b>📷 Ze zdjęć:</b> ${esc(a.photo_ai.summary)}</div>` : ""}
+      <div class="why">${(a.pros || []).slice(0, 3).map(x => `<div class="p">${esc(x.replace(/ \(\+\d+ zł\)/, ""))}</div>`).join("")}${(a.cons || []).slice(0, 3).map(x => `<div class="c">${esc(x.replace(/ \(-\d+ zł\)/, ""))}</div>`).join("")}</div>
+      <div style="margin-top:10px;font-weight:600">Dlaczego? <span style="font-weight:400;color:var(--faint)">(opcjonalnie, możesz zaznaczyć kilka)</span></div>
+      <div class="chips2">${WHY.map(w => `<button data-why="${esc(w)}" class="${rateWhy.has(w) ? "on" : ""}">${esc(w)}</button>`).join("")}</div>
+      <div class="rbtns">
+        <button data-rate="2" data-id="${esc(a.id)}">😍 Biorę<small>klawisz 1</small></button>
+        <button data-rate="1" data-id="${esc(a.id)}">🙂 Może<small>klawisz 2</small></button>
+        <button data-rate="0" data-id="${esc(a.id)}">😐 Raczej nie<small>klawisz 3</small></button>
+        <button data-rate="-1" data-id="${esc(a.id)}">✕ Nie<small>klawisz 4</small></button>
+      </div>
+      <div style="display:flex;justify-content:space-between;margin-top:10px"><button class="more" data-rate="skip" data-id="${esc(a.id)}">Pomiń (nie umiem ocenić)</button>
+      ${url ? `<a class="open-ad" href="${esc(url)}" target="_blank" rel="noopener">Otwórz ogłoszenie ↗</a>` : ""}</div>
+    </div></div>`;
+  drawMap([a]);
+}
+function rate(id, val) {
+  const a = D.ads.find(x => x.id === id);
+  statuses["r:" + id] = { r: val === "skip" ? null : +val, why: [...rateWhy], t: Date.now(),
+    snap: a ? { total: a.total, area: a.area, rooms: a.rooms, year: a.year, district: a.district, source: a.source, title: a.title, url: a.url,
+                surplus: a.surplus, parts: a.parts, tier: a.match ? "match" : a.near ? "near" : "almost", almost_why: a.almost_why } : null };
+  rateWhy = new Set();
+  LS.set("statuses", statuses);
+  render(); syncPushSoon();
 }
 
 function card(a) {
@@ -323,7 +405,7 @@ function card(a) {
     ["Wystawił", a.agency ? `${esc(a.agency)} (${term("prowizja", "możliwa prowizja")})` : "osoba prywatna / bez pośrednika"],
   ].filter(x => x[1]);
   const also = (a.dupes || []).map(d => safeUrl(d.url) ? `<a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(D.sources[d.source] || d.source)}</a>` : "").filter(Boolean);
-  const tags = [isNew(a) && !a.gone && '<span class="tag new">Nowe</span>', a.match && a.surplus >= 500 && '<span class="tag top">Top</span>',
+  const tags = [a.almost_why && `<span class="tag conf">${esc(a.almost_why.join(", "))}</span>`, isNew(a) && !a.gone && '<span class="tag new">Nowe</span>', a.match && a.surplus >= 500 && '<span class="tag top">Top</span>',
     (a.to_confirm || []).length && `<span class="tag conf">${esc(a.to_confirm.join(", "))} do potwierdzenia</span>`,
     a.price_drop > 0 && `<span class="tag">Taniej o ${zl(a.price_drop)}</span>`, a.source === "lifespot" && `<span class="tag">${term("najem instytucjonalny")}</span>`].filter(Boolean).join("");
   const sp = a.surplus ?? null;
@@ -492,6 +574,10 @@ document.addEventListener("click", e => {
   const gt = t.closest("[data-goto]");
   if (gt) { e.preventDefault(); if (innerWidth <= 1000) document.querySelector('.viewtog [data-v=list]').click(); const c = document.getElementById("c-" + gt.dataset.goto); if (c) { c.scrollIntoView({ behavior: "smooth" }); c.classList.add("flash"); setTimeout(() => c.classList.remove("flash"), 1600) } return }
   if (t.closest("[data-close]")) { t.closest("dialog").close(); return }
+  const wb = t.closest("[data-why]");
+  if (wb) { const w = wb.dataset.why; rateWhy.has(w) ? rateWhy.delete(w) : rateWhy.add(w); wb.classList.toggle("on"); return }
+  const rb = t.closest("[data-rate]");
+  if (rb) { rate(rb.dataset.id, rb.dataset.rate); scrollTo({ top: 0 }); return }
   const mb = t.closest("[data-msg]");
   if (mb) {
     const a = D.ads.find(x => x.id === mb.dataset.msg); if (!a) return;
@@ -502,6 +588,12 @@ document.addEventListener("click", e => {
   }
 });
 $("#sort").addEventListener("change", render);
+document.addEventListener("keydown", e => {
+  if (tab !== "rate" || (e.target.closest && e.target.closest("input,textarea,select")) || document.querySelector("dialog[open]")) return;
+  const map = { "1": "2", "2": "1", "3": "0", "4": "-1", "s": "skip" };
+  const b = map[e.key] && document.querySelector(`.rbtns [data-rate="${map[e.key]}"], [data-rate="${map[e.key]}"]`);
+  if (b) { e.preventDefault(); b.click() }
+});
 $("#onlyNew").addEventListener("change", render);
 $("#btnHelp").onclick = () => $("#dlgHelp").showModal();
 $("#btnSync").onclick = () => { $("#tok").value = ""; syncMsg(LS.get("ghToken", null) ? "To urządzenie jest połączone." : "Nie połączono.", LS.get("ghToken", null) ? "ok" : ""); $("#dlgSync").showModal() };

@@ -398,6 +398,37 @@ def basic_ok(r, c):
     return True
 
 
+def almost_reasons(r, c):
+    """Co łamie oferta, jeśli łamie co najwyżej jeden warunek (w poluzowanych granicach). None = łamie więcej / za daleko."""
+    if r["district"] in c.get("excluded_districts", []):
+        return None
+    if r["floor"] is not None and r["floor"] < c.get("min_floor", 0):
+        return None
+    if c.get("max_deposit_pln") and (r.get("deposit") or 0) > c["max_deposit_pln"] * 1.5:
+        return None
+    why = []
+    hard_max = c.get("max_total_pln", 10 ** 6)
+    if r["total"] > c.get("almost_max_total_pln", hard_max + 500):
+        return None
+    if r["total"] > hard_max:
+        why.append(f"{r['total']:.0f} zł – {r['total'] - hard_max:.0f} zł ponad budżet")
+    if r["area"] < c.get("min_area_m2", 0) - 4:
+        return None
+    if r["area"] < c.get("min_area_m2", 0):
+        why.append(f"{r['area']:.0f} m² – mniej niż {c['min_area_m2']} m²")
+    if c.get("rooms") and r["rooms"] not in c["rooms"]:
+        if r["rooms"] and r["rooms"] == max(c["rooms"]) + 1:
+            why.append(f"{r['rooms']} pokoje")
+        else:
+            return None
+    for k in c.get("require", []):
+        if r.get(k) == 0:
+            why.append(f"brak: {LABELS[k]}")
+    if c.get("max_deposit_pln") and (r.get("deposit") or 0) > c["max_deposit_pln"]:
+        why.append(f"kaucja {r['deposit']:.0f} zł")
+    return why if len(why) == 1 else None
+
+
 LABELS = {"garage": "garaż", "ac": "klima", "balcony": "balkon", "furnished": "umeblowanie", "lift": "winda"}
 
 
@@ -441,6 +472,9 @@ def apply(r, det, pois, crit):
     r["basic_ok"] = ok and not denied
     r["match"] = r["basic_ok"] and not missing
     r["near"] = r["basic_ok"] and len(missing) == 1
+    aw = None if r["basic_ok"] else almost_reasons(r, crit)
+    r["almost"] = bool(aw) and len(missing) == 0
+    r["almost_why"] = aw if r["almost"] else None
 
     # wynik dopasowania 0–100+: im wyżej, tym lepiej pasuje do profilu
     f, why = 50.0, []
@@ -729,8 +763,27 @@ def value_model(r, crit, W):
     return parts
 
 
+GROUPS = [  # (grupa, wzorzec opisu składnika) – do kalibracji wag z ocen użytkownika
+    ("rok_budowy", r"budynek|rok budowy"), ("typ_budynku", r"apartamentowiec|kamienica|osiedle"),
+    ("pokoje", r"sypialnia"), ("metraz", r"m² – więcej"), ("pietro", r"piętro|wysoko"),
+    ("lokalizacja", r"prawy brzeg|km od centrum"), ("halas", r"ruchliwa"), ("wnetrze", r"zdjęcia:|opis:|meblościanka"),
+    ("umeblowanie", r"umeblowane"), ("wyposazenie", r"zmywarka|pralka|prysznic|wanna"),
+    ("okolica", r"żabka|siłownia|pieszo"), ("prowizja", r"prowizja"), ("termin", r"dostępne|terminu"),
+    ("klima", r"klim"), ("garaz_koszt", r"garaż płatny"), ("oszustwo", r"serii"),
+]
+
+
+def part_group(text):
+    t = (text or "").lower()
+    for g, pat in GROUPS:
+        if re.search(pat, t):
+            return g
+    return "inne"
+
+
 def apply_value(r, crit, W):
-    parts = value_model(r, crit, W)
+    scale = crit.get("group_scale") or {}
+    parts = [(round(v * scale.get(part_group(t), 1)), t) for v, t in value_model(r, crit, W)]
     if r.get("scam_batch"):
         big = r["scam_batch"] >= 6
         parts.append((W.get("scam_batch", -2000) if big else W.get("scam_batch_small", -800),
