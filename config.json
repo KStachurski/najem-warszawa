@@ -74,7 +74,7 @@
     "chat_id": ""
   },
   "photos": {
-    "enabled": false,
+    "enabled": true,
     "model": "claude-haiku-5-5",
     "max_images": 8,
     "per_run_quick": 80,
