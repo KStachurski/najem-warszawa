@@ -407,7 +407,7 @@ function card(a) {
   const also = (a.dupes || []).map(d => safeUrl(d.url) ? `<a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(D.sources[d.source] || d.source)}</a>` : "").filter(Boolean);
   const tags = [a.almost_why && `<span class="tag conf">${esc(a.almost_why.join(", "))}</span>`, isNew(a) && !a.gone && '<span class="tag new">Nowe</span>', a.match && a.surplus >= 500 && '<span class="tag top">Top</span>',
     (a.to_confirm || []).length && `<span class="tag conf">${esc(a.to_confirm.join(", "))} do potwierdzenia</span>`,
-    a.price_drop > 0 && `<span class="tag">Taniej o ${zl(a.price_drop)}</span>`, a.source === "lifespot" && `<span class="tag">${term("najem instytucjonalny")}</span>`].filter(Boolean).join("");
+    a.price_drop > 0 && `<span class="tag">Taniej o ${zl(a.price_drop)}</span>`, a.institutional && `<span class="tag">${term("najem instytucjonalny")}: ${esc(a.institutional)}</span>`].filter(Boolean).join("");
   const sp = a.surplus ?? null;
   const spTxt = sp == null ? "" : (sp >= 0 ? "+" : "−") + Math.abs(Math.round(sp)).toLocaleString("pl-PL") + " zł";
   return `<article class="card ${s === "rejected" || a.gone ? "dim" : ""}" id="c-${esc(a.id)}" data-id="${esc(a.id)}">

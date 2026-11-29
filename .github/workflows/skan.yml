@@ -16,7 +16,8 @@ permissions:
   id-token: write
 
 concurrency:
-  group: skan
+  # ręczne uruchomienia mają osobną kolejkę, żeby godzinne odświeżenia ich nie wypierały
+  group: skan-${{ github.event_name }}
   cancel-in-progress: false
 
 env:

@@ -429,6 +429,9 @@ def almost_reasons(r, c):
     return why if len(why) == 1 else None
 
 
+INSTITUTIONAL = re.compile(r"resi4rent|heimstaden|afi home|afi europe|g city|nrep|lifespot|life spot|vantage rent|"
+                           r"najem instytucjonaln|mieszkani\w* na abonament|w modelu subskrypc", re.I)
+
 LABELS = {"garage": "garaż", "ac": "klima", "balcony": "balkon", "furnished": "umeblowanie", "lift": "winda"}
 
 
@@ -452,6 +455,11 @@ def apply(r, det, pois, crit):
         lat, lon = r["lat"], r["lon"]
         r["loc_exact"] = False
     r["detailed"] = det is not None
+    txt_all = f"{r.get('agency') or ''} {r['title']} {r.get('desc') or ''} {(det or {}).get('desc') or ''}"
+    m = INSTITUTIONAL.search(txt_all)
+    r["institutional"] = (m.group(0).strip().title() if m else None) or ("LifeSpot" if r["source"] == "lifespot" else "Vantage Rent" if r["source"] == "vantage" else None)
+    if r["institutional"]:
+        r["no_fee"] = True
     if r.get("_photo"):
         import zdjecia
         zdjecia.apply(r, r.pop("_photo"), {**DEFAULT_W, **(crit.get("value") or {})})
@@ -681,6 +689,8 @@ def value_model(r, crit, W):
         add(W["kamienica"], "Kamienica")
     if r.get("closed"):
         add(W["closed"], "Zamknięte / strzeżone osiedle")
+    if r.get("institutional"):
+        add(W.get("institutional", 100), f"Najem instytucjonalny ({r['institutional']}) – bez prowizji, obsługa na miejscu")
     if r["rooms"] and r["rooms"] >= 2:
         add(W["two_rooms"], "Osobna sypialnia (2 pokoje)")
     if r["area"] and r["area"] > 30:
@@ -765,7 +775,7 @@ def value_model(r, crit, W):
 
 GROUPS = [  # (grupa, wzorzec opisu składnika) – do kalibracji wag z ocen użytkownika
     ("rok_budowy", r"budynek|rok budowy"), ("typ_budynku", r"apartamentowiec|kamienica|osiedle"),
-    ("pokoje", r"sypialnia"), ("metraz", r"m² – więcej"), ("pietro", r"piętro|wysoko"),
+    ("instytucjonalny", r"najem instytucjonalny"), ("pokoje", r"sypialnia"), ("metraz", r"m² – więcej"), ("pietro", r"piętro|wysoko"),
     ("lokalizacja", r"prawy brzeg|km od centrum"), ("halas", r"ruchliwa"), ("wnetrze", r"zdjęcia:|opis:|meblościanka"),
     ("umeblowanie", r"umeblowane"), ("wyposazenie", r"zmywarka|pralka|prysznic|wanna"),
     ("okolica", r"żabka|siłownia|pieszo"), ("prowizja", r"prowizja"), ("termin", r"dostępne|terminu"),
