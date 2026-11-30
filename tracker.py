@@ -107,7 +107,7 @@ def parse_otodom(it):
     street = (((it.get("location") or {}).get("address") or {}).get("street") or {}).get("name")
     agency = it.get("agency")
     imgs = it.get("images") or []
-    return {
+    a = {
         "id": f"otodom:{it['id']}",
         "source": "otodom",
         "url": "https://www.otodom.pl/pl/oferta/" + it["slug"],
@@ -129,6 +129,9 @@ def parse_otodom(it):
         "lat": None, "lon": None,
         "desc": "",
     }
+    # wspólne poprawki: czynsz = cena => nieznany, pokoje z tytułu, dzielnica z ulicy (gdy brak)
+    a = zrodla.fix(a)
+    return None if zrodla.is_room_ad(a["title"], "", a["area"]) else a
 
 
 # ---------------------------------------------------------------- OLX
@@ -188,7 +191,10 @@ def parse_olx(a):
     loc = a.get("location") or {}
     desc = re.sub(r"<[^>]+>", " ", a.get("description") or "")
     photos = a.get("photos") or []
-    return {
+    # dzielnicę na OLX wybiera ogłoszeniodawca i często się myli („…Gibalskiego 19 Wola” z dzielnicą Śródmieście);
+    # gdy tytuł wprost podaje jedną dzielnicę (nie „Wola Park” itp.), ufamy tytułowi
+    district = zrodla.explicit_district(a.get("title") or "") or loc.get("districtName")
+    ad = {
         "id": f"olx:{a['id']}",
         "source": "olx",
         "url": a["url"],
@@ -198,7 +204,7 @@ def parse_olx(a):
         "area": _num(g("m")),
         "rooms": rooms,
         "floor": floor,
-        "district": loc.get("districtName"),
+        "district": district,
         "subdistrict": None,
         "street": None,
         "private": 0 if a.get("isBusiness") else 1,
@@ -210,6 +216,8 @@ def parse_olx(a):
         "lat": (a.get("map") or {}).get("lat"), "lon": (a.get("map") or {}).get("lon"),
         "desc": desc[:4000],
     }
+    ad = zrodla.fix(ad)
+    return None if zrodla.is_room_ad(ad["title"], ad["desc"], ad["area"]) else ad
 
 
 # ---------------------------------------------------------------- baza
@@ -400,7 +408,8 @@ def analyze(c, with_pois=True):
     for h in c.execute("SELECT id, ts, price FROM price_history ORDER BY ts"):
         hist.setdefault(h["id"], []).append((h["ts"][:10], h["price"]))
     rows = [r for r in rows if r["area"] and r["price"] and 10 <= r["area"] <= 400 and 800 <= r["price"] <= 60000
-            and not ROOM_AD.search(r["title"]) and not SHORT_TERM.search(r["title"])]
+            and not ROOM_AD.search(r["title"]) and not SHORT_TERM.search(r["title"])
+            and not zrodla.is_room_ad(r["title"], r["desc"], r["area"])]
 
     # deduplikacja: ta sama dzielnica, metraż, pokoje i cena => jedno mieszkanie z wieloma ogłoszeniami
     groups = {}

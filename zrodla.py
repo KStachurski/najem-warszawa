@@ -27,8 +27,35 @@ AREAS = {
     "wesola": "Wesoła", "stara-milosna": "Wesoła", "rembertow": "Rembertów", "praga": "Praga-Północ",
     "miedzylesie": "Wawer", "radosc": "Wawer", "ostrobramska": "Praga-Południe", "pustelnicka": "Praga-Południe",
     "postepu": "Mokotów", "pohoskiego": "Mokotów", "bialej-floty": "Mokotów", "woronicza": "Mokotów", "tasmowa": "Mokotów",
-    "centrum": "Śródmieście", "stare-miasto": "Śródmieście", "nowe-miasto": "Śródmieście", "suwak": "Mokotów", "stepkarska": "Mokotów", "sluzewska": "Mokotów", "domaniewska": "Mokotów", "wyczolki": "Ursynów", "zielona-bialoleka": "Białołęka", "kepa-zawadowska": "Wilanów",
+    "centrum": "Śródmieście", "stare-miasto": "Śródmieście", "nowe-miasto": "Śródmieście", "suwak": "Mokotów", "sluzewska": "Mokotów", "domaniewska": "Mokotów", "wyczolki": "Ursynów", "zielona-bialoleka": "Białołęka", "kepa-zawadowska": "Wilanów",
+    "praga-pld": "Praga-Południe", "praga-pln": "Praga-Północ",
 }
+# (uwaga: „stepkarska” usunięta – inwestycja Vantage przy Stępkarskiej jest w Gdańsku, nie na Mokotowie)
+
+# odmiana nazw dzielnic i osiedli („na Mokotowie”, „w Śródmieściu”, „na Pradze-Południe”, „okolice Ursynowa”).
+# Tylko formy jednoznaczne: „Woli” wyłącznie z „na” („do woli”), „Wesołej” tylko w polach lokalizacji,
+# a sama „Praga” w odmianie („na Pradze”) nie wskazuje, o którą Pragę chodzi – pomijamy.
+INFLECTED = {
+    "mokotowie": "Mokotów", "mokotowa": "Mokotów", "na-woli": "Wola", "bielanach": "Bielany", "bielan": "Bielany",
+    "srodmiesciu": "Śródmieście", "srodmiescia": "Śródmieście", "ursynowie": "Ursynów", "ursynowa": "Ursynów",
+    "zoliborzu": "Żoliborz", "zoliborza": "Żoliborz", "ochocie": "Ochota", "bemowie": "Bemowo", "bemowa": "Bemowo",
+    "targowku": "Targówek", "targowka": "Targówek", "bialolece": "Białołęka", "bialoleki": "Białołęka",
+    "wawrze": "Wawer", "wawra": "Wawer", "wilanowie": "Wilanów", "wilanowa": "Wilanów", "wlochach": "Włochy",
+    "ursusie": "Ursus", "ursusa": "Ursus", "wesolej": "Wesoła", "rembertowie": "Rembertów", "rembertowa": "Rembertów",
+    "pradze-poludnie": "Praga-Południe", "pragi-poludnie": "Praga-Południe", "pradze-pld": "Praga-Południe",
+    "pragi-pld": "Praga-Południe", "pradze-polnoc": "Praga-Północ", "pragi-polnoc": "Praga-Północ",
+    "pradze-pln": "Praga-Północ", "pragi-pln": "Praga-Północ", "nowej-pradze": "Praga-Północ", "starej-pradze": "Praga-Północ",
+    # osiedla
+    "goclawiu": "Praga-Południe", "grochowie": "Praga-Południe", "saskiej-kepie": "Praga-Południe", "saskiej-kepy": "Praga-Południe",
+    "kamionku": "Praga-Południe", "kabatach": "Ursynów", "natolinie": "Ursynów", "imielinie": "Ursynów",
+    "tarchominie": "Białołęka", "sadybie": "Mokotów", "stegnach": "Mokotów", "sluzewcu": "Mokotów", "sluzewie": "Mokotów",
+    "wierzbnie": "Mokotów", "ksawerowie": "Mokotów", "muranowie": "Śródmieście", "powislu": "Śródmieście",
+    "mirowie": "Wola", "ulrychowie": "Wola", "odolanach": "Wola", "marymoncie": "Żoliborz", "mlocinach": "Bielany",
+    "chomiczowce": "Bielany", "wawrzyszewie": "Bielany", "jelonkach": "Bemowo", "brodnie": "Targówek",
+    "aninie": "Wawer", "falenicy": "Wawer", "miedzylesiu": "Wawer", "skoroszach": "Ursus", "okeciu": "Włochy",
+    "szczesliwicach": "Ochota", "rakowcu": "Ochota",
+}
+LOOKUP = {**AREAS, **INFLECTED}
 
 
 def norm(s):
@@ -38,7 +65,7 @@ def norm(s):
 
 # słowa, które w zwykłym tekście znaczą co innego („koło metra”, „czyste mieszkanie”, „blisko centrum”) –
 # liczą się tylko w polach lokalizacji (loose=True) i adresach URL, nie w tytułach i opisach
-AMBIGUOUS = {"kolo", "czyste", "radosc", "piaski", "filtry", "centrum", "praga", "zeran", "gorce", "rakow", "solec"}
+AMBIGUOUS = {"kolo", "czyste", "radosc", "piaski", "filtry", "centrum", "praga", "zeran", "gorce", "rakow", "solec", "wesolej"}
 
 
 def district_from(*texts, loose=False):
@@ -50,7 +77,7 @@ def district_from(*texts, loose=False):
         n = "-" + norm(t) + "-"
         lo = loose or " " not in t.strip()   # pole lokalizacji albo adres URL / slug
         best = None
-        for key, val in AREAS.items():
+        for key, val in LOOKUP.items():
             if key in AMBIGUOUS and not lo:
                 continue
             i = n.find(f"-{key}-")
@@ -59,6 +86,96 @@ def district_from(*texts, loose=False):
         if best:
             return best[1]
     return None
+
+
+# nazwy dzielnic (z odmianą) – do sprawdzenia, czy tytuł wprost podaje dzielnicę
+_DFORMS = {norm(d): d for d in DISTRICTS}
+_DFORMS.update({k: v for k, v in INFLECTED.items() if norm(v)[:4] == k.replace("na-", "")[:4]
+                or k.startswith(("pradze", "pragi"))})
+_DFORMS.update({"wawrze": "Wawer", "wawra": "Wawer", "na-woli": "Wola"})
+_DFORMS.pop("wesolej", None)
+# „Wola Park”, „Mokotów One” itp. to nazwy galerii i budynków, nie dzielnica ogłoszenia
+_NOT_PLACE = {"park", "plaza", "point", "one", "tower", "towers", "business", "center", "centre", "city", "office", "square"}
+
+
+def explicit_district(text):
+    """Dzielnica podana w tekście wprost nazwą (nie osiedlem); None, gdy brak albo padają dwie różne."""
+    n = "-" + norm(text) + "-"
+    found = set()
+    for key, val in _DFORMS.items():
+        for m in re.finditer(f"-{key}-", n):
+            if n[m.end():].split("-", 1)[0] not in _NOT_PLACE:
+                found.add(val)
+    # „Praga-Południe” zawiera też „…-poludnie”; wystarczy, że dzielnice są różne
+    return found.pop() if len(found) == 1 else None
+
+
+# ulice w całości leżące w jednej dzielnicy – tylko do uzupełnienia BRAKUJĄCEJ dzielnicy.
+# Klucz = ostatni człon nazwy (jak tracker.street_key). Ulice przechodzące przez kilka dzielnic
+# (Grzybowska, Puławska, Aleje Jerozolimskie, Czerniakowska, Wilanowska, Górczewska…) celowo pominięte.
+STREETS = {d: k.split() for d, k in {
+    "Mokotów": "bacha batuty bukowinska cybernetyki domaniewska dworkowa konstruktorska korsykanska lukowa mozarta "
+               "noskowskiego postepu wiktorska wielicka wynalazek wyscigowa chodkiewicza jazgarzewska wislicka rewolucyjnej "
+               "neseberska bluszczanska woronicza suwak tasmowa pohoskiego floty odynca pyjasa cybulskiego kazimierzowska "
+               "bartycka belwederska sobieskiego magazynowa sandomierska rakowiecka madalinskiego narbutta malczewskiego "
+               "idzikowskiego czerska chelmska sielecka beethovena",
+    "Ursynów": "polinezyjska belgradzka lanciego roentgena puszczyka wasowskiego dereniowa gandhiego pileckiego "
+               "stryjenskich kazury narodowej",
+    "Praga-Południe": "czapelska majdanska meissnera uminskiego meksykanska ostrobramska rodziewiczowny lizbonska mladzka "
+                      "komorska zupnicza waszyngtona francuska zjednoczonych grenadierow fieldorfa abrahama jugoslowianska "
+                      "kinowa kwiatkowskiego nobla zwyciezcow paryska walecznych egipska afrykanska komorowskiego nasielska "
+                      "lukowska pustelnicka szaserow skalskiego",
+    "Wola": "kasprzaka ordona plocka okocimska burakowska siedmiogrodzka gibalskiego leszno zytnia kolejowa wolska "
+            "olbrachta guminska czorsztynska lucka krochmalna",
+    "Śródmieście": "chmielna zlota foksal freta kopernika kredytowa mokotowska plater tamka twarda wyzwolenia nowogrodzka "
+                   "kruczkowskiego zakroczymska dobra bagno krucza hoza wilcza marszalkowska nalewki podwale swietokrzyska "
+                   "smolna ludna mazowiecka szpitalna poznanska wspolna lwowska koszykowa swiat slominskiego",
+    "Bemowo": "lazurowa szeligowska coopera lokuciewskiego raginisa narwik swietlikow",
+    "Ursus": "skoroszewska konotopska giserska habicha",
+    "Bielany": "sokratesa wrzeciono szegedynska agorze petofiego conrada zeromskiego literacka",
+    "Targówek": "rembielinska malborska krasnobrodzka wyspowa kondratowicza plosa oliwska",
+    "Białołęka": "callas swiatowida marywilska berensona strumykowa geodezyjna dionizosa aluzyjna krzyzowki warzelnicza",
+    "Wilanów": "sarmacka hlonda rzeczypospolitej syta bruzdowa janina klimczaka",
+    "Włochy": "szczesna przedpole sabaly urwana",
+    "Ochota": "opaczewska wlodarzewska banacha barska mianowskiego grojecka",
+    "Żoliborz": "krasinskiego mickiewicza rydygiera przasnyska potocka",
+    "Wesoła": "krokusow",
+    "Praga-Północ": "stalowa targowa zabkowska listopada inzynierska okrzei ratuszowa",
+}.items()}
+STREETS = {s: d for d, lst in STREETS.items() for s in lst}
+_STREET_SKIP = {"ul", "ulica", "al", "aleja", "aleje", "pl", "plac", "os", "osiedle", "gen", "ks", "sw", "marsz", "prof", "dr",
+                "rondo", "warszawa", "im", "bp", "kard", "mjr", "plk", "kpt", "inz", "por"}
+
+
+def street_district(street):
+    """Dzielnica z nazwy ulicy (tylko ulice z listy STREETS), np. „ul. Polinezyjska 5” -> Ursynów."""
+    words = [w for w in norm(street or "").split("-")
+             if len(w) >= 3 and not any(ch.isdigit() for ch in w) and w not in _STREET_SKIP]
+    return STREETS.get(words[-1]) if words else None
+
+
+ROOM_AD = re.compile(r"\bpok[oó]j\w*\s+(?:do\s+wynaj|na\s+wynaj|w\s+\d[\s-]*pok|dla\s+(?:jednej|1)\s+os)|"
+                     r"\bpokoje\s+(?:\w+\s+){0,3}do\s+wynaj|wsp[oó]łlokator|wspollokator|\bstancj", re.I)
+
+
+def is_room_ad(title, desc, area):
+    """Ogłoszenie pokoju w mieszkaniu (nie całego mieszkania): opis/tytuł mówi o pokoju, a metraż ≤ 20 m²
+    (sama fraza nie wystarcza – w ofertach mieszkań też pada „pokój do pracy”)."""
+    return bool(area and area <= 20 and ROOM_AD.search(f"{title or ''} {(desc or '')[:300]}"))
+
+
+_ROOM_WORDS = {"jedno": 1, "dwu": 2, "trzy": 3, "cztero": 4, "piecio": 5}
+
+
+def rooms_from_title(title):
+    """Liczba pokoi z tytułu: „kawalerka”/„studio” = 1, „2-pokojowe”, „3 pokoje”, „dwupokojowe”."""
+    n = "-" + norm(title) + "-"
+    if re.search(r"-(kawalerk\w*|garsonier\w*|studio)-", n):
+        return 1
+    m = re.search(r"-([1-6])-?(?:pok|pokoj\w*|pokoi)-", n) or re.search(r"-(jedno|dwu|trzy|cztero|piecio)-?pokoj\w*-", n)
+    if not m:
+        return None
+    return int(m.group(1)) if m.group(1).isdigit() else _ROOM_WORDS[m.group(1)]
 
 
 def num(s):
@@ -90,7 +207,24 @@ def ad(**kw):
                               "lat", "lon", "desc"]}
     base.update(kw)
     base["desc"] = (base["desc"] or "")[:4000]
-    return base
+    return fix(base)
+
+
+def fix(a):
+    """Wspólne poprawki dla wszystkich źródeł (także Otodom/OLX w tracker.py)."""
+    # czynsz równy cenie (lub wyższy) = wpisano czynsz najmu w pole czynszu administracyjnego → nieznany
+    if a.get("admin") and a.get("price") and a["admin"] >= 0.95 * a["price"]:
+        a["admin"] = None
+    if not a.get("rooms"):
+        a["rooms"] = rooms_from_title(a.get("title"))
+    if not a.get("district"):
+        a["district"] = street_district(a.get("street"))
+    return a
+
+
+def keep(ads):
+    """Odrzuca ogłoszenia pokoi (nie całych mieszkań)."""
+    return [a for a in ads if not is_room_ad(a.get("title"), a.get("desc"), a.get("area"))]
 
 
 def floor_from(s):
@@ -192,14 +326,17 @@ def morizon(fetch, max_pages, delay, log=print):
                 id=f"morizon:{n['id']}", source="morizon", url="https://www.morizon.pl" + n["url"],
                 title=n.get("advertisementText") or n.get("title"), price=num((n.get("price") or {}).get("amount")),
                 area=num(n.get("area")), rooms=int(num(n.get("numberOfRooms")) or 0) or None,
-                floor=floor_from(n.get("floorFormatted")), district=district_from(*(loc[2:] or [""]), loose=True) or (loc[2] if len(loc) > 2 else None),
+                floor=floor_from(n.get("floorFormatted")),
+                # część ofert ma w lokalizacji tylko „Warszawa” – wtedy dzielnica z tytułu/opisu (bez słów dwuznacznych)
+                district=district_from(*(loc[2:] or [""]), loose=True) or (loc[2] if len(loc) > 2 else None)
+                or district_from(n.get("advertisementText") or n.get("title"), (n.get("description") or "")[:600]),
                 subdistrict=loc[3] if len(loc) > 3 else None, street=(n.get("location") or {}).get("street"),
                 private=0 if company.get("type") == "AGENCY" else 1, agency=company.get("name") if company.get("type") == "AGENCY" else None,
                 photo=photo, created=n.get("addedAt"), desc=n.get("description")))
         log(f"  Morizon str. {page}/{pages}: {len(out)} ofert")
         page += 1
         time.sleep(delay)
-    return out
+    return keep(out)
 
 
 # ---------------------------------------------------------------- nieruchomosci-online
@@ -254,16 +391,38 @@ def nol(fetch, max_pages, delay, log=print):
             break
         page += 1
         time.sleep(delay)
-    return out
+    return keep(out)
 
 
 # ---------------------------------------------------------------- Domiporta
+def domiporta_meta(t):
+    """Dane kafelków Domiporty: {id: {admin, loc: [dzielnica, osiedle…], street}} – JSON-LD nie ma czynszu ani osiedla."""
+    out = {}
+    for part in re.split(r'<article class="sneakpeak[^"]*"\s+data-detail-id="', t)[1:]:
+        i = part[:part.find('"')]
+        part = part[:part.find("</article>")]
+        d = {}
+        fee = re.search(r'sneakpeak__price_fee">([^<]*)', part)
+        if fee and "czynsz" in fee.group(1):
+            d["admin"] = num(htmllib.unescape(fee.group(1)))
+        ti = re.search(r'<a title="([^"]*)"', part)
+        if ti:
+            # „mieszkanie na wynajem 54m2 mieszkanie Warszawa, Praga-Południe, Saska Kępa, al. Stanów Zjednoczonych”
+            m = re.search(r"Warszawa((?:,\s*[^,]+)*)\s*$", htmllib.unescape(ti.group(1)))
+            parts = [x.strip() for x in (m.group(1) if m else "").split(",") if x.strip()]
+            d["loc"] = parts[:-1]      # ostatni człon to ulica
+            d["street"] = parts[-1] if parts else None
+        out[i] = d
+    return out
+
+
 def domiporta(fetch, max_pages, delay, log=print):
     out, page = [], 1
     while page <= max_pages:
         t = fetch("https://www.domiporta.pl/mieszkanie/wynajme/mazowieckie/warszawa?SortType=DataDesc" + (f"&PageNumber={page}" if page > 1 else ""))
         if not t:
             break
+        meta = domiporta_meta(t)
         found = 0
         for g in lds(t):
             for node in g.get("@graph", [g]) if isinstance(g, dict) else []:
@@ -276,17 +435,21 @@ def domiporta(fetch, max_pages, delay, log=print):
                     if not m or not of.get("price"):
                         continue
                     found += 1
+                    mt = meta.get(m.group(1), {})
+                    loc = mt.get("loc") or []
                     out.append(ad(id=f"domiporta:{m.group(1)}", source="domiporta", url=url, title=it.get("name"),
                                   price=num(of.get("price")), area=num((io.get("floorSize") or {}).get("value")),
-                                  rooms=io.get("numberOfRooms"), street=(io.get("address") or {}).get("streetAddress"),
-                                  district=district_from(url.split("/")[-2]), photo=it.get("image"),
+                                  admin=mt.get("admin"),
+                                  rooms=io.get("numberOfRooms"), street=(io.get("address") or {}).get("streetAddress") or mt.get("street"),
+                                  district=district_from(url.split("/")[-2]) or district_from(*loc, loose=True),
+                                  subdistrict=loc[1] if len(loc) > 1 and loc[1] != loc[0] else None, photo=it.get("image"),
                                   created=it.get("datePosted"), desc=it.get("description")))
         log(f"  Domiporta str. {page}: {len(out)} ofert")
         if not found or f"PageNumber={page + 1}" not in t:
             break
         page += 1
         time.sleep(delay)
-    return out
+    return keep(out)
 
 
 # ---------------------------------------------------------------- Adresowo (bez pośredników)
@@ -312,18 +475,23 @@ def adresowo(fetch, max_pages, delay, log=print):
             snippet = re.search(r'<p class="mb-3[^"]*">(.*?)</p>', c, re.S)
             desc = strip_html(snippet.group(1)) if snippet else ""
             loc = spans[0] if spans else ""
+            second = spans[1] if len(spans) > 1 else None
+            sub = loc.replace("Warszawa", "").strip() or None
+            # „Warszawa · Kabaty” – gdy brak ulicy, drugi wiersz to dzielnica/osiedle, nie ulica
+            if second and not sub and not re.match(r"(ul|al|pl|os|aleja|aleje|plac|rondo)\b\.?", second, re.I) \
+                    and district_from(second, loose=True):
+                sub, second = second, None
             out.append(ad(id=f"adresowo:{slug.rsplit('-', 1)[-1]}", source="adresowo", url="https://adresowo.pl" + m.group(1),
                           title=" · ".join(x for x in [loc.replace("Warszawa ", ""), spans[1] if len(spans) > 1 else ""] if x) or "Mieszkanie",
                           price=num(price.group(1)) if price else None, area=num(area.group(1)) if area else None,
-                          rooms=int(rooms.group(1)) if rooms else None, district=district_from(slug, loc),
-                          subdistrict=loc.replace("Warszawa", "").strip() or None,
-                          street=spans[1] if len(spans) > 1 else None, private=1, photo=img.group(1) if img else None, desc=desc))
+                          rooms=int(rooms.group(1)) if rooms else None, district=district_from(slug, loc, sub or "", loose=True),
+                          subdistrict=sub, street=second, private=1, photo=img.group(1) if img else None, desc=desc))
         log(f"  Adresowo str. {page}: {len(out)} ofert")
         if not seen or f"_l{page + 1}" not in t:
             break
         page += 1
         time.sleep(delay)
-    return out
+    return keep(out)
 
 
 # ---------------------------------------------------------------- LifeSpot (najem instytucjonalny – typy mieszkań)
@@ -397,36 +565,74 @@ def detail(fetch, r):
         desc = page[:3000]
     year = re.search(r"Rok budowy\s*:?\s*(\d{4})", page)
     admin = re.search(r"Czynsz\s+(?:administracyjny|dla\s+administracji|adm\.?)\s*:?\s*([\d\s]{2,6})\s*zł", page)
+    # pola czynszu właściwe dla portalu (na stronach są też kafelki podobnych ofert z ich własnym czynszem –
+    # dlatego tylko pola z części głównej, nie „+ czynsz” z kafelków)
+    if not admin and r["source"] == "adresowo":
+        admin = re.search(r"\+\s*opłaty\s+([\d\s]{2,6})\s*zł", page) or re.search(r"\bOpłaty\s*\n\s*([\d\s]{2,6})\s*zł\s*/\s*miesiąc", page)
+    if not admin and r["source"] == "nieruchomosci-online":
+        admin = re.search(r"Opłaty uzupełniające\s*:?\s*([\d\s]{2,6})\s*zł", page)
+    if not admin and r["source"] == "domiporta":
+        m = re.search(r'features__item_name">\s*Czynsz[^<]*</span>(.{0,200}?)</span>', t, re.S)
+        admin = re.search(r"(\d[\d\s]{1,6})\s*zł", strip_html(m.group(1))) if m else None
+    if lat is None:
+        # Vantage (i inne strony z mapą Google): znacznik w JSON-ie strony
+        m = re.search(r'"marker":\{"lat":"(5[0-4]\.\d+)","lng":"(1[4-9]\.\d+|2[0-4]\.\d+)"', t)
+        if m:
+            lat, lon = float(m.group(1)), float(m.group(2))
+        elif r.get("lat"):
+            lat, lon = r["lat"], r.get("lon")
     floor = re.search(r"Piętro\s*:?\s*(parter|\d+)", page, re.I)
+    adm = num(admin.group(1)) if admin else None
     return {"desc": desc[:5000], "table": table, "lat": lat, "lon": lon,
-            "admin": num(admin.group(1)) if admin else None, "year": int(year.group(1)) if year else None,
+            "admin": adm if adm and adm < 5000 else None, "year": int(year.group(1)) if year else None,
             "floor": floor_from(floor.group(1)) if floor else None}
 
 
 # ---------------------------------------------------------------- Vantage Rent (najem instytucjonalny) – przez publiczną sitemapę
 VANTAGE_CACHE = None  # ustawiane przez tracker: ścieżka do vantage_cache.json
+VANTAGE_CACHE_V = 2   # v2: miasto ze współrzędnych znacznika (v1 zgadywało z tekstu i np. Stępkarską/Gdańsk brało za Kraków)
 MONTHS_PL = {"stycznia": 1, "lutego": 2, "marca": 3, "kwietnia": 4, "maja": 5, "czerwca": 6, "lipca": 7, "sierpnia": 8,
              "września": 9, "października": 10, "listopada": 11, "grudnia": 12}
+VANTAGE_CITIES = "Warszawa|Kraków|Wrocław|Poznań|Gdańsk|Łódź|Katowice|Gdynia"
+# przybliżone granice miast (lat_min, lat_max, lon_min, lon_max) – wystarczą do odróżnienia Warszawy od reszty
+CITY_BOX = {"Warszawa": (52.09, 52.37, 20.85, 21.28), "Kraków": (49.97, 50.13, 19.79, 20.22),
+            "Wrocław": (51.04, 51.21, 16.80, 17.18), "Poznań": (52.29, 52.51, 16.73, 17.07),
+            "Łódź": (51.68, 51.86, 19.32, 19.64), "Gdynia": (54.45, 54.60, 18.43, 18.58),
+            "Gdańsk": (54.27, 54.45, 18.43, 18.95), "Katowice": (50.20, 50.30, 18.90, 19.10)}
+
+
+def city_from_coords(lat, lon):
+    if lat is None or lon is None:
+        return None
+    for city, (a, b, c, d) in CITY_BOX.items():
+        if a <= lat <= b and c <= lon <= d:
+            return city
+    return "inne"
 
 
 def vantage_parse(url, t):
+    """Strona lokalu Vantage. Dwa układy strony: stary („Warszawa, ul. Taśmowa 2 Opłata za lokal 3399 PLN/MC…
+    Liczba pomieszczeń”) i nowy („Łódź, Polesie 2221 PLN/MC Cena bez opłat… Liczba pokoi… Opłata eksploatacyjna”)."""
     x = re.sub(r"\s+", " ", strip_html(t))
     i = x.find("Strona główna Lokale")
     if i < 0:
-        return None
+        return None   # m.in. strona „Oooops! Coś poszło nie tak” (lokal zdjęty, HTTP 404)
     x = x[i:i + 6000]
-    city = re.search(r"\s(Warszawa|Kraków|Wrocław|Poznań|Gdańsk|Łódź|Katowice|Gdynia),\s*(?:ul\.|al\.|pl\.|os\.)?\s*([^O]{2,50}?) Opłata", x)         or re.search(r"\s(Warszawa|Kraków|Wrocław|Poznań|Gdańsk|Łódź|Katowice|Gdynia)()\b", x)
-    price = re.search(r"Opłata za lokal (\d[\d ]{2,6}) PLN", x)
+    co = re.search(r'"marker":\{"lat":"(5\d\.\d+)","lng":"(1\d\.\d+|2\d\.\d+)"', t) \
+        or re.search(r'data-lat="(5\d\.\d+)"[^>]*data-lng="(\d\d\.\d+)"', t) or re.search(r'"lat":\s*"?(5\d\.\d+)"?,\s*"lng":\s*"?(\d\d\.\d+)', t)
+    lat, lon = (float(co.group(1)), float(co.group(2))) if co else (None, None)
+    head = re.search(r"Strona główna Lokale \S+ (.+?) (" + VANTAGE_CITIES + r")(?:,\s*([^O]{2,50}?))?\s+(?:Opłata za lokal|\d[\d ]* PLN)", x)
+    city = city_from_coords(lat, lon) or (head.group(2) if head else None)
+    price = re.search(r"Opłata za lokal (\d[\d ]{2,6}) PLN", x) or re.search(r"(\d[\d ]{2,6}) PLN/MC", x)
     if not city or not price:
-        return {"city": city.group(1) if city else None}
+        return {"city": city}
     area = re.search(r"Metraż: ([\d.,]+)", x)
-    rooms = re.search(r"Liczba pomieszczeń: (\d+)", x)
+    rooms = re.search(r"Liczba (?:pomieszczeń|pokoi): (\d+)", x)
     floor = re.search(r"Piętro: (-?\d+)", x)
     avail = re.search(r"Dostępny od:? (Od zaraz|Już wkrótce|\d{1,2} \w+ \d{4})", x)
-    admin = re.search(r"Opłata administracyjna (\d[\d ]{1,5})", x)
+    admin = re.search(r"Opłata (?:administracyjna|eksploatacyjna) (\d[\d ]{1,5})", x)
     desc = re.search(r"Opis lokalu (.*?)(?:Kalkulator Prezentowany|Zapytaj doradcę|$)", x[x.find("Opis lokalu") + 1:] if "Opis lokalu" in x else "")
     og = re.search(r'<meta property="og:image" content="(https://[^"]+)"', t)
-    lat = re.search(r'data-lat="(5\d\.\d+)"[^>]*data-lng="(\d\d\.\d+)"', t) or re.search(r'"lat":\s*"?(5\d\.\d+)"?,\s*"lng":\s*"?(\d\d\.\d+)', t)
     free = None
     if avail:
         a = avail.group(1)
@@ -436,20 +642,29 @@ def vantage_parse(url, t):
             d, mon, y = a.split()
             if mon in MONTHS_PL:
                 free = f"{y}-{MONTHS_PL[mon]:02d}-{int(d):02d}"
-    title = re.search(r"Strona główna Lokale \S+ (.+?) " + city.group(1), x)
-    return {"city": city.group(1), "street": (city.group(2) or "").strip() or None, "price": num(price.group(1)), "admin": num(admin.group(1)) if admin else None,
-            "area": num(area.group(1)), "rooms": int(rooms.group(1)) if rooms else None, "floor": int(floor.group(1)) if floor else None,
+    title = head.group(1) if head else (re.search(r"Strona główna Lokale \S+ (\S+ \S+)", x) or [None, None])[1]
+    rest = (head.group(3) or "").strip() if head else ""
+    if re.match(r"(?:ul\.|al\.|pl\.|os\.)", rest) or re.search(r"\d", rest):
+        street, sub = re.sub(r"^(?:ul\.|al\.|pl\.|os\.)\s*", "", rest), None
+    else:   # nowy układ: po mieście jest osiedle/dzielnica, ulica tylko w tytule („Rembielińskiego 6/37A”)
+        street, sub = (re.sub(r"/\S+$", "", title) if title else None), rest or None
+    return {"city": city, "street": street or None, "sub": sub, "price": num(price.group(1)), "admin": num(admin.group(1)) if admin else None,
+            "area": num(area.group(1)) if area else None, "rooms": int(rooms.group(1)) if rooms else None,
+            "floor": int(floor.group(1)) if floor else None,
             "avail": avail.group(1) if avail else None, "free_from": free, "photo": og.group(1) if og else None,
-            "lat": float(lat.group(1)) if lat else None, "lon": float(lat.group(2)) if lat else None,
-            "title": re.sub(r"^\S+–\S+\s+", "", title.group(1)) if title else None, "desc": (desc.group(1) if desc else "")[:2000]}
+            "lat": lat, "lon": lon, "title": title, "desc": (desc.group(1) if desc else "")[:2000]}
 
 
 def vantage(fetch, max_pages, delay, log=print):
-    """max_pages tutaj = limit pobranych stron lokali w jednym uruchomieniu (reszta w kolejnych)."""
+    """max_pages tutaj = limit pobranych stron lokali w jednym uruchomieniu (reszta w kolejnych).
+    Najpierw ustalamy miasto każdej inwestycji (prefiks adresu lokalu, np. „tasmowa”), potem pobieramy lokale z Warszawy."""
     cache = {}
     if VANTAGE_CACHE and VANTAGE_CACHE.exists():
         cache = json.loads(VANTAGE_CACHE.read_text(encoding="utf-8"))
+    if cache.get("v") != VANTAGE_CACHE_V:
+        cache = {"v": VANTAGE_CACHE_V, "units": cache.get("units") or {}}   # miasta z v1 bywały błędne – ustal od nowa
     units_c, cities = cache.setdefault("units", {}), cache.setdefault("cities", {})
+    expired = lambda: getattr(fetch, "expired", False)
     idx = fetch("https://vantagerent.pl/sitemap_index.xml") or ""
     units = []
     for m in re.findall(r"<loc>([^<]+local-sitemap[^<]*)</loc>", idx):
@@ -459,65 +674,86 @@ def vantage(fetch, max_pages, delay, log=print):
         return []
     pref = lambda u: re.sub(r"-\d.*$", "", u.rstrip("/").split("/")[-1])
     budget = max_pages * 10
+    # na ustalanie miast najwyżej połowa limitu – reszta na lokale (wcześniej szybki skan zużywał wszystko na miasta)
+    discover = max(10, budget // 2)
     now = time.time()
-    # 1) rozpoznaj miasto dla nowych ulic (sprawdź kilka najnowszych lokali)
+    # 1) miasto dla nowych inwestycji: najnowsze lokale (część adresów z sitemapy to już 404), max 3 próby
     groups = {}
     for u, l in units:
         groups.setdefault(pref(u), []).append((l, u))
-    for p, lst in groups.items():
-        if budget <= 0:
+    # najpierw prefiksy wyglądające na warszawskie ulice (z AREAS/STREETS) – w szybkim skanie liczą się najbardziej
+    order = sorted(groups, key=lambda p: (not (p in AREAS or street_district(p)), -len(groups[p])))
+    tried = 0
+    for p in order:
+        if discover <= 0 or expired():
             break
         known = cities.get(p)
         if isinstance(known, str):
             continue  # miasto ustalone
-        if isinstance(known, (int, float)) and now - known < 7 * 86400:
-            continue  # nie udało się ustalić niedawno – spróbuj za tydzień
-        cities[p] = now
-        for l, u in sorted(lst, reverse=True)[:8]:
+        if isinstance(known, (int, float)) and now - known < 86400:
+            continue  # nie udało się ustalić dziś – jutro spróbujemy innych lokali
+        cand = [(l, u) for l, u in sorted(groups[p], reverse=True) if not (units_c.get(u) or {}).get("gone")]
+        for l, u in cand[:3]:
             t = fetch(u)
+            if t is None and expired():
+                break
             budget -= 1
+            discover -= 1
+            tried += 1
             time.sleep(delay)
             d = vantage_parse(u, t) if t else None
+            if not d:   # lokal zdjęty (404) – zapamiętaj, żeby następnym razem sprawdzić inne
+                units_c[u] = {"lastmod": l, "checked": now, "live": False, "gone": True, "d": None}
             if d and d.get("city"):
                 cities[p] = d["city"]
+                if d.get("price"):   # strona już pobrana – od razu zapisz lokal
+                    units_c[u] = {"lastmod": l, "checked": now, "live": True, "d": d}
                 break
-    # 2) lokale w Warszawie: pobierz nowe / zmienione / dawno sprawdzone (dostępne co 2 dni, niedostępne co 7)
+        else:
+            cities[p] = now
+    # 2) lokale w Warszawie: nowe / zmienione / dawno sprawdzone (dostępne co 2 dni, niedostępne co 7, zdjęte co 14)
     todo = []
     for u, l in units:
         if cities.get(pref(u)) != "Warszawa":
             continue
         c = units_c.get(u)
         age = now - (c or {}).get("checked", 0)
-        if not c or c.get("lastmod") != l or age > (2 if c.get("live") else 7) * 86400:
+        every = 2 if (c or {}).get("live") else 14 if (c or {}).get("gone") else 7
+        if not c or c.get("lastmod") != l or age > every * 86400:
             todo.append((0 if not c else 1 if c.get("lastmod") != l else 2, -age, u, l))
     todo.sort()
     fetched = 0
     for _, _, u, l in todo:
-        if budget <= 0:
+        if budget <= 0 or expired():
             break
         t = fetch(u)
+        if t is None and expired():
+            break   # limit czasu źródła – nie oznaczaj lokalu jako zdjętego
         budget -= 1
         fetched += 1
         d = vantage_parse(u, t) if t else None
-        units_c[u] = {"lastmod": l, "checked": now, "live": bool(d and d.get("price")), "d": d if d and d.get("price") else None}
+        live = bool(d and d.get("price"))
+        units_c[u] = {"lastmod": l, "checked": now, "live": live, "gone": not d, "d": d if live else None}
         time.sleep(delay)
     if VANTAGE_CACHE:
         VANTAGE_CACHE.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
     out = []
     for u, c in units_c.items():
         d = c.get("d")
-        if not c.get("live") or not d:
+        if not c.get("live") or not d or d.get("city") != "Warszawa":
             continue
         slug = u.rstrip("/").split("/")[-1]
         extra = "Dostępne „już wkrótce” – zapytaj o dokładny termin. " if d.get("avail") == "Już wkrótce" else ""
         out.append(ad(id=f"vantage:{slug}", source="vantage", url=u, title=f"Vantage Rent · {d.get('title') or d['street'] or slug} · {d['area']} m²",
                       price=d["price"], admin=d.get("admin"), area=d["area"], rooms=d["rooms"], floor=d["floor"],
-                      district=district_from(d["street"] or "", slug), street=d["street"], private=1,
+                      district=district_from(d.get("sub") or "", loose=True) or district_from(d["street"] or "", slug),
+                      subdistrict=d.get("sub"), street=d["street"], private=1,
                       agency="Vantage Rent (najem instytucjonalny)", photo=d.get("photo"), lat=d.get("lat"), lon=d.get("lon"),
                       desc=f"Najem instytucjonalny Vantage Rent – bez prowizji. {extra}{d.get('desc') or ''}"))
-    left = sum(1 for x in todo) - fetched
-    log(f"  Vantage: {len(out)} wolnych lokali w Warszawie (sprawdzono {fetched} stron, w kolejce {max(0, left)}; "
-        f"ulice w Warszawie: {sorted(p for p, c in cities.items() if c == 'Warszawa')})")
+    left = len(todo) - fetched
+    log(f"  Vantage: {len(out)} wolnych lokali w Warszawie (miasta: sprawdzono {tried} stron; lokale: {fetched} stron, "
+        f"w kolejce {max(0, left)}; inwestycje w Warszawie: {sorted(p for p, c in cities.items() if c == 'Warszawa')}, "
+        f"nieustalone: {sum(1 for p in groups if not isinstance(cities.get(p), str))})")
     return out
 
 

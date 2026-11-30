@@ -83,6 +83,9 @@
     "price_per_mtok": {
       "in": 0.1,
       "out": 0.5
-    }
+    },
+    "budget_usd_month": 7.0,
+    "budget_usd_run": 1.5,
+    "max_retries": 2
   }
 }
