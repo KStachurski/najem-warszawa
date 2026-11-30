@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS details(
 """
 V = 4  # wersja schematu szczegółów – starsze wpisy są doczytywane ponownie
 EXTRA_COLS = {"dishwasher": "INT", "washer": "INT", "free_from": "TEXT", "shower": "INT", "bath": "INT",
-              "wallunit": "INT", "bright": "INT", "dark": "INT", "modern": "INT", "deposit": "REAL", "storage": "INT", "admin": "REAL", "building_type": "TEXT", "floors_total": "INT", "closed": "INT", "v": "INT"}
+              "wallunit": "INT", "bright": "INT", "dark": "INT", "modern": "INT", "deposit": "REAL", "storage": "INT", "admin": "REAL", "building_type": "TEXT", "floors_total": "INT", "closed": "INT", "v": "INT", "district": "TEXT"}
 MONTHS = {"stycz": 1, "lut": 2, "mar": 3, "kwie": 4, "maj": 5, "czerw": 6, "lip": 7, "sierp": 8, "wrze": 9,
           "paźdz": 10, "pazdz": 10, "listop": 11, "grud": 12}
 TEXT = {
@@ -212,6 +212,8 @@ def generic_detail(fetch, r):
     z = zrodla.detail(fetch, r)
     if not z:
         return None
+    if z.get("gone"):
+        return z
     text = f"{r['title']} {z['desc']} {z['table']}"
     ex = text_extras(text)
     return {
@@ -221,10 +223,28 @@ def generic_detail(fetch, r):
         "ac": text_flag("ac", text), "furnished": text_flag("furnished", text), "lift": text_flag("lift", text),
         "floor": z["floor"] if z["floor"] is not None else r["floor"],
         "lat": z["lat"], "lon": z["lon"], "exact": 1 if z["lat"] else 0,
-        "admin": z["admin"], "desc": z["desc"][:5000],
+        "admin": z["admin"], "desc": z["desc"][:5000], "district": z.get("district"),
         "building_type": building_from_text(text), "floors_total": floors_from_text(text),
         "closed": 1 if re.search(CLOSED, text, re.I) else 0,
     }
+
+
+def ensure_alive(c):
+    c.execute("CREATE TABLE IF NOT EXISTS alive(id TEXT PRIMARY KEY, checked TEXT, gone INT)")
+
+
+def mark_gone(c, id_, gone=1):
+    ensure_alive(c)
+    c.execute("INSERT OR REPLACE INTO alive VALUES(?,?,?)", (id_, datetime.now(timezone.utc).isoformat(timespec="seconds"), gone))
+    if gone:
+        c.execute("UPDATE listings SET active=0 WHERE id=?", (id_,))
+
+
+def gone_ids(c, days=30):
+    """Oferty potwierdzone jako zdjęte (ostatnie 30 dni) – lista z portalu potrafi je jeszcze pokazywać."""
+    ensure_alive(c)
+    old = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+    return {row[0] for row in c.execute("SELECT id FROM alive WHERE gone=1 AND checked>=?", (old,))}
 
 
 def enrich(c, candidates, fetch, delay, max_age_days=7):
@@ -246,6 +266,9 @@ def enrich(c, candidates, fetch, delay, max_age_days=7):
             d = generic_detail(fetch, r)
             time.sleep(delay)
         if not d:
+            continue
+        if d.get("gone"):  # ogłoszenie zdjęte – nie pokazuj go więcej
+            mark_gone(c, r["id"])
             continue
         d["v"] = V
         cols = ["year", "balcony", "garage", "garage_paid", "ac", "furnished", "lift", "floor", "lat", "lon", "exact", "desc"] + list(EXTRA_COLS)
@@ -780,7 +803,7 @@ def value_model(r, crit, W):
 
 
 GROUPS = [  # (grupa, wzorzec opisu składnika) – do kalibracji wag z ocen użytkownika
-    ("rok_budowy", r"budynek|rok budowy"), ("typ_budynku", r"apartamentowiec|kamienica|osiedle"),
+    ("rok_budowy", r"budynek|roku? budowy"), ("typ_budynku", r"apartamentowiec|kamienica|osiedle"),
     ("instytucjonalny", r"najem instytucjonalny"), ("pokoje", r"sypialnia"), ("metraz", r"m² – więcej"), ("pietro", r"piętro|wysoko"),
     ("lokalizacja", r"prawy brzeg|km od centrum"), ("halas", r"ruchliwa"), ("wnetrze", r"zdjęcia:|opis:|meblościanka"),
     ("umeblowanie", r"umeblowane"), ("wyposazenie", r"zmywarka|pralka|prysznic|wanna"),
@@ -983,7 +1006,7 @@ def _short(g, t, r):
     """Krótka (≤40 znaków) etykieta dla dodatniego składnika wartości. Zwraca (klucz, etykieta) albo None."""
     if g == "rok_budowy":
         y = r.get("year")
-        return ("year", f"Nowy budynek ({y})" if y and y >= 2015 else f"Budynek z {y} r.")
+        return ("year", f"Nowy budynek ({y})" if y and y >= 2018 else f"Budynek z {y} r.")
     if g == "typ_budynku":
         return ("bt:" + t, "Strzeżone osiedle" if "osiedle" in t.lower() else t)
     if g == "instytucjonalny":

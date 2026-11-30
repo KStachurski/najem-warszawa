@@ -19,7 +19,7 @@ AREAS = {
     "ursus": "Ursus", "skorosze": "Ursus", "szamoty": "Ursus", "niedzwiadek": "Ursus", "wlochy": "Włochy", "okecie": "Włochy",
     "rakow": "Włochy", "salomea": "Włochy", "ursynow": "Ursynów", "kabaty": "Ursynów", "natolin": "Ursynów", "imielin": "Ursynów",
     "stoklosy": "Ursynów", "pyry": "Ursynów", "wilanow": "Wilanów", "miasteczko-wilanow": "Wilanów", "powsin": "Wilanów",
-    "praga-poludnie": "Praga-Południe", "grochow": "Praga-Południe", "goclaw": "Praga-Południe", "goclawek": "Praga-Południe",
+    "praga-poludnie": "Praga-Południe", "grochow": "Praga-Południe", "goclaw": "Praga-Południe", "goclawek": "Wawer",
     "saska-kepa": "Praga-Południe", "kamionek": "Praga-Południe", "praga-polnoc": "Praga-Północ", "nowa-praga": "Praga-Północ",
     "stara-praga": "Praga-Północ", "pelcowizna": "Praga-Północ", "targowek": "Targówek", "brodno": "Targówek", "zacisze": "Targówek",
     "elsnerow": "Targówek", "bialoleka": "Białołęka", "tarchomin": "Białołęka", "nowodwory": "Białołęka", "zeran": "Białołęka",
@@ -530,11 +530,22 @@ SOURCES = {"morizon": morizon, "nieruchomosci-online": nol, "domiporta": domipor
 
 
 # ---------------------------------------------------------------- szczegóły ofert z tych portali
+GONE_RE = re.compile(r"To ogłoszenie nie jest już dostępne|To ogłoszenie (?:wygasło|zostało zakończone)|"
+                     r"Ogłoszenie (?:jest )?(?:nieaktualne|wygasło)\b|Oferta (?:jest )?nieaktualna\b", re.I)
+
+
+def is_gone(html):
+    """Strona ogłoszenia mówi, że oferta zdjęta (tylko widoczny tekst – bez skryptów z tłumaczeniami interfejsu)."""
+    return bool(GONE_RE.search(re.sub(r"<script\b.*?</script>", " ", html or "", flags=re.S | re.I)))
+
+
 def detail(fetch, r):
-    """Zwraca słownik {desc, table, lat, lon, admin, year, floor} albo None."""
+    """Zwraca słownik {desc, table, lat, lon, admin, year, floor, district} albo None ({"gone": True} gdy zdjęte)."""
     t = fetch(r["url"])
     if not t:
         return None
+    if is_gone(t):
+        return {"gone": True}
     lat = lon = None
     desc = ""
     if r["source"] == "morizon":
@@ -583,7 +594,15 @@ def detail(fetch, r):
             lat, lon = r["lat"], r.get("lon")
     floor = re.search(r"Piętro\s*:?\s*(parter|\d+)", page, re.I)
     adm = num(admin.group(1)) if admin else None
-    return {"desc": desc[:5000], "table": table, "lat": lat, "lon": lon,
+    # nieruchomosci-online: dzielnica z danych strony (pewniejsza niż zgadywanie z opisu na liście)
+    dist = None
+    if r["source"] == "nieruchomosci-online":
+        m = re.search(r'"rlocqtn":"((?:[^"\\]|\\.)*)"', t)
+        dist = district_from(json.loads('"' + m.group(1) + '"'), loose=True) if m else None
+        if not dist:
+            m = re.search(r"<title>[^<]*Warszawa,\s*([^<|]+)", t)
+            dist = district_from(m.group(1), loose=True) if m else None
+    return {"desc": desc[:5000], "table": table, "lat": lat, "lon": lon, "district": dist,
             "admin": adm if adm and adm < 5000 else None, "year": int(year.group(1)) if year else None,
             "floor": floor_from(floor.group(1)) if floor else None}
 

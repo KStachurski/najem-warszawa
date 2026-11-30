@@ -451,6 +451,8 @@ footer{border-top:1px solid var(--line);padding:16px 0 90px;font-size:12.5px;col
     <button class="btn" id="tokDel">Odłącz to urządzenie</button>
     <span class="sync" id="syncState"></span>
   </div>
+  <p style="margin-top:14px">Bez tokenu: pobierz oceny z tej przeglądarki do pliku (do kalibracji: <code>python3 kalibracja.py --plik oceny.json</code>).</p>
+  <button class="btn" id="rateExport">Pobierz oceny (plik)</button>
 </div></dialog>
 
 <dialog id="dlgCmp" class="wide"><div class="dlg">
@@ -772,6 +774,7 @@ function renderRate(done) {
       </div>
       <div style="display:flex;justify-content:space-between;margin-top:10px;gap:10px;flex-wrap:wrap"><button class="more" data-rate="skip" data-id="${esc(a.id)}">Pomiń (nie umiem ocenić)</button>
       ${url ? `<a class="open-ad" href="${esc(url)}" target="_blank" rel="noopener">Otwórz ogłoszenie ↗</a>` : ""}</div>
+      ${(a.dupes || []).length ? `<div class="sync" style="margin-top:6px">Też na: ${a.dupes.map(d => `<a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.source)} ↗</a>`).join(" · ")}</div>` : ""}
     </div></div>`;
   drawMap([a]);
 }
@@ -1234,6 +1237,13 @@ $("#btnTheme").onclick = () => { theme = THEMES[(THEMES.indexOf(theme) + 1) % TH
 $("#btnHelp").onclick = () => $("#dlgHelp").showModal();
 $("#btnSync").onclick = () => { $("#tok").value = ""; syncMsg(LS.get("ghToken", null) ? "To urządzenie jest połączone." : "Nie połączono.", LS.get("ghToken", null) ? "ok" : ""); $("#dlgSync").showModal() };
 $("#tokSave").onclick = async () => { const v = $("#tok").value.trim(); if (!v) return; LS.set("ghToken", v); LS.del("gistId"); syncMsg("Łączę…"); await syncPull(); await syncPush() };
+$("#rateExport").onclick = () => {
+  const out = Object.fromEntries(Object.entries(statuses).filter(([k]) => k.startsWith("r:")));
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 1)], { type: "application/json" }));
+  a.download = "oceny.json"; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
 $("#tokDel").onclick = () => { LS.del("ghToken"); LS.del("gistId"); syncMsg("Odłączono. Statusy zostają w tej przeglądarce.") };
 // zamykanie dialogu kliknięciem w tło
 document.querySelectorAll("dialog").forEach(d => d.addEventListener("click", e => { if (e.target === d) d.close() }));

@@ -71,6 +71,44 @@ def fetch(url, tries=3, encoding="utf-8"):
     return None
 
 
+def probe(url):
+    """True = ogłoszenie zdjęte (404/410, przekierowanie poza ogłoszenie, komunikat portalu), False = działa, None = nie wiadomo."""
+    try:
+        resp = urllib.request.urlopen(urllib.request.Request(url, headers=HEADERS), timeout=30)
+        t, final = resp.read().decode("utf-8", "replace"), resp.geturl()
+    except urllib.error.HTTPError as e:
+        return True if e.code in (404, 410) else None
+    except Exception:
+        return None
+    seg = urllib.parse.urlparse(url).path.rstrip("/").rsplit("/", 1)[-1]
+    if final != url and seg and seg not in final:
+        return True
+    return zrodla.is_gone(t)
+
+
+def check_alive(c, uniq, n=40, max_age_h=20, minutes=6, delay=1.0):
+    """Czy linki do czołówki rankingu jeszcze działają – zdjęte ogłoszenia znikają ze strony
+    (a gdy to samo mieszkanie jest na innym portalu, pokazuje się tamto ogłoszenie)."""
+    sz.ensure_alive(c)
+    old = (datetime.now(timezone.utc) - timedelta(hours=max_age_h)).isoformat()
+    recent = {row[0] for row in c.execute("SELECT id FROM alive WHERE checked>=?", (old,))}
+    top = sorted([r for r in uniq if r.get("match") or r.get("near")], key=lambda r: -r["surplus"])[:n]
+    deadline, n_chk, gone = time.time() + minutes * 60, 0, []
+    for r in top:
+        if r["id"] in recent or time.time() > deadline:
+            continue
+        g = probe(r["url"])
+        time.sleep(delay)
+        if g is None:
+            continue
+        n_chk += 1
+        sz.mark_gone(c, r["id"], int(g))
+        if g:
+            gone.append(r["id"])
+    c.commit()
+    print(f"Linki: sprawdzono {n_chk} z czołówki, zdjętych {len(gone)}" + (f" ({', '.join(gone[:5])})" if gone else ""))
+
+
 # ---------------------------------------------------------------- Otodom
 def scrape_otodom(max_pages):
     base = "https://www.otodom.pl/pl/wyniki/wynajem/mieszkanie/mazowieckie/warszawa/warszawa/warszawa"
@@ -386,11 +424,43 @@ for _a, _b in _NB:
     NEIGHBOURS.setdefault(_a, set()).add(_b)
     NEIGHBOURS.setdefault(_b, set()).add(_a)
 
-TOTAL_RE = re.compile(r"(?:całkowit\w*\s+(?:koszt\w*|kwot\w*|opłat\w*)|łączn\w*\s+(?:koszt\w*|kwot\w*|opłat\w*)|"
+TOTAL_RE = re.compile(r"(?:całkowit\w*\s+(?:miesięczn\w*\s+)?(?:koszt\w*|kwot\w*|opłat\w*)|łączn\w*\s+(?:miesięczn\w*\s+)?(?:koszt\w*|kwot\w*|opłat\w*)|"
                       r"łącznie(?:\s+z\s+(?:opłat\w*|czynsz\w*|mediami))?|(?:razem|wraz)\s+z\s+czynsz\w*(?:\s+administracyjn\w*)?|koszt\s+całkowit\w*|"
                       r"(?:cena|czynsz\s+najmu|najem)\s+z\s+(?:czynsz\w*|opłat\w*)(?:\s+administracyjn\w*)?|"
                       r"all\s+inclusive|total\s+(?:cost|price|rent))"
                       r"[^\d\n]{0,25}?(\d{1,2}[ .\u00a0]?\d{3}(?:,\d{1,2})?)\s*(?:zł|pln|,-)", re.I)
+
+
+def street_from_title(title):
+    """„… | ul. Wiktorska | …” / „Stańczyka 5, Wola, …” -> nazwa ulicy z tytułu albo None."""
+    m = re.search(r"\b(?:ul\.|ulica|al\.|aleja)\s+([A-ZŁŚŻŹĆÓ][\wąćęłńóśźż.-]+(?:\s+[A-ZŁŚŻŹĆÓ][\wąćęłńóśźż-]+)?)", title or "")
+    return m.group(1) if m else None
+
+
+def pin_check(uniq, details, radius_km=1.2, k=6):
+    """Pinezka vs dzielnica: gdy wszyscy najbliżsi sąsiedzi (dokładne lokalizacje) leżą w innej dzielnicy,
+    a ulica jednoznacznie wskazuje dzielnicę z ogłoszenia – pinezka jest zła (np. Rembielińska na Bemowie):
+    pokazuj lokalizację jako przybliżoną. Gdy ulica wskazuje dzielnicę sąsiadów – popraw dzielnicę."""
+    pts = [(details[r["id"]]["lat"], details[r["id"]]["lon"], r["district"], r["id"]) for r in uniq
+           if (d := details.get(r["id"])) and d["exact"] and d["lat"] and r["district"]]
+    if len(pts) < 50:
+        return
+    for r in uniq:
+        d = details.get(r["id"])
+        if not d or not d["exact"] or not d["lat"] or not r["district"]:
+            continue
+        near = sorted(((((p[0] - d["lat"]) * 111) ** 2 + ((p[1] - d["lon"]) * 68) ** 2) ** .5, p[2]) for p in pts if p[3] != r["id"])[:k]
+        if len(near) < k or near[-1][0] > radius_km:
+            continue
+        ds = {x[1] for x in near}
+        if len(ds) != 1 or r["district"] in ds:
+            continue
+        other = ds.pop()
+        by_street = zrodla.street_district(r.get("street")) or zrodla.street_district(street_from_title(r["title"]))
+        if by_street == r["district"]:
+            details[r["id"]] = {**d, "exact": 0}
+        elif by_street == other:
+            r["district"] = other
 
 
 def total_from_text(text, price):
@@ -407,6 +477,11 @@ def analyze(c, with_pois=True):
     hist = {}
     for h in c.execute("SELECT id, ts, price FROM price_history ORDER BY ts"):
         hist.setdefault(h["id"], []).append((h["ts"][:10], h["price"]))
+    gone = sz.gone_ids(c)
+    rows = [r for r in rows if r["id"] not in gone]
+    for r in rows:  # czynsz ≈ cena najmu = wpisano najem w pole czynszu (także w starszych wpisach bazy)
+        if r["admin"] and r["price"] and r["admin"] >= 0.95 * r["price"]:
+            r["admin"] = None
     rows = [r for r in rows if r["area"] and r["price"] and 10 <= r["area"] <= 400 and 800 <= r["price"] <= 60000
             and not ROOM_AD.search(r["title"]) and not SHORT_TERM.search(r["title"])
             and not zrodla.is_room_ad(r["title"], r["desc"], r["area"])]
@@ -417,7 +492,19 @@ def analyze(c, with_pois=True):
         key = (r["district"], round(r["area"]), r["rooms"], round(r["price"], -1))
         groups.setdefault(key, []).append(r)
     uniq = []
-    for g in groups.values():
+    split = []
+    for g in groups.values():  # różne znane ulice => różne mieszkania (np. Wynalazek i Pyjasa przy tej samej cenie)
+        by_st = {}
+        for r in g:
+            by_st.setdefault(street_key(r.get("street")) or street_key(street_from_title(r["title"])), []).append(r)
+        named = [v for k, v in by_st.items() if k]
+        if len(named) <= 1:
+            split.append(g)
+            continue
+        named.sort(key=len, reverse=True)
+        named[0] += by_st.get(None, [])   # oferty bez ulicy dołącz do największej grupy
+        split += named
+    for g in split:
         g.sort(key=lambda r: (r["source"] != "otodom", r["first_seen"]))
         best = g[0]
         best["dupes"] = [{"source": x["source"], "url": x["url"]} for x in g[1:]]
@@ -436,6 +523,8 @@ def analyze(c, with_pois=True):
             continue
         if r["admin"] is None and d.get("admin"):
             r["admin"] = d["admin"]
+        if d.get("district") and d["district"] != r["district"]:
+            r["district"] = d["district"]
         if not r["district"] and d["lat"] and anchors:
             near = sorted(anchors, key=lambda a: (a[0] - d["lat"]) ** 2 + ((a[1] - d["lon"]) * 0.61) ** 2)[:7]
             r["district"] = max(set(x[2] for x in near), key=[x[2] for x in near].count)
@@ -460,6 +549,8 @@ def analyze(c, with_pois=True):
                     break
     uniq = [r for r in uniq if r["id"] not in drop]
     uniq = dedup_street(uniq)
+
+    pin_check(uniq, details)
 
     # łączny koszt podany w opisie („całkowity koszt: 2 584 zł + prąd”) ma pierwszeństwo przed szacunkiem czynszu
     for r in uniq:
@@ -909,6 +1000,11 @@ def main():
         uniq, _ = analyze(c)
         zdjecia.run(c, [r for r in uniq if r["basic_ok"]], fetch, pc,
                     pc.get("per_run_quick", 80) if quick else pc.get("per_run_full", 700))
+        # czy linki do czołówki jeszcze działają (zdjęte ogłoszenie => pokaż kopię z innego portalu albo ukryj)
+        try:
+            check_alive(c, analyze(c)[0])
+        except Exception as e:
+            print(f"  ! sprawdzanie linków: {type(e).__name__}: {e}")
     if "--photo-sample" in args:
         n = int(args[args.index("--photo-sample") + 1])
         uniq, _ = analyze(c)
