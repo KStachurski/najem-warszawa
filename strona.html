@@ -4,171 +4,409 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mieszkanie w Warszawie</title>
+<meta name="theme-color" content="#f6f5f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1113" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f766e'/%3E%3Cpath d='M14 34 32 18l18 16v14a2 2 0 0 1-2 2H38V38H26v12H16a2 2 0 0 1-2-2z' fill='white'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.css">
+<script>
+// motyw ustawiany przed renderem, żeby nie mrugało
+(function () { try { var t = JSON.parse(localStorage.getItem("theme") || "null"); if (t === "dark" || t === "light") document.documentElement.setAttribute("data-theme", t) } catch (e) {} })();
+</script>
 <style>
 :root{
-  --bg:#f7f6f2; --card:#ffffff; --ink:#1f2328; --soft:#5b6169; --faint:#8b9098; --line:#e7e4dc;
-  --brand:#0f766e; --brand-soft:#e6f4f1; --good:#15803d; --good-soft:#eaf6ee; --warn:#b45309; --warn-soft:#fdf3e4;
-  --bad:#b91c1c; --blue:#1d4ed8; --blue-soft:#e8eefc; --shadow:0 1px 2px rgba(20,20,10,.05),0 4px 16px rgba(20,20,10,.05);
-  --r:14px;
+  --bg:#f6f5f1; --card:#ffffff; --card2:#faf9f6; --ink:#17191c; --on-ink:#ffffff; --soft:#50565e; --faint:#6b7179; --line:#e6e3db; --line2:#d6d2c8;
+  --brand:#0f766e; --brand-ink:#ffffff; --brand-soft:#e3f3ef; --good:#15803d; --good-soft:#e8f5ec; --warn:#b45309; --warn-soft:#fdf2e2;
+  --bad:#b91c1c; --bad-soft:#fbeaea; --blue:#1d4ed8; --blue-soft:#e8eefc; --chip:#f1efe9; --ph:#ece9e2;
+  --shadow:0 1px 2px rgba(20,20,10,.05),0 6px 20px rgba(20,20,10,.06); --shadow-lg:0 12px 40px rgba(20,20,10,.18);
+  --tile-filter:none; --r:16px; --hdr:118px;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0f1113; --card:#171a1e; --card2:#1c2025; --ink:#e8eaed; --on-ink:#0f1113; --soft:#aeb5bd; --faint:#8f979f; --line:#2a2f35; --line2:#3a4048;
+    --brand:#2dd4bf; --brand-ink:#04211e; --brand-soft:#0f2f2c; --good:#4ade80; --good-soft:#12301d; --warn:#fbbf24; --warn-soft:#33270f;
+    --bad:#f87171; --bad-soft:#3a1717; --blue:#93b4ff; --blue-soft:#18233d; --chip:#23282e; --ph:#22262b;
+    --shadow:0 1px 2px rgba(0,0,0,.4),0 6px 20px rgba(0,0,0,.25); --shadow-lg:0 12px 40px rgba(0,0,0,.55);
+    --tile-filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.9) saturate(.55);
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0f1113; --card:#171a1e; --card2:#1c2025; --ink:#e8eaed; --on-ink:#0f1113; --soft:#aeb5bd; --faint:#8f979f; --line:#2a2f35; --line2:#3a4048;
+  --brand:#2dd4bf; --brand-ink:#04211e; --brand-soft:#0f2f2c; --good:#4ade80; --good-soft:#12301d; --warn:#fbbf24; --warn-soft:#33270f;
+  --bad:#f87171; --bad-soft:#3a1717; --blue:#93b4ff; --blue-soft:#18233d; --chip:#23282e; --ph:#22262b;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 6px 20px rgba(0,0,0,.25); --shadow-lg:0 12px 40px rgba(0,0,0,.55);
+  --tile-filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.9) saturate(.55);
+  color-scheme:dark;
 }
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+body{min-height:100vh}
 a{color:var(--brand)}
 button{font:inherit;color:inherit}
-.wrap{max-width:1440px;margin:0 auto;padding:0 20px}
-header{background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:500}
-.top{display:flex;align-items:center;gap:10px 14px;padding:14px 0;flex-wrap:wrap}
-.top .logo{min-width:0;flex:1 1 200px}
-.logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px;letter-spacing:-.01em}
-.logo i{width:32px;height:32px;border-radius:9px;background:var(--brand);display:grid;place-items:center}
-.logo small{display:block;font-weight:400;font-size:12.5px;color:var(--soft);letter-spacing:0}
-.top .sp{flex:1}
-.btn{border:1px solid var(--line);background:var(--card);padding:8px 13px;border-radius:10px;cursor:pointer;font-size:14px;white-space:nowrap}
-.btn:hover{border-color:#cfcac0}
-.btn.pri{background:var(--brand);border-color:var(--brand);color:#fff}
-.tabs{display:flex;gap:4px;padding:0 0 10px;overflow-x:auto;scrollbar-width:none}
-.tab{border:0;background:transparent;padding:8px 14px;border-radius:999px;cursor:pointer;color:var(--soft);font-weight:500;white-space:nowrap}
-.tab b{font-weight:600;color:var(--faint);margin-left:4px}
-.tab.on{background:var(--ink);color:#fff}.tab.on b{color:#c9ccd1}
-.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:14px 0 6px}
-.bar .hint{color:var(--soft);font-size:14px;flex:1;min-width:220px}
-select{font:inherit;font-size:14px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
-.chk{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--soft);cursor:pointer}
-.viewtog{display:none}
-.layout{display:grid;grid-template-columns:minmax(0,1fr) 42%;gap:20px;padding:8px 0 40px}
-#map{position:sticky;top:120px;height:calc(100vh - 140px);border-radius:var(--r);border:1px solid var(--line);overflow:hidden;background:#e9e6df}
-.list{display:flex;flex-direction:column;gap:14px;min-width:0}
-.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);display:grid;grid-template-columns:260px minmax(0,1fr);overflow:hidden;scroll-margin-top:130px;transition:outline-color .2s}
-.card.flash{outline:3px solid var(--brand);outline-offset:2px}
-.card.dim{opacity:.55}
-.ph{position:relative;background:#ece9e2 center/cover no-repeat;min-height:200px;display:block}
-.ph .tags{position:absolute;left:10px;top:10px;display:flex;gap:6px;flex-wrap:wrap}
-.tag{font-size:12px;font-weight:600;padding:3px 8px;border-radius:7px;background:rgba(255,255,255,.95);color:var(--ink)}
-.tag.new{background:var(--blue);color:#fff}.tag.top{background:var(--brand);color:#fff}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px;border-radius:6px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.wrap{max-width:1480px;margin:0 auto;padding:0 20px}
+
+/* ---------- nagłówek */
+header{background:color-mix(in srgb,var(--card) 88%,transparent);backdrop-filter:saturate(1.4) blur(12px);-webkit-backdrop-filter:saturate(1.4) blur(12px);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:800}
+.top{display:flex;align-items:center;gap:10px;padding:12px 0 10px}
+.logo{display:flex;align-items:center;gap:11px;font-weight:700;font-size:18px;letter-spacing:-.015em;min-width:0;flex:1}
+.logo i{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#14b8a6,#0f766e);display:grid;place-items:center;flex:none;box-shadow:0 2px 8px rgba(15,118,110,.35)}
+.logo>div{min-width:0}
+.logo small{display:block;font-weight:400;font-size:12.5px;color:var(--soft);letter-spacing:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.btn{border:1px solid var(--line);background:var(--card);padding:8px 13px;border-radius:11px;cursor:pointer;font-size:14px;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;transition:border-color .15s,background .15s}
+.btn:hover{border-color:var(--line2)}
+.btn.pri{background:var(--brand);border-color:var(--brand);color:var(--brand-ink);font-weight:600}
+.btn.sm{padding:6px 10px;font-size:13px;border-radius:10px}
+.btn.icon{width:38px;height:38px;padding:0;justify-content:center;font-size:16px}
+.btn[aria-pressed="true"]{background:var(--blue-soft);border-color:var(--blue);color:var(--blue);font-weight:600}
+.tabs{display:flex;gap:4px;padding:0 0 10px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.tabs::-webkit-scrollbar{display:none}
+.tab{border:0;background:transparent;padding:7px 14px;border-radius:999px;cursor:pointer;color:var(--soft);font-weight:500;white-space:nowrap;position:relative;transition:background .15s}
+.tab:hover{background:var(--chip)}
+.tab b{font-weight:600;color:var(--faint);margin-left:5px;font-variant-numeric:tabular-nums}
+.tab .nn{display:inline-block;margin-left:5px;background:var(--blue);color:#fff;font-size:11px;font-weight:700;border-radius:999px;padding:0 6px;line-height:17px;vertical-align:1px}
+.tab[aria-selected="true"]{background:var(--ink);color:var(--on-ink)}.tab[aria-selected="true"] b{color:inherit;opacity:.7}
+
+/* ---------- pasek narzędzi */
+.hint{color:var(--soft);font-size:14px;padding:14px 0 0}
+.newbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px;padding:10px 14px;border-radius:12px;background:var(--blue-soft);color:var(--ink);font-size:14px}
+.newbar b{color:var(--blue)}
+.newbar .btn{margin-left:auto}
+.srcwarn{margin-top:10px;font-size:13.5px;color:var(--warn);background:var(--warn-soft);border-radius:10px;padding:7px 12px}
+.srcwarn a{color:inherit;font-weight:600}
+.toolbar{margin-top:12px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:10px 12px}
+.tb-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.tb-row .res{flex:1;min-width:160px;font-size:14px;color:var(--soft)}
+.tb-row .res b{color:var(--ink)}
+.linkbtn{border:0;background:none;color:var(--brand);cursor:pointer;padding:2px 4px;font-size:13.5px;font-weight:500}
+.linkbtn:hover{text-decoration:underline}
+select,input[type=number],input[type=text],input[type=password]{font:inherit;font-size:14px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+.sortl{display:flex;align-items:center;gap:6px;font-size:13.5px;color:var(--soft)}
+.filters{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding-top:10px;margin-top:10px;border-top:1px solid var(--line)}
+.fg{display:flex;align-items:center;gap:6px;font-size:13.5px;color:var(--soft)}
+.fg .lab{font-weight:600;color:var(--ink)}
+.fg input[type=number]{width:86px;padding:6px 8px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{border:0;background:var(--card);padding:6px 11px;font-size:13.5px;cursor:pointer;color:var(--soft);min-width:34px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--on-ink);font-weight:600}
+.dd{position:relative}
+.dd summary{list-style:none;cursor:pointer;border:1px solid var(--line);border-radius:10px;padding:6px 30px 6px 11px;font-size:13.5px;background:var(--card);position:relative;white-space:nowrap;max-width:280px;overflow:hidden;text-overflow:ellipsis}
+.dd summary::-webkit-details-marker{display:none}
+.dd summary::after{content:"";position:absolute;right:12px;top:50%;width:6px;height:6px;border:solid var(--faint);border-width:0 2px 2px 0;transform:translateY(-70%) rotate(45deg)}
+.dd[open] summary{border-color:var(--brand)}
+.dd .panel{position:absolute;z-index:900;top:calc(100% + 6px);left:0;width:min(420px,calc(100vw - 40px));background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow-lg);padding:12px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:5px 11px;font-size:13px;cursor:pointer;color:var(--soft)}
+.chip small{color:var(--faint);margin-left:3px}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--on-ink);border-color:var(--ink)}
+.chip[aria-pressed="true"] small{color:inherit;opacity:.7}
+.panel .acts{display:flex;gap:10px;margin-top:10px;justify-content:flex-end}
+.sw{display:inline-flex;align-items:center;gap:7px;font-size:13.5px;color:var(--ink);cursor:pointer;user-select:none}
+.sw input{appearance:none;-webkit-appearance:none;width:34px;height:20px;border-radius:999px;background:var(--line2);position:relative;cursor:pointer;margin:0;transition:background .15s;flex:none}
+.sw input::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .15s}
+.sw input:checked{background:var(--brand)}
+.sw input:checked::after{transform:translateX(14px)}
+.sw small{color:var(--faint)}
+#btnFilters{display:none}
+#btnFilters b{background:var(--brand);color:var(--brand-ink);border-radius:999px;font-size:11.5px;padding:0 6px;line-height:18px}
+
+/* ---------- układ lista + mapa */
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 42%;gap:20px;padding:16px 0 30px}
+#mapbox{position:sticky;top:calc(var(--hdr) + 12px);height:calc(100vh - var(--hdr) - 30px);border-radius:var(--r);border:1px solid var(--line);overflow:hidden;background:var(--ph)}
+#map{position:absolute;inset:0;background:var(--ph)}
+.leaflet-tile-pane{filter:var(--tile-filter)}
+.legend{position:absolute;z-index:500;left:10px;bottom:10px;background:color-mix(in srgb,var(--card) 92%,transparent);border:1px solid var(--line);border-radius:12px;padding:7px 10px;font-size:12px;color:var(--soft);display:flex;flex-wrap:wrap;gap:4px 10px;max-width:calc(100% - 20px);box-shadow:var(--shadow)}
+.legend span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.legend i{width:11px;height:11px;border-radius:50%;display:inline-block}
+.legend i.ap{background:transparent;border:2px dashed var(--soft)}
+.list{display:flex;flex-direction:column;gap:16px;min-width:0;container-type:inline-size}
+@container (max-width:600px){
+  .card{grid-template-columns:1fr}
+  .card .ph{min-height:210px}
+  .open-ad{margin-left:0}
+}
+
+/* ---------- pinezki na mapie */
+.pinwrap{background:none;border:0}
+.pin{position:absolute;left:0;top:0;transform:translate(-50%,calc(-100% - 6px));background:var(--c);color:#fff;font:700 12px/1 system-ui,sans-serif;padding:5px 8px;border-radius:999px;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.3);border:2px solid #fff;cursor:pointer;transition:transform .12s}
+.pin::after{content:"";position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);border:5px solid transparent;border-top-color:#fff;border-bottom:0}
+.pin.ap{border-style:dashed;opacity:.88}
+.pin.st-saved,.pin.st-wrote,.pin.st-viewing{box-shadow:0 0 0 3px var(--blue),0 2px 6px rgba(0,0,0,.3)}
+.pin.st-rejected{filter:grayscale(1);opacity:.5}
+.pin.hl,.pin:hover{transform:translate(-50%,calc(-100% - 6px)) scale(1.18);z-index:10}
+.leaflet-marker-icon.hlz{z-index:100000!important}
+.clu{background:none;border:0}
+.clu div{width:40px;height:40px;border-radius:50%;background:var(--c);color:#fff;font:700 13px/1 system-ui,sans-serif;display:grid;place-items:center;border:3px solid #fff;box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 35%,transparent),0 2px 6px rgba(0,0,0,.3)}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--card);color:var(--ink);box-shadow:var(--shadow-lg)}
+.leaflet-popup-content{margin:0;font:13.5px/1.45 system-ui,sans-serif;width:250px!important}
+.leaflet-container a.leaflet-popup-close-button{color:#fff;text-shadow:0 0 4px rgba(0,0,0,.6);top:4px;right:4px}
+.pop .pimg{height:110px;background:var(--ph) center/cover no-repeat;border-radius:12px 12px 0 0}
+.pop .pb{padding:9px 12px 11px}
+.pop .pp{font-size:16px;font-weight:700}
+.pop .pv{float:right;font-weight:700;font-size:13px;padding:2px 7px;border-radius:8px}
+.pop .pf{color:var(--soft);font-size:12.5px;margin:2px 0 6px}
+.pop .pap{color:var(--warn);font-size:12.5px;margin-bottom:6px}
+.pop .pacts{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.leaflet-bar a{background:var(--card);color:var(--ink);border-color:var(--line)}
+.leaflet-control-attribution{background:color-mix(in srgb,var(--card) 80%,transparent)!important;color:var(--faint)}
+.leaflet-control-attribution a{color:var(--soft)}
+
+/* ---------- karta oferty */
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);display:grid;grid-template-columns:272px minmax(0,1fr);overflow:hidden;scroll-margin-top:calc(var(--hdr) + 16px);transition:box-shadow .2s,border-color .2s}
+.card:hover{border-color:var(--line2)}
+.card.flash{box-shadow:0 0 0 3px var(--brand),var(--shadow)}
+.card.dim{opacity:.6}
+.card.isnew{border-left:4px solid var(--blue)}
+.ph{position:relative;background:var(--ph);min-height:210px;display:block;overflow:hidden}
+.ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .4s}
+.card:hover .ph img{transform:scale(1.03)}
+.ph .tags{position:absolute;left:10px;top:10px;right:10px;display:flex;gap:6px;flex-wrap:wrap;z-index:2}
+.tag{font-size:12px;font-weight:600;padding:3px 8px;border-radius:7px;background:rgba(255,255,255,.95);color:#17191c;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.tag.new{background:#1d4ed8;color:#fff}.tag.top{background:#0f766e;color:#fff}
+.tag.conf{background:#fff7e6;color:#92400e}.tag.risk{background:#b91c1c;color:#fff}
 .ph .noimg{position:absolute;inset:0;display:grid;place-items:center;color:var(--faint);font-size:13px}
-.body{padding:16px 18px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.ph .src{position:absolute;right:10px;bottom:10px;font-size:11.5px;font-weight:600;padding:2px 7px;border-radius:6px;background:rgba(0,0,0,.6);color:#fff;z-index:2}
+.body{padding:16px 18px;display:flex;flex-direction:column;gap:7px;min-width:0}
 .row1{display:flex;align-items:flex-start;gap:12px}
-.price{font-size:22px;font-weight:700;letter-spacing:-.01em;line-height:1.2}
-.price small{display:block;font-size:12.5px;font-weight:400;color:var(--soft);letter-spacing:0}
+.price{font-size:23px;font-weight:750;font-weight:800;letter-spacing:-.02em;line-height:1.15}
+.price .u{font-size:14px;font-weight:500;color:var(--soft);letter-spacing:0;white-space:nowrap;margin-left:4px}
+.price small{display:block;font-size:12.5px;font-weight:400;color:var(--soft);letter-spacing:0;margin-top:3px}
+.stated{font-size:12.5px;color:var(--soft)}
+.stated b{color:var(--ink)}
 .score{margin-left:auto;text-align:right;flex:none}
-.score b{display:inline-block;padding:5px 10px;border-radius:10px;font-size:16px;font-weight:700;background:var(--good-soft);color:var(--good);white-space:nowrap}
-.score b.neg{background:#f3f2ee;color:var(--soft)}
+.score b{display:inline-block;padding:5px 10px;border-radius:10px;font-size:16px;font-weight:700;background:var(--good-soft);color:var(--good);white-space:nowrap;font-variant-numeric:tabular-nums}
+.score b.neg{background:var(--chip);color:var(--soft)}
 .score small{display:block;font-size:11.5px;color:var(--faint);margin-top:3px}
-.parts{width:100%;border-collapse:collapse;margin-top:8px;font-size:13.5px}
-.parts td{padding:3px 0;border-bottom:1px solid #f0eee8;color:var(--ink)}
-.parts td.v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;padding-left:12px}
-.parts td.v.p{color:var(--good)}.parts td.v.n{color:var(--warn)}
-.tag.conf{background:#fff7e6;color:var(--warn)}
-.rate{background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);overflow:hidden;max-width:760px}
-.rate .ph{min-height:340px}
-.rate .body{padding:18px 20px}
-.rate .progress{height:6px;background:#ece9e2;border-radius:3px;overflow:hidden;margin:4px 0 2px}
-.rate .progress i{display:block;height:100%;background:var(--brand)}
-.rbtns{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
-.rbtns button{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:12px 6px;font-size:15px;font-weight:600;cursor:pointer}
-.rbtns button:hover{border-color:var(--brand)}
-.rbtns [data-rate="2"]{background:var(--good-soft);color:var(--good)}
-.rbtns [data-rate="1"]{background:var(--brand-soft);color:var(--brand)}
-.rbtns [data-rate="0"]{background:#f6f3ea;color:var(--warn)}
-.rbtns [data-rate="-1"]{background:#f6eeee;color:var(--bad)}
-.rbtns small{display:block;font-weight:400;font-size:11.5px;opacity:.75}
-.chips2{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.chips2 button{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:5px 11px;font-size:13px;cursor:pointer;color:var(--soft)}
-.chips2 button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
-.almost{font-size:13.5px;color:var(--warn);background:var(--warn-soft);border-radius:10px;padding:6px 10px}
-.ai{font-size:13.5px;color:var(--ink);background:var(--blue-soft);border-radius:10px;padding:7px 10px;margin-top:4px}
-.ai b{color:var(--blue);font-weight:600}
 .title{font-weight:600;font-size:15.5px;color:var(--ink);text-decoration:none;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .title:hover{text-decoration:underline}
 .facts{color:var(--soft);font-size:14px}
 .facts span+span::before{content:" · ";color:var(--faint)}
 .loc{font-size:14px;color:var(--soft)}
+.loc .apx{display:inline-block;font-size:12px;font-weight:600;color:var(--warn);background:var(--warn-soft);border-radius:6px;padding:0 6px;margin-left:4px}
+.hl{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 0;padding:0;list-style:none}
+.hl li{font-size:13px;background:var(--good-soft);color:var(--good);border-radius:8px;padding:3px 9px;font-weight:500}
+.hl li::before{content:"✓ ";font-weight:700}
+.drv{margin-top:2px;display:grid;gap:4px}
+.drv .h{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--faint)}
+.drv .r{display:grid;grid-template-columns:minmax(0,1fr) 84px 62px;gap:8px;align-items:center;font-size:13.5px}
+.drv .r span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.drv .bar{height:6px;border-radius:3px;background:var(--chip);overflow:hidden}
+.drv .bar i{display:block;height:100%;border-radius:3px}
+.drv .v{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.pos{color:var(--good)}.neg{color:var(--warn)}
+.bar i.pos{background:var(--good)}.bar i.neg{background:var(--warn)}
+.confirm{font-size:13.5px;color:var(--ink);display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.confirm .k{color:var(--warn);font-weight:600}
+.confirm span.c{background:var(--warn-soft);color:var(--warn);border-radius:7px;padding:1px 8px;font-size:12.5px;font-weight:600}
+.almost{font-size:13.5px;color:var(--warn);background:var(--warn-soft);border-radius:10px;padding:6px 10px}
+.ai{font-size:13.5px;color:var(--ink);background:var(--blue-soft);border-radius:10px;padding:7px 10px}
+.ai b{color:var(--blue);font-weight:600}
+.ai .aim{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:3px;font-size:12.5px;color:var(--soft)}
+.riskb{border:0;cursor:pointer;font-size:12.5px;font-weight:700;border-radius:8px;padding:3px 9px;display:inline-flex;gap:5px;align-items:center}
+.riskb.high{background:var(--bad-soft);color:var(--bad)}
+.riskb.mid{background:var(--warn-soft);color:var(--warn)}
+.riskb.low{background:var(--good-soft);color:var(--good)}
+.riskr{display:none;margin:4px 0 0;padding:8px 12px 8px 26px;border-radius:10px;background:var(--bad-soft);font-size:13px;color:var(--ink)}
+.riskr.mid{background:var(--warn-soft)}.riskr.low{background:var(--good-soft)}
+.riskr.open{display:block}
+.riskr li+li{margin-top:3px}
+.meta{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:12.5px;color:var(--faint)}
+.spark{display:inline-flex;align-items:center;gap:6px}
+.spark svg{overflow:visible}
+.dupes a{display:inline-block;border:1px solid var(--line);border-radius:7px;padding:1px 7px;font-size:12px;text-decoration:none;margin:0 2px;color:var(--soft)}
+.dupes a:hover{border-color:var(--brand);color:var(--brand)}
 .why{display:grid;gap:3px;margin-top:4px;font-size:14px}
 .why div{display:flex;gap:8px;align-items:flex-start}
 .why .p::before{content:"✓";color:var(--good);font-weight:700;flex:none;width:14px}
 .why .c::before{content:"!";color:var(--warn);font-weight:800;flex:none;width:14px;text-align:center}
-.more{border:0;background:none;color:var(--brand);padding:2px 0;cursor:pointer;font-size:14px;text-align:left;width:max-content}
-.extra{display:none;border-top:1px dashed var(--line);margin-top:6px;padding-top:8px;font-size:14px;color:var(--soft)}
+.more{border:0;background:none;color:var(--brand);padding:2px 0;cursor:pointer;font-size:14px;text-align:left;width:max-content;font-weight:500}
+.extra{display:none;border-top:1px dashed var(--line);margin-top:4px;padding-top:8px;font-size:14px;color:var(--soft)}
 .card.open .extra{display:block}
-.extra dl{display:grid;grid-template-columns:max-content 1fr;gap:3px 14px;margin:6px 0 0}
+.extra dl{display:grid;grid-template-columns:max-content 1fr;gap:3px 14px;margin:10px 0 0}
 .extra dt{color:var(--faint)}.extra dd{margin:0;color:var(--ink)}
-.foot{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:8px}
+.parts{width:100%;border-collapse:collapse;margin-top:6px;font-size:13.5px}
+.parts td{padding:3px 0;border-bottom:1px solid var(--line);color:var(--ink)}
+.parts td.v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;padding-left:12px}
+.parts td.v.p{color:var(--good)}.parts td.v.n{color:var(--warn)}
+.foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:6px}
 .status{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .status button{border:0;background:var(--card);padding:6px 10px;font-size:13px;cursor:pointer;color:var(--soft);white-space:nowrap}
 .status button+button{border-left:1px solid var(--line)}
 .status button.on[data-s=saved]{background:var(--blue-soft);color:var(--blue);font-weight:600}
 .status button.on[data-s=wrote]{background:var(--brand-soft);color:var(--brand);font-weight:600}
 .status button.on[data-s=viewing]{background:var(--good-soft);color:var(--good);font-weight:600}
-.status button.on[data-s=rejected]{background:#f3f2ee;color:var(--bad);font-weight:600}
-.open-ad{margin-left:auto;font-size:14px;font-weight:500;text-decoration:none;white-space:nowrap}
+.status button.on[data-s=rejected]{background:var(--chip);color:var(--bad);font-weight:600}
+.open-ad{margin-left:auto;font-size:14px;font-weight:600;text-decoration:none;white-space:nowrap}
 .open-ad:hover{text-decoration:underline}
-.also{font-size:12.5px;color:var(--faint)}
 .term{border-bottom:1px dotted var(--faint);cursor:help}
-.empty{background:var(--card);border:1px dashed var(--line);border-radius:var(--r);padding:40px 24px;text-align:center;color:var(--soft)}
+.empty{background:var(--card);border:1px dashed var(--line2);border-radius:var(--r);padding:40px 24px;text-align:center;color:var(--soft)}
 .pager{display:flex;justify-content:center;padding:8px}
-dialog{border:0;border-radius:18px;padding:0;max-width:640px;width:calc(100% - 32px);box-shadow:0 20px 60px rgba(0,0,0,.25);color:var(--ink)}
-dialog::backdrop{background:rgba(20,20,10,.35)}
+
+/* ---------- ocenianie (⭐ Oceń) */
+.rate{background:var(--card);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);overflow:hidden;max-width:760px}
+.rate .ph{min-height:340px;background-size:cover;background-position:center}
+.rate .body{padding:18px 20px}
+.rate .progress{height:6px;background:var(--chip);border-radius:3px;overflow:hidden;margin:4px 0 2px}
+.rate .progress i{display:block;height:100%;background:var(--brand)}
+.rbtns{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+.rbtns button{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:12px 6px;font-size:15px;font-weight:600;cursor:pointer}
+.rbtns button:hover{border-color:var(--brand)}
+.rbtns [data-rate="2"]{background:var(--good-soft);color:var(--good)}
+.rbtns [data-rate="1"]{background:var(--brand-soft);color:var(--brand)}
+.rbtns [data-rate="0"]{background:var(--warn-soft);color:var(--warn)}
+.rbtns [data-rate="-1"]{background:var(--bad-soft);color:var(--bad)}
+.rbtns small{display:block;font-weight:400;font-size:11.5px;opacity:.75}
+.chips2{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chips2 button{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:5px 11px;font-size:13px;cursor:pointer;color:var(--soft)}
+.chips2 button.on{background:var(--ink);color:var(--on-ink);border-color:var(--ink)}
+
+/* ---------- porównanie */
+#cmpTray{position:fixed;z-index:850;left:50%;bottom:16px;transform:translateX(-50%);display:none;align-items:center;gap:10px;background:var(--ink);color:var(--on-ink);border-radius:999px;padding:7px 8px 7px 16px;box-shadow:var(--shadow-lg);font-size:14px;max-width:calc(100vw - 24px)}
+#cmpTray.on{display:flex}
+#cmpTray .thumbs{display:flex}
+#cmpTray .thumbs i{width:28px;height:28px;border-radius:50%;background:var(--ph) center/cover;border:2px solid var(--ink);margin-left:-8px}
+#cmpTray .btn{border:0}
+#cmpTray .linkbtn{color:inherit;opacity:.8}
+.cmpwrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table.cmp{border-collapse:separate;border-spacing:0;width:100%;font-size:13.5px;min-width:520px}
+table.cmp th,table.cmp td{padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top;text-align:left}
+table.cmp th{position:sticky;left:0;background:var(--card);color:var(--faint);font-weight:500;width:130px;min-width:110px;z-index:1}
+table.cmp td{min-width:170px}
+table.cmp td.best{background:var(--good-soft);color:var(--good);font-weight:700}
+table.cmp .cimg{height:110px;border-radius:10px;background:var(--ph) center/cover no-repeat;display:block}
+table.cmp ul{margin:0;padding-left:16px}
+dialog.wide{max-width:1000px}
+
+/* ---------- dialogi, stopka, dymki */
+dialog{border:0;border-radius:20px;padding:0;max-width:640px;width:calc(100% - 24px);max-height:calc(100dvh - 32px);box-shadow:var(--shadow-lg);color:var(--ink);background:var(--card)}
+dialog::backdrop{background:rgba(10,10,5,.45);backdrop-filter:blur(2px)}
 .dlg{padding:22px 24px}
-.dlg h2{margin:0 0 10px;font-size:20px}
+.dlg h2{margin:0 0 10px;font-size:20px;letter-spacing:-.01em}
 .dlg h3{margin:18px 0 6px;font-size:15px}
 .dlg p,.dlg li{color:var(--soft);font-size:14.5px}
 .dlg dl dt{font-weight:600;margin-top:10px}.dlg dl dd{margin:2px 0 0;color:var(--soft);font-size:14.5px}
-.dlg .x{float:right;border:0;background:none;font-size:22px;cursor:pointer;color:var(--faint);line-height:1}
-.dlg input{width:100%;font:inherit;padding:9px 11px;border:1px solid var(--line);border-radius:10px;margin:6px 0 10px}
+.dlg .x{float:right;border:0;background:none;font-size:24px;cursor:pointer;color:var(--faint);line-height:1;width:36px;height:36px;margin:-8px -10px 0 0;border-radius:10px}
+.dlg .x:hover{background:var(--chip)}
+.dlg input{width:100%;margin:6px 0 10px}
 .sync{font-size:12.5px;color:var(--faint)}
 .sync.ok{color:var(--good)}.sync.err{color:var(--bad)}
-#tip{position:fixed;z-index:2000;max-width:300px;background:var(--ink);color:#fff;font-size:13px;line-height:1.45;padding:9px 11px;border-radius:10px;pointer-events:none;display:none}
-.leaflet-popup-content{margin:10px 12px;font:13.5px/1.45 system-ui,sans-serif}
-.leaflet-popup-content b{font-size:15px}
+footer{border-top:1px solid var(--line);padding:16px 0 90px;font-size:12.5px;color:var(--faint)}
+.health{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
+.health .s{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:3px 10px;color:var(--soft)}
+.health .s i{width:8px;height:8px;border-radius:50%;background:var(--faint)}
+.health .s.ok i{background:#16a34a}.health .s.warn i{background:#f59e0b}.health .s.fail i{background:#dc2626}
+.health .s.fail{border-color:var(--bad);color:var(--bad)}
+.health .s em{font-style:normal;color:var(--faint)}
+#tip{position:fixed;z-index:3000;max-width:300px;background:var(--ink);color:var(--on-ink);font-size:13px;line-height:1.45;padding:9px 11px;border-radius:10px;pointer-events:none;display:none;box-shadow:var(--shadow-lg)}
+#toast{position:fixed;z-index:3000;left:50%;top:calc(var(--hdr) + 10px);transform:translateX(-50%);background:var(--ink);color:var(--on-ink);padding:9px 16px;border-radius:999px;font-size:14px;box-shadow:var(--shadow-lg);display:none;max-width:calc(100vw - 32px);text-align:center}
+#viewFab{display:none}
+
 @media (max-width:1000px){
   .layout{grid-template-columns:1fr}
-  #map{position:relative;top:0;height:calc(100vh - 190px);display:none}
-  body.mapview #map{display:block}
+  #mapbox{position:relative;top:0;height:calc(100dvh - var(--hdr) - 150px);min-height:360px;display:none}
+  body.mapview #mapbox{display:block}
   body.mapview .list{display:none}
-  .viewtog{display:flex}
+  #viewFab{display:inline-flex;position:fixed;z-index:840;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);border:0;background:var(--ink);color:var(--on-ink);border-radius:999px;padding:11px 20px;font-weight:600;font-size:14.5px;box-shadow:var(--shadow-lg);gap:8px;align-items:center;cursor:pointer}
+  body.has-cmp #viewFab{bottom:calc(74px + env(safe-area-inset-bottom))}
+  body.tab-rate #viewFab{display:none}
 }
-@media (max-width:640px){
-  .wrap{padding:0 16px}
+@media (max-width:720px){
+  :root{--hdr:106px}
+  .wrap{padding:0 14px}
+  .top{padding:10px 0 8px}
+  .logo{font-size:16.5px}
+  .logo i{width:30px;height:30px}
+  .top .btn .t{display:none}
+  .top .btn{padding:0;width:38px;height:38px;justify-content:center}
   .card{grid-template-columns:1fr}
-  .ph{min-height:190px}
-  .top .btn span{display:none}
-  .price{font-size:20px}
+  .ph{min-height:200px}
+  .price{font-size:21px}
+  .body{padding:14px 14px 16px}
   .open-ad{margin-left:0}
+  #btnFilters{display:inline-flex}
+  .filters{display:none}
+  .filters.open{display:flex}
+  .filters{flex-direction:column;align-items:stretch}
+  .fg{flex-wrap:wrap}
+  .fg .lab{width:100%}
+  .fg input[type=number]{flex:1}
+  .dd summary{max-width:none}
+  .dd .panel{position:static;width:auto;box-shadow:none;margin-top:6px}
+  .tb-row .res{order:3;flex-basis:100%}
+  .sortl{margin-left:auto}
+  .status{width:100%}
+  .status button{flex:1;padding:8px 4px;font-size:12.5px}
+  .foot .btn{flex:1;justify-content:center}
+  .drv .r{grid-template-columns:minmax(0,1fr) 56px 56px}
+  .rbtns{grid-template-columns:repeat(2,1fr)}
+  .rate .ph{min-height:260px}
+  .dlg{padding:18px 16px}
+  #cmpTray{left:12px;right:12px;transform:none;bottom:calc(12px + env(safe-area-inset-bottom));justify-content:space-between}
 }
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 </style>
 </head>
 <body>
-<header>
+<header id="hdr">
   <div class="wrap">
     <div class="top">
-      <div class="logo"><i><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 3l9 8"/><path d="M5 10v10h14V10"/></svg></i><div>Mieszkanie w Warszawie<small id="sub">Wczytuję…</small></div></div>
-      <div class="sp"></div>
-      <button class="btn" id="btnHelp">❓ <span>Jak to czytać</span></button>
-      <button class="btn" id="btnSync">⟳ <span>Synchronizacja</span></button>
+      <div class="logo"><i aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 3l9 8"/><path d="M5 10v10h14V10"/></svg></i><div>Mieszkanie w Warszawie<small id="sub">Wczytuję…</small></div></div>
+      <button class="btn" id="btnTheme" aria-label="Motyw"><span aria-hidden="true" id="themeIco">◐</span></button>
+      <button class="btn" id="btnHelp" aria-label="Jak czytać wyniki"><span aria-hidden="true">?</span> <span class="t">Jak to czytać</span></button>
+      <button class="btn" id="btnSync" aria-label="Synchronizacja między urządzeniami"><span aria-hidden="true">⟳</span> <span class="t">Synchronizacja</span></button>
     </div>
-    <nav class="tabs" id="tabs"></nav>
+    <nav class="tabs" id="tabs" role="tablist" aria-label="Widoki"></nav>
   </div>
 </header>
 <main class="wrap">
-  <div class="bar">
-    <div class="hint" id="hint"></div>
-    <label class="chk"><input type="checkbox" id="onlyNew"> tylko nowe od ostatniej wizyty</label>
-    <select id="sort" aria-label="Sortowanie">
-      <option value="fit">Najlepiej dopasowane</option>
-      <option value="new">Najnowsze</option>
-      <option value="cheap">Najtańsze</option>
-      <option value="big">Największe</option>
-    </select>
-    <div class="viewtog status" role="group" aria-label="Widok"><button data-v="list" class="on">Lista</button><button data-v="map">Mapa</button></div>
+  <div class="hint" id="hint"></div>
+  <div id="newbar"></div>
+  <div id="srcwarn"></div>
+  <div class="toolbar" id="toolbar">
+    <div class="tb-row">
+      <button class="btn sm" id="btnFilters" aria-expanded="false" aria-controls="filters">⚙ Filtry <b id="fcount" hidden></b></button>
+      <div class="res" id="res" aria-live="polite"></div>
+      <label class="sortl">Sortuj <select id="sort" aria-label="Sortowanie">
+        <option value="fit">wartość dla Ciebie</option>
+        <option value="cheap">cena: od najniższej</option>
+        <option value="new">najnowsze</option>
+        <option value="ppm">zł za m²: od najniższej</option>
+        <option value="big">największe</option>
+      </select></label>
+    </div>
+    <div class="filters" id="filters">
+      <div class="fg"><span class="lab">Cena ze wszystkim</span>
+        <input type="number" id="pmin" inputmode="numeric" min="0" step="100" placeholder="od" aria-label="Cena od (zł)"> –
+        <input type="number" id="pmax" inputmode="numeric" min="0" step="100" placeholder="do" aria-label="Cena do (zł)"> zł</div>
+      <div class="fg"><span class="lab">Pokoje</span><div class="seg" id="rooms" role="group" aria-label="Liczba pokoi"></div></div>
+      <details class="dd" id="ddDist"><summary id="distSum">Dzielnice: wszystkie</summary>
+        <div class="panel"><div class="chips" id="distChips" role="group" aria-label="Dzielnice"></div>
+          <div class="acts"><button class="linkbtn" id="distAll">Wszystkie</button><button class="btn sm" id="distOk">Gotowe</button></div></div>
+      </details>
+      <label class="sw"><input type="checkbox" id="fNoFee"> bez prowizji</label>
+      <label class="sw"><input type="checkbox" id="fGarage"> z garażem</label>
+      <label class="sw"><input type="checkbox" id="fSuspect"> pokaż podejrzane <small id="suspN"></small></label>
+      <label class="sw"><input type="checkbox" id="onlyNew"> tylko nowe <small id="newN"></small></label>
+      <button class="linkbtn" id="fReset">Wyczyść filtry</button>
+    </div>
   </div>
   <div class="layout">
-    <section class="list" id="list"></section>
-    <div id="map" aria-label="Mapa ofert"></div>
+    <section class="list" id="list" aria-label="Lista ofert"></section>
+    <div id="mapbox"><div id="map" aria-label="Mapa ofert"></div>
+      <div class="legend" aria-hidden="true"><span><i style="background:#047857"></i>bardzo warte</span><span><i style="background:#4d7c0f"></i>warte</span><span><i style="background:#b45309"></i>poniżej typowej</span><span><i style="background:#6b7280"></i>słabe</span><span><i class="ap"></i>≈ lokalizacja przybliżona</span></div>
+    </div>
   </div>
 </main>
-<div id="tip"></div>
+<footer><div class="wrap"><div class="health" id="health"></div></div></footer>
+<button id="viewFab" aria-label="Przełącz widok mapy i listy"><span aria-hidden="true">🗺</span> <span id="viewFabT">Mapa</span></button>
+<div id="cmpTray" role="region" aria-label="Porównanie ofert"><span id="cmpTxt"></span><span class="thumbs" id="cmpThumbs"></span><button class="btn sm pri" id="cmpOpen">Porównaj</button><button class="linkbtn" id="cmpClear" aria-label="Wyczyść porównanie">✕</button></div>
+<div id="tip" role="tooltip"></div>
+<div id="toast" role="status" aria-live="polite"></div>
 
 <dialog id="dlgHelp"><div class="dlg">
   <button class="x" data-close aria-label="Zamknij">×</button>
@@ -177,11 +415,14 @@ dialog::backdrop{background:rgba(20,20,10,.35)}
   <h3>Zakładki</h3>
   <ul>
     <li><b>Dla Ciebie</b>: spełnia wszystkie Twoje warunki: do <span class="cBudget"></span> zł ze wszystkimi opłatami, <span class="cArea"></span>+ m², <span class="cRooms"></span> pokoje, nie parter, garaż, balkon, klima (albo „do potwierdzenia”), poza Białołęką, Wawrem, Wesołą, Rembertowem i Targówkiem.</li>
-    <li><b>Warte sprawdzenia</b>: wszystko się zgadza, ale ogłoszenie nie wspomina o jednej z rzeczy (najczęściej o klimie). Często po prostu jej nie wpisano, więc warto zapytać.</li>
+    <li><b>Warte sprawdzenia</b>: wszystko się zgadza, ale ogłoszenie nie wspomina o jednej z rzeczy (najczęściej o garażu lub balkonie). Często po prostu jej nie wpisano, więc warto zapytać.</li>
+    <li><b>Tuż obok</b>: łamie dokładnie jeden warunek (np. trochę ponad budżet), ale reszta jest bardzo dobra.</li>
     <li><b>Moje</b>: oferty, którym nadałeś status. Statusy przechodzą między urządzeniami, jeśli włączysz synchronizację.</li>
   </ul>
+  <h3>Filtry, mapa i porównanie</h3>
+  <p>Filtry i sortowanie zapamiętuję w tej przeglądarce. Oferty podejrzane (np. seria tanich ogłoszeń bez biura) są domyślnie ukryte – włącz „pokaż podejrzane”, żeby je zobaczyć. Kolor pinezki na mapie mówi, ile oferta jest dla Ciebie warta; przerywana ramka i „≈” oznaczają przybliżoną lokalizację. Kliknij „⇄ Porównaj” przy maks. 3 ofertach, żeby zobaczyć je obok siebie.</p>
   <h3>Wartość dla Ciebie (w zł)</h3>
-  <p>Każda cecha ma cenę w złotówkach miesięcznie, ustaloną na podstawie Twoich wyborów w wywiadzie. Na przykład osobna sypialnia jest warta ok. +600 zł, każdy rok nowszy budynek (od 2010) ok. +45 zł, prawy brzeg Wisły −350 zł, a „od zaraz” zamiast od stycznia −900 zł. Prowizję rozkładam na 12 miesięcy. Liczba na karcie mówi, o ile oferta jest lepsza od typowej oferty spełniającej Twoje warunki, już po uwzględnieniu ceny. Pełne rozbicie jest w „Pokaż szczegóły”.</p>
+  <p>Każda cecha ma cenę w złotówkach miesięcznie, ustaloną na podstawie Twoich wyborów w wywiadzie. Na przykład osobna sypialnia jest warta ok. +600 zł, każdy rok nowszy budynek (od 2010) ok. +45 zł, prawy brzeg Wisły −350 zł, a „od zaraz” zamiast od stycznia −900 zł. Prowizję rozkładam na 12 miesięcy. Liczba na karcie mówi, o ile oferta jest lepsza od typowej oferty spełniającej Twoje warunki, już po uwzględnieniu ceny. Trzy najważniejsze składniki widać od razu na karcie, pełne rozbicie jest w „Pokaż szczegóły”.</p>
   <p>Klimatyzacji prawie nikt nie wpisuje, dlatego jej brak w opisie nie wyklucza oferty. Oferta dostaje wtedy znacznik „klima do potwierdzenia”, a rozstrzyga to analiza zdjęć.</p>
   <h3>Analiza zdjęć</h3>
   <p>Zdjęcia każdej oferty spełniającej Twoje warunki ogląda model AI (Claude). Sprawdza, czy widać klimatyzację, ocenia standard i jasność wnętrza, szuka meblościanki, sprawdza, czy jest prysznic i czy zmieści się biurko 160×80, oraz wypisuje widoczne problemy. Ocena wnętrza ze zdjęć zastępuje domysły z opisu. To pomoc, nie wyrocznia: zdjęcia bywają wybiórcze.</p>
@@ -197,7 +438,7 @@ dialog::backdrop{background:rgba(20,20,10,.35)}
     <li>Otwórz <a href="https://github.com/settings/tokens/new?scopes=gist&description=Mieszkanie%20w%20Warszawie" target="_blank" rel="noopener">GitHub → nowy token</a> (wystarczy uprawnienie <b>gist</b>, wygaśnięcie np. 90 dni).</li>
     <li>Skopiuj token i wklej poniżej. Zrób to raz na każdym urządzeniu. Token zostaje tylko w tej przeglądarce.</li>
   </ol>
-  <input id="tok" type="password" placeholder="ghp_…" autocomplete="off">
+  <input id="tok" type="password" placeholder="ghp_…" autocomplete="off" aria-label="Token GitHub">
   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
     <button class="btn pri" id="tokSave">Połącz</button>
     <button class="btn" id="tokDel">Odłącz to urządzenie</button>
@@ -205,17 +446,29 @@ dialog::backdrop{background:rgba(20,20,10,.35)}
   </div>
 </div></dialog>
 
+<dialog id="dlgCmp" class="wide"><div class="dlg">
+  <button class="x" data-close aria-label="Zamknij">×</button>
+  <h2>Porównanie ofert</h2>
+  <div class="cmpwrap" id="cmpBody"></div>
+</div></dialog>
+
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.js"></script>
 <script>
 "use strict";
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const safeUrl = u => typeof u === "string" && u.startsWith("https://") ? u : null;
 const zl = n => n == null ? "–" : Math.round(n).toLocaleString("pl-PL") + " zł";
+const num = v => typeof v === "number" && isFinite(v);
 const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v) } catch { return d } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} },
   del(k) { try { localStorage.removeItem(k) } catch {} },
+};
+const SS = {
+  get(k) { try { return sessionStorage.getItem(k) } catch { return null } },
+  set(k, v) { try { sessionStorage.setItem(k, v) } catch {} },
 };
 const GLOSS = {
   "ze wszystkim": "Najem plus czynsz administracyjny, czyli stała kwota, którą płacisz co miesiąc. Prąd i internet zwykle dochodzą osobno.",
@@ -249,38 +502,80 @@ function nextToRate() {
   return null;
 }
 let statuses = LS.get("statuses", {});          // id -> {s, t, snap}
-const lastVisit = Date.parse(LS.get("lastVisit", "1970-01-01T00:00:00Z"));
+
+// „nowe od ostatniej wizyty”: punkt odniesienia trzymam przez całą sesję, żeby odświeżenie strony nie kasowało wyróżnień
+const lastVisit = (() => {
+  const base = SS.get("visitBase");
+  if (base) return +base;
+  const prev = Date.parse(LS.get("lastVisit", "1970-01-01T00:00:00Z")) || 0;
+  SS.set("visitBase", String(prev));
+  return prev;
+})();
+
+// ---------------------------------------------------------------- filtry (zapamiętywane)
+const F0 = { pmin: null, pmax: null, rooms: [], dist: [], noFee: false, garage: false, suspect: false };
+let F = (() => { const f = LS.get("filters", {}); return { ...F0, ...(f && typeof f === "object" ? f : {}) } })();
+if (!Array.isArray(F.rooms)) F.rooms = []; if (!Array.isArray(F.dist)) F.dist = [];
+let sortKey = ["fit", "cheap", "new", "ppm", "big"].includes(LS.get("sort", "fit")) ? LS.get("sort", "fit") : "fit";
+let compare = (LS.get("compare", []) || []).filter(x => typeof x === "string").slice(0, 3);
+const saveF = () => LS.set("filters", F);
+
+// ---------------------------------------------------------------- motyw
+const THEMES = ["auto", "light", "dark"], THEME_NAME = { auto: "automatyczny (jak w systemie)", light: "jasny", dark: "ciemny" }, THEME_ICO = { auto: "◐", light: "☀", dark: "☾" };
+let theme = THEMES.includes(LS.get("theme", "auto")) ? LS.get("theme", "auto") : "auto";
+function applyTheme() {
+  if (theme === "auto") document.documentElement.removeAttribute("data-theme"); else document.documentElement.setAttribute("data-theme", theme);
+  $("#themeIco").textContent = THEME_ICO[theme];
+  const lab = `Motyw: ${THEME_NAME[theme]}. Kliknij, żeby zmienić.`;
+  $("#btnTheme").setAttribute("aria-label", lab); $("#btnTheme").title = lab;
+}
+applyTheme();
 
 // ---------------------------------------------------------------- tooltipy słowniczka
 const tip = $("#tip");
-document.addEventListener("mouseover", e => {
-  const t = e.target.closest("[data-term]"); if (!t) return;
-  tip.textContent = GLOSS[t.dataset.term] || ""; tip.style.display = "block";
+function showTip(t) {
+  tip.textContent = GLOSS[t.dataset.term] || t.dataset.tipText || ""; if (!tip.textContent) return; tip.style.display = "block";
   const r = t.getBoundingClientRect();
-  tip.style.left = Math.min(innerWidth - 316, Math.max(8, r.left)) + "px"; tip.style.top = (r.bottom + 6) + "px";
-});
-document.addEventListener("mouseout", e => { if (e.target.closest("[data-term]")) tip.style.display = "none" });
+  tip.style.left = Math.min(innerWidth - 316, Math.max(8, r.left)) + "px";
+  const below = r.bottom + 6, h = tip.offsetHeight;
+  tip.style.top = (below + h > innerHeight - 8 ? Math.max(8, r.top - h - 6) : below) + "px";
+}
+const hideTip = () => { tip.style.display = "none" };
+document.addEventListener("mouseover", e => { const t = e.target.closest && e.target.closest("[data-term]"); if (t) showTip(t) });
+document.addEventListener("mouseout", e => { if (e.target.closest && e.target.closest("[data-term]")) hideTip() });
+document.addEventListener("focusin", e => { const t = e.target.closest && e.target.closest("[data-term]"); t ? showTip(t) : hideTip() });
+document.addEventListener("scroll", hideTip, { passive: true });
 const term = (t, label) => `<span class="term" data-term="${t}" tabindex="0">${esc(label || t)}</span>`;
+
+let toastT = null;
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(toastT); toastT = setTimeout(() => t.style.display = "none", 2600) }
+const fmtTs = iso => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleString("pl-PL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) };
 
 // ---------------------------------------------------------------- dane
 async function load() {
   try {
     const r = await fetch("data.json?v=" + Date.now());
     D = await r.json();
+    if (!D || !Array.isArray(D.ads)) throw new Error("zły format");
   } catch (e) {
     $("#list").innerHTML = '<div class="empty">Nie udało się wczytać danych. Odśwież stronę za chwilę.</div>';
     return;
   }
+  D.sources = D.sources || {}; D.criteria = D.criteria || {};
   const n = Object.keys(D.per_source || {}).length;
   const total = Object.values(D.per_source || {}).reduce((a, b) => a + b, 0);
-  $("#sub").textContent = `Zaktualizowano ${D.generated} · ${total.toLocaleString("pl-PL")} mieszkań z ${n} serwisów`;
+  $("#sub").textContent = `Zaktualizowano ${D.generated || "?"} · ${total.toLocaleString("pl-PL")} mieszkań z ${n} serwisów`;
   $("#srcList").textContent = Object.keys(D.per_source || {}).map(k => D.sources[k] || k).join(", ");
   const c = D.criteria;
-  document.querySelectorAll(".cBudget").forEach(e => e.textContent = c.max_total_pln.toLocaleString("pl-PL"));
-  document.querySelectorAll(".cArea").forEach(e => e.textContent = c.min_area_m2);
-  document.querySelectorAll(".cRooms").forEach(e => e.textContent = c.rooms.join("–"));
+  document.querySelectorAll(".cBudget").forEach(e => e.textContent = (c.max_total_pln || 0).toLocaleString("pl-PL"));
+  document.querySelectorAll(".cArea").forEach(e => e.textContent = c.min_area_m2 ?? "");
+  document.querySelectorAll(".cRooms").forEach(e => e.textContent = (c.rooms || []).join("–"));
   $("#glossary").innerHTML = Object.entries(GLOSS).map(([k, v]) => `<dt>${esc(k[0].toUpperCase() + k.slice(1))}</dt><dd>${esc(v)}</dd>`).join("");
   LS.set("lastVisit", new Date().toISOString());
+  const ids = new Set(D.ads.map(a => a.id));
+  compare = compare.filter(id => ids.has(id));
+  initFilters();
+  renderHealth();
   initMap();
   render();
   syncPull();
@@ -288,6 +583,45 @@ async function load() {
 
 const isNew = a => Date.parse(a.first_seen) > lastVisit;
 const st = id => statuses[id]?.s || null;
+// „bez prowizji”: wprost w ogłoszeniu, osoba prywatna (bez biura) albo najem instytucjonalny
+const noFee = a => a.no_fee === true || !a.agency || !!a.institutional;
+const ppm = a => num(a.total) && a.area ? a.total / a.area : null;
+
+// ryzyko: pole `risk` z danych, a jeśli go nie ma – wyliczam z suspect / scam_batch
+function riskOf(a) {
+  if (a.risk && ["low", "mid", "high"].includes(a.risk.level)) return { level: a.risk.level, reasons: Array.isArray(a.risk.reasons) ? a.risk.reasons : [] };
+  const reasons = [];
+  let level = null;
+  if (a.scam_batch) {
+    level = "high";
+    const c = (a.cons || []).find(x => /^Ryzyko oszustwa/.test(x));
+    reasons.push(c || `Jedno z serii ${a.scam_batch} podobnie tanich ogłoszeń bez biura dodanych w krótkim czasie – typowy schemat oszustwa. Nigdy nie płać zaliczki przed obejrzeniem.`);
+  }
+  if (a.suspect) {
+    level = level || "mid";
+    reasons.push(num(a.discount) ? `Cena ok. ${Math.round(a.discount)}% poniżej rynkowej – podejrzanie tanio.` : "Cena wyraźnie poniżej rynkowej – podejrzanie tanio.");
+  }
+  return level ? { level, reasons } : null;
+}
+const isSusp = a => { const r = riskOf(a); return !!(a.suspect || a.scam_batch || (r && r.level === "high")) };
+const RISK_LABEL = { high: "Wysokie ryzyko", mid: "Średnie ryzyko", low: "Niskie ryzyko" };
+
+function tierPool(t) {
+  const f = t === "fit" ? a => a.match : t === "almost" ? a => a.almost : a => a.near;
+  return D.ads.filter(a => f(a) && st(a.id) !== "rejected");
+}
+function passFilters(a, ignoreNew) {
+  if (num(F.pmin) && !(num(a.total) && a.total >= F.pmin)) return false;
+  if (num(F.pmax) && !(num(a.total) && a.total <= F.pmax)) return false;
+  if (F.rooms.length && !F.rooms.includes(roomKey(a))) return false;
+  if (F.dist.length && !F.dist.includes(a.district || "?")) return false;
+  if (F.noFee && !noFee(a)) return false;
+  if (F.garage && a.garage !== 1) return false;
+  if (!F.suspect && isSusp(a)) return false;
+  if (!ignoreNew && $("#onlyNew").checked && !isNew(a)) return false;
+  return true;
+}
+const roomKey = a => !a.rooms ? "?" : a.rooms >= 4 ? "4+" : String(a.rooms);
 
 function pool() {
   const byId = new Map(D.ads.map(a => [a.id, a]));
@@ -299,23 +633,33 @@ function pool() {
     }
     return out;
   }
-  const t = tab === "fit" ? a => a.match : tab === "almost" ? a => a.almost : a => a.near;
-  return D.ads.filter(a => t(a) && st(a.id) !== "rejected");
+  return tierPool(tab).filter(a => passFilters(a));
 }
 
 function counts() {
   const mine = Object.values(statuses).filter(v => v.s).length;
-  return { fit: D.ads.filter(a => a.match && st(a.id) !== "rejected").length,
-           near: D.ads.filter(a => a.near && st(a.id) !== "rejected").length,
-           almost: D.ads.filter(a => a.almost && st(a.id) !== "rejected").length, mine,
-           rate: Object.keys(statuses).filter(k => k.startsWith("r:") && statuses[k].r != null).length };
+  const c = { mine, rate: Object.keys(statuses).filter(k => k.startsWith("r:") && statuses[k].r != null).length };
+  for (const t of ["fit", "near", "almost"]) {
+    const p = tierPool(t);
+    c[t] = p.filter(a => passFilters(a)).length;
+    c[t + "All"] = p.length;
+    c[t + "New"] = p.filter(a => isNew(a) && passFilters(a, true)).length;
+  }
+  return c;
 }
+const activeFilters = () => [num(F.pmin) || num(F.pmax), F.rooms.length, F.dist.length, F.noFee, F.garage, F.suspect, $("#onlyNew").checked].filter(Boolean).length;
 
-function render() {
+const SORTS = {
+  fit: a => -(a.surplus ?? -1e9), new: a => -(Date.parse(a.created || a.first_seen) || 0), cheap: a => a.total || 1e9,
+  big: a => -(a.area || 0), ppm: a => ppm(a) ?? 1e9,
+};
+
+function render(opts = {}) {
   const c = counts();
   const TABS = [["fit", "Dla Ciebie", c.fit], ["near", "Warte sprawdzenia", c.near], ["almost", "Tuż obok", c.almost],
                 ["mine", "Moje", c.mine], ["rate", "⭐ Oceń", `${c.rate}/${RATE_GOAL}`]];
-  $("#tabs").innerHTML = TABS.map(([k, l, n]) => `<button class="tab ${k === tab ? "on" : ""}" data-tab="${k}">${l}<b>${n}</b></button>`).join("");
+  $("#tabs").innerHTML = TABS.map(([k, l, n]) => `<button class="tab" role="tab" aria-selected="${k === tab}" data-tab="${k}">${l}<b>${n}</b>${c[k + "New"] && lastVisit > 0 ? `<span class="nn" title="nowe od ostatniej wizyty">${c[k + "New"]}</span>` : ""}</button>`).join("");
+  document.body.classList.toggle("tab-rate", tab === "rate");
   const hints = {
     fit: "Spełniają Twoje warunki. Na górze te, które są dla Ciebie warte najwięcej w stosunku do ceny.",
     near: "Ogłoszenie nie wspomina o garażu albo balkonie. Warto zapytać właściciela.",
@@ -324,23 +668,72 @@ function render() {
     rate: "Oceń, czy chciałbyś tam mieszkać. Z Twoich ocen policzę, ile naprawdę warte są dla Ciebie poszczególne cechy. Kliknij zdjęcie, żeby zobaczyć całe ogłoszenie.",
   };
   $("#hint").textContent = hints[tab];
+  renderNewbar(c);
+  $("#toolbar").hidden = tab === "rate";
+  $("#filters").style.display = tab === "mine" ? "none" : "";  // w „Moje” filtry nie obowiązują
+  $("#btnFilters").style.visibility = tab === "mine" ? "hidden" : "";
+  updateFilterUi(c);
+  renderTray();
   if (tab === "rate") { renderRate(c.rate); return }
   let r = pool();
-  if ($("#onlyNew").checked) r = r.filter(isNew);
-  const s = $("#sort").value;
+  const key = SORTS[sortKey] || SORTS.fit;
   const order = { viewing: 0, wrote: 1, saved: 2, rejected: 3 };
-  const key = {
-    fit: a => -(a.surplus ?? -1e9), new: a => -Date.parse(a.first_seen || 0), cheap: a => a.total || 1e9, big: a => -(a.area || 0),
-  }[s];
   r.sort((a, b) => tab === "mine" ? (order[st(a.id)] - order[st(b.id)]) || key(a) - key(b) : key(a) - key(b));
+  curRows = r;
+  const all = tab === "mine" ? r.length : c[tab + "All"];
+  const hidden = all - r.length;
+  $("#res").innerHTML = tab === "mine" ? `<b>${r.length}</b> ${r.length === 1 ? "oferta" : "ofert"} ze statusem` :
+    `<b>${r.length}</b> z ${all} ofert${hidden <= 0 ? "" : activeFilters() ? ` · ${hidden} ukrytych przez filtry <button class="linkbtn" data-reset>wyczyść filtry</button>`
+      : ` · ${hidden} podejrzanych ukrytych <button class="linkbtn" data-showsusp>pokaż</button>`}`;
   const list = $("#list");
   if (!r.length) {
-    list.innerHTML = `<div class="empty">${tab === "mine" ? "Nie masz jeszcze zapisanych ofert. Kliknij „☆ Zapisane” przy ofercie, która Ci się podoba." : "Brak ofert w tym widoku. Nowe pojawiają się co godzinę."}</div>`;
+    list.innerHTML = `<div class="empty">${tab === "mine" ? "Nie masz jeszcze zapisanych ofert. Kliknij „☆ Zapisane” przy ofercie, która Ci się podoba." :
+      hidden > 0 ? `Filtry ukrywają wszystkie oferty w tym widoku. <button class="linkbtn" data-reset>Wyczyść filtry</button>` : "Brak ofert w tym widoku. Nowe pojawiają się co godzinę."}</div>`;
   } else {
     list.innerHTML = r.slice(0, limit).map(card).join("") + (r.length > limit ? `<div class="pager"><button class="btn" id="more">Pokaż kolejne (${r.length - limit})</button></div>` : "");
   }
-  drawMap(r);
+  if (!opts.noMap) drawMap(r);
 }
+let curRows = [];
+
+function renderNewbar(c) {
+  const el = $("#newbar");
+  const n = (c.fitNew || 0) + (c.nearNew || 0) + (c.almostNew || 0);
+  if (!lastVisit || !n || tab === "rate" || tab === "mine") { el.innerHTML = ""; return }
+  const on = $("#onlyNew").checked;
+  el.innerHTML = `<div class="newbar"><span>✨ Od ostatniej wizyty (${esc(fmtTs(lastVisit))}) doszło <b>${n}</b> ${n === 1 ? "nowa oferta" : n < 5 ? "nowe oferty" : "nowych ofert"}${c[tab + "New"] ? ` – w tej zakładce ${c[tab + "New"]}` : ""}.</span>
+    ${c[tab + "New"] || on ? `<button class="btn sm" data-onlynew>${on ? "Pokaż wszystkie" : "Pokaż tylko nowe"}</button>` : ""}</div>`;
+}
+
+function updateFilterUi(c) {
+  const n = activeFilters();
+  const fc = $("#fcount"); fc.hidden = !n; fc.textContent = n;
+  const susp = tab === "mine" || tab === "rate" ? 0 : tierPool(tab).filter(isSusp).length;
+  $("#suspN").textContent = susp ? `(${susp})` : "";
+  $("#newN").textContent = c && c[tab + "New"] ? `(${c[tab + "New"]})` : "";
+  $("#fReset").hidden = !n;
+}
+
+function initFilters() {
+  // pokoje
+  const rk = [...new Set(D.ads.map(roomKey))].filter(x => x !== "?").sort();
+  $("#rooms").innerHTML = rk.map(k => `<button data-room="${esc(k)}" aria-pressed="${F.rooms.includes(k)}">${esc(k)}</button>`).join("");
+  // dzielnice z liczbą ofert
+  const cnt = {};
+  for (const a of D.ads) { const d = a.district || "?"; cnt[d] = (cnt[d] || 0) + 1 }
+  const ds = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a] || a.localeCompare(b, "pl"));
+  $("#distChips").innerHTML = ds.map(d => `<button class="chip" data-dist="${esc(d)}" aria-pressed="${F.dist.includes(d)}">${esc(d === "?" ? "nieznana" : d)}<small>${cnt[d]}</small></button>`).join("");
+  $("#pmin").value = num(F.pmin) ? F.pmin : ""; $("#pmax").value = num(F.pmax) ? F.pmax : "";
+  const tot = D.ads.map(a => a.total).filter(num);
+  if (tot.length) { $("#pmin").placeholder = "od " + Math.floor(Math.min(...tot) / 100) * 100; $("#pmax").placeholder = "do " + Math.ceil(Math.max(...tot) / 100) * 100 }
+  $("#fNoFee").checked = !!F.noFee; $("#fGarage").checked = !!F.garage; $("#fSuspect").checked = !!F.suspect;
+  $("#sort").value = sortKey;
+  distSummary();
+}
+function distSummary() {
+  $("#distSum").textContent = !F.dist.length ? "Dzielnice: wszystkie" : F.dist.length <= 2 ? "Dzielnice: " + F.dist.map(d => d === "?" ? "nieznana" : d).join(", ") : `Dzielnice: ${F.dist.length} wybrane`;
+}
+function filtersChanged() { saveF(); limit = 40; if (map) map._fitted = false; render() }
 
 function renderRate(done) {
   const a = nextToRate();
@@ -350,25 +743,25 @@ function renderRate(done) {
     a.floor != null && (a.floor === 0 ? "parter" : `${a.floor}. piętro`), a.year && `budynek ${a.year}`].filter(Boolean);
   const pct = Math.min(100, Math.round(done / RATE_GOAL * 100));
   $("#list").innerHTML = `<div class="rate">
-    <a class="ph" ${url ? `href="${esc(url)}" target="_blank" rel="noopener"` : ""} style="${photo ? `background-image:url('${esc(photo)}')` : ""}"><div class="tags"><span class="tag">kliknij, by zobaczyć wszystkie zdjęcia ↗</span></div></a>
+    <a class="ph" ${url ? `href="${esc(url)}" target="_blank" rel="noopener"` : ""} style="${photo ? `background-image:url('${esc(photo)}')` : ""}" aria-label="Zdjęcia oferty (otwiera ogłoszenie)"><div class="tags"><span class="tag">kliknij, by zobaczyć wszystkie zdjęcia ↗</span></div></a>
     <div class="body">
       <div class="sync">Oceniono ${done} z ${RATE_GOAL}</div><div class="progress"><i style="width:${pct}%"></i></div>
-      <div class="price">${zl(a.total)} <span style="font-size:14px;font-weight:500;color:var(--soft)">/ mies. ze wszystkim</span></div>
+      <div class="price">${zl(a.total)} <span class="u">/ mies. ze wszystkim</span></div>
       <div class="title">${esc(a.title || "")}</div>
       <div class="facts">${facts.map(f => `<span>${esc(f)}</span>`).join("")}</div>
       <div class="loc">📍 ${esc([a.district, a.street].filter(Boolean).join(" · "))}</div>
       ${a.almost_why ? `<div class="almost">Łamie warunek: ${esc(a.almost_why.join(", "))}</div>` : ""}
-      ${a.photo_ai ? `<div class="ai"><b>📷 Ze zdjęć:</b> ${esc(a.photo_ai.summary)}</div>` : ""}
+      ${a.photo_ai && a.photo_ai.summary ? `<div class="ai"><b>📷 Ze zdjęć:</b> ${esc(a.photo_ai.summary)}</div>` : ""}
       <div class="why">${(a.pros || []).slice(0, 3).map(x => `<div class="p">${esc(x.replace(/ \(\+\d+ zł\)/, ""))}</div>`).join("")}${(a.cons || []).slice(0, 3).map(x => `<div class="c">${esc(x.replace(/ \(-\d+ zł\)/, ""))}</div>`).join("")}</div>
       <div style="margin-top:10px;font-weight:600">Dlaczego? <span style="font-weight:400;color:var(--faint)">(opcjonalnie, możesz zaznaczyć kilka)</span></div>
-      <div class="chips2">${WHY.map(w => `<button data-why="${esc(w)}" class="${rateWhy.has(w) ? "on" : ""}">${esc(w)}</button>`).join("")}</div>
+      <div class="chips2">${WHY.map(w => `<button data-why="${esc(w)}" class="${rateWhy.has(w) ? "on" : ""}" aria-pressed="${rateWhy.has(w)}">${esc(w)}</button>`).join("")}</div>
       <div class="rbtns">
         <button data-rate="2" data-id="${esc(a.id)}">😍 Biorę<small>klawisz 1</small></button>
         <button data-rate="1" data-id="${esc(a.id)}">🙂 Może<small>klawisz 2</small></button>
         <button data-rate="0" data-id="${esc(a.id)}">😐 Raczej nie<small>klawisz 3</small></button>
         <button data-rate="-1" data-id="${esc(a.id)}">✕ Nie<small>klawisz 4</small></button>
       </div>
-      <div style="display:flex;justify-content:space-between;margin-top:10px"><button class="more" data-rate="skip" data-id="${esc(a.id)}">Pomiń (nie umiem ocenić)</button>
+      <div style="display:flex;justify-content:space-between;margin-top:10px;gap:10px;flex-wrap:wrap"><button class="more" data-rate="skip" data-id="${esc(a.id)}">Pomiń (nie umiem ocenić)</button>
       ${url ? `<a class="open-ad" href="${esc(url)}" target="_blank" rel="noopener">Otwórz ogłoszenie ↗</a>` : ""}</div>
     </div></div>`;
   drawMap([a]);
@@ -383,60 +776,122 @@ function rate(id, val) {
   render(); syncPushSoon();
 }
 
+// ---------------------------------------------------------------- elementy karty
+const signed = v => (v >= 0 ? "+" : "−") + Math.abs(Math.round(v)).toLocaleString("pl-PL") + " zł";
+function valColor(v) {
+  if (!num(v)) return "#6b7280";
+  return v >= 700 ? "#047857" : v >= 0 ? "#4d7c0f" : v >= -500 ? "#b45309" : "#6b7280";
+}
+function drivers(a) {
+  const ps = (a.parts || []).filter(p => Array.isArray(p) && num(p[0]) && p[1] && Math.abs(p[0]) > 1)
+    .sort((x, y) => Math.abs(y[0]) - Math.abs(x[0])).slice(0, 3);
+  if (!ps.length) return "";
+  const mx = Math.max(...ps.map(p => Math.abs(p[0])));
+  const head = num(a.surplus) && a.surplus >= 0 ? "Dlaczego jest wysoko" : "Co najbardziej waży na ocenie";
+  return `<div class="drv"><div class="h">${head}</div>${ps.map(([v, t]) => `<div class="r"><span title="${esc(t)}">${esc(t)}</span><span class="bar"><i class="${v > 0 ? "pos" : "neg"}" style="width:${Math.max(6, Math.round(Math.abs(v) / mx * 100))}%"></i></span><span class="v ${v > 0 ? "pos" : "neg"}">${v > 0 ? "+" : "−"}${Math.abs(Math.round(v))} zł</span></div>`).join("")}</div>`;
+}
+function toConfirm(a) {
+  const items = [...new Set([...(a.to_confirm || []), ...(a.missing || [])].filter(x => typeof x === "string" && x))];
+  if (a.admin_est != null) items.push("czynsz administracyjny");
+  if (!items.length) return "";
+  return `<div class="confirm"><span class="k">Do potwierdzenia:</span>${items.map(x => `<span class="c">${esc(x)}</span>`).join("")}</div>`;
+}
+function spark(h) {
+  if (!Array.isArray(h)) return "";
+  const pts = h.map(p => Array.isArray(p) ? [p[0], +p[1]] : p && typeof p === "object" ? [p.ts || p.date, +p.price] : null).filter(p => p && isFinite(p[1]));
+  if (pts.length < 2) return "";
+  const W = 80, H = 22, vs = pts.map(p => p[1]), mn = Math.min(...vs), mx = Math.max(...vs), rg = mx - mn || 1;
+  const xy = pts.map((p, i) => [(i / (pts.length - 1) * W).toFixed(1), (H - 2 - (p[1] - mn) / rg * (H - 4)).toFixed(1)]);
+  const first = vs[0], last = vs[vs.length - 1], cls = last < first ? "pos" : last > first ? "neg" : "";
+  const col = last < first ? "var(--good)" : last > first ? "var(--warn)" : "var(--faint)";
+  const label = `Historia ceny najmu: ${pts.map(p => `${String(p[0] || "").slice(0, 10)} ${zl(p[1])}`).join(", ")}`;
+  return `<span class="spark" title="${esc(label)}"><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}"><polyline fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${xy.map(p => p.join(",")).join(" ")}"/><circle cx="${xy[xy.length - 1][0]}" cy="${xy[xy.length - 1][1]}" r="2.6" fill="${col}"/></svg><span class="${cls}">${zl(first)} → ${zl(last)}</span></span>`;
+}
+const AI_LABELS = { interior: "wnętrze", brightness: "jasność", bathroom: "łazienka", wall_unit: "meblościanka" };
+function aiBox(p) {
+  if (!p || typeof p !== "object") return "";
+  const bits = [];
+  if (p.ac === "widoczna") bits.push("❄ klima widoczna"); else if (p.ac === "brak_na_zdjeciach") bits.push("klimy nie widać");
+  for (const [k, l] of Object.entries(AI_LABELS)) { const v = p[k]; if (typeof v === "string" && v && v !== "nie_wiadomo") bits.push(`${l}: ${v.replace(/_/g, " ")}`); else if (v === true) bits.push(l) }
+  const flags = Array.isArray(p.red_flags) ? p.red_flags.filter(Boolean) : [];
+  if (!p.summary && !bits.length) return "";
+  return `<div class="ai"><b>📷 Ze zdjęć:</b> ${esc(p.summary || "")}${bits.length || flags.length ? `<div class="aim">${bits.map(b => `<span>${esc(b)}</span>`).join("")}${flags.map(f => `<span class="neg">⚠ ${esc(f)}</span>`).join("")}</div>` : ""}</div>`;
+}
+
 function card(a) {
   const url = safeUrl(a.url), photo = safeUrl(a.photo);
   const s = st(a.id);
+  const pm = ppm(a);
   const facts = [a.area && `${String(a.area).replace(".", ",")} m²`, a.rooms && `${a.rooms} ${a.rooms === 1 ? "pokój" : "pokoje"}`,
-    a.floor != null && (a.floor === 0 ? "parter" : a.floor === 99 ? "poddasze" : `${a.floor}. piętro`), a.year && `budynek ${a.year}`].filter(Boolean);
-  const loc = [a.district, a.street].filter(Boolean).join(" · ");
-  const breakdown = a.admin_est != null ? `${zl(a.price)} + ok. ${zl(a.admin_est)} ${term("czynsz administracyjny", "czynszu")} (szacunek)`
-    : a.admin ? `${zl(a.price)} + ${zl(a.admin)} ${term("czynsz administracyjny", "czynszu")}` : "w cenie wszystkie stałe opłaty";
-  const pros = (a.pros || []).slice(0, 3), cons = (a.cons || []).slice(0, 2);
-  const all = (a.pros || []).length + (a.cons || []).length > pros.length + cons.length;
+    a.floor != null && (a.floor === 0 ? "parter" : a.floor === 99 ? "poddasze" : `${a.floor}. piętro`), a.year && `budynek ${a.year}`,
+    pm && `${Math.round(pm)} zł/m²`].filter(Boolean);
+  const loc = [a.district, a.subdistrict && a.subdistrict !== a.district ? a.subdistrict : null, a.street].filter(Boolean).join(" · ");
+  const breakdown = a.admin_est != null ? `${zl(a.price)} najmu + ok. ${zl(a.admin_est)} ${term("czynsz administracyjny", "czynszu")} (szacunek)`
+    : a.admin ? `${zl(a.price)} najmu + ${zl(a.admin)} ${term("czynsz administracyjny", "czynszu")}` : a.price ? "w cenie wszystkie stałe opłaty" : "";
   const dl = [
     ["Dostępne od", a.free_from], [term("kaucja", "Kaucja"), a.deposit && zl(a.deposit)],
     ["Garaż", a.garage === 1 ? (a.garage_paid ? "tak, płatny osobno" : "tak") : a.garage === 0 ? "nie" : "brak informacji"],
-    ["Klimatyzacja", a.ac === 1 ? (a.photo_ai && a.photo_ai.ac === "widoczna" ? `tak – widać na zdjęciach (${esc(a.photo_ai.ac_evidence)})` : "tak") : a.ac === 0 ? "nie" : (a.photo_ai && a.photo_ai.ac === "brak_na_zdjeciach" ? "nie widać na zdjęciach" : "brak informacji")],
+    ["Klimatyzacja", a.ac === 1 ? (a.photo_ai && a.photo_ai.ac === "widoczna" ? `tak – widać na zdjęciach${a.photo_ai.ac_evidence ? ` (${esc(a.photo_ai.ac_evidence)})` : ""}` : "tak") : a.ac === 0 ? "nie" : (a.photo_ai && a.photo_ai.ac === "brak_na_zdjeciach" ? "nie widać na zdjęciach" : "brak informacji")],
     ["Biurko 160×80", a.photo_ai && {tak_w_salonie: "zmieści się w salonie", tak_w_sypialni: "zmieści się w sypialni", ciasno: "ciasno", nie: "raczej się nie zmieści", nie_wiadomo: null}[a.photo_ai.desk]],
     ["Balkon / loggia / taras", a.balcony === 1 ? "tak" : a.balcony === 0 ? "nie" : "brak informacji"],
     ["Winda", a.lift === 1 ? "tak" : a.lift === 0 ? "nie" : null],
     ["Żabka", a.zabka_m != null && `${a.loc_exact ? "" : "ok. "}${a.zabka_m} m`], ["Siłownia", a.gym_m != null && `${a.loc_exact ? "" : "ok. "}${a.gym_m} m`],
     ["Cena rynkowa", a.fair_total && `podobne mieszkania kosztują ok. ${zl(a.fair_total)}`],
-    ["Wystawił", a.agency ? `${esc(a.agency)} (${term("prowizja", "możliwa prowizja")})` : "osoba prywatna / bez pośrednika"],
+    ["Wystawił", a.agency ? `${esc(a.agency)} (${term("prowizja", "możliwa prowizja")})` : a.gone ? null : "osoba prywatna / bez pośrednika"],
   ].filter(x => x[1]);
-  const also = (a.dupes || []).map(d => safeUrl(d.url) ? `<a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(D.sources[d.source] || d.source)}</a>` : "").filter(Boolean);
-  const tags = [a.almost_why && `<span class="tag conf">${esc(a.almost_why.join(", "))}</span>`, isNew(a) && !a.gone && '<span class="tag new">Nowe</span>', a.match && a.surplus >= 500 && '<span class="tag top">Top</span>',
-    (a.to_confirm || []).length && `<span class="tag conf">${esc(a.to_confirm.join(", "))} do potwierdzenia</span>`,
+  const also = (a.dupes || []).map(d => d && safeUrl(d.url) ? `<a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(D.sources[d.source] || d.source)} ↗</a>` : "").filter(Boolean);
+  const risk = a.gone ? null : riskOf(a);
+  const nw = isNew(a) && !a.gone;
+  const tags = [nw && '<span class="tag new">Nowe</span>', a.match && a.surplus >= 500 && '<span class="tag top">Top</span>',
+    risk && risk.level === "high" && '<span class="tag risk">⚠ Podejrzane</span>',
+    a.almost_why && `<span class="tag conf">${esc(a.almost_why.join(", "))}</span>`,
     a.price_drop > 0 && `<span class="tag">Taniej o ${zl(a.price_drop)}</span>`, a.institutional && `<span class="tag">${term("najem instytucjonalny")}: ${esc(a.institutional)}</span>`].filter(Boolean).join("");
   const sp = a.surplus ?? null;
-  const spTxt = sp == null ? "" : (sp >= 0 ? "+" : "−") + Math.abs(Math.round(sp)).toLocaleString("pl-PL") + " zł";
-  return `<article class="card ${s === "rejected" || a.gone ? "dim" : ""}" id="c-${esc(a.id)}" data-id="${esc(a.id)}">
-    <a class="ph" ${url ? `href="${esc(url)}" target="_blank" rel="noopener"` : ""} style="${photo ? `background-image:url('${esc(photo)}')` : ""}" aria-label="Zdjęcie oferty">
-      ${photo ? "" : '<span class="noimg">brak zdjęcia</span>'}<div class="tags">${tags}</div></a>
+  const spTxt = sp == null ? "" : signed(sp);
+  const stated = num(a.total_stated) ? `<div class="stated">Łączny koszt z ogłoszenia: <b>${zl(a.total_stated)}</b>${num(a.total) && Math.abs(a.total_stated - a.total) >= 50 ? ` <span class="${a.total_stated > a.total ? "neg" : "pos"}">(${a.total_stated > a.total ? "o " + zl(a.total_stated - a.total) + " więcej" : "o " + zl(a.total - a.total_stated) + " mniej"} niż moje wyliczenie)</span>` : ""}</div>` : "";
+  const hl = Array.isArray(a.highlights) && a.highlights.length ? `<ul class="hl">${a.highlights.filter(x => typeof x === "string").slice(0, 5).map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
+  const drv = drivers(a);
+  const fallbackWhy = drv ? "" : `<div class="why">${(a.pros || []).slice(0, 3).map(x => `<div class="p">${esc(x)}</div>`).join("")}${(a.cons || []).slice(0, 2).map(x => `<div class="c">${esc(x)}</div>`).join("")}</div>`;
+  const rid = "rk-" + esc(a.id).replace(/[^a-zA-Z0-9_-]/g, "_");
+  const riskHtml = risk ? `<div><button class="riskb ${risk.level}" data-risk="${rid}" aria-expanded="false" aria-controls="${rid}" title="${esc(risk.reasons.join(" "))}">${risk.level === "low" ? "✓" : "⚠"} ${RISK_LABEL[risk.level]}${risk.reasons.length ? " ▾" : ""}</button>
+    ${risk.reasons.length ? `<ul class="riskr ${risk.level}" id="${rid}">${risk.reasons.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</div>` : "";
+  const sk = spark(a.history);
+  const meta = [sk, also.length && `<span class="dupes">Też na: ${also.join("")}</span>`, a.first_seen && `<span>wykryte ${esc(fmtTs(a.first_seen))}</span>`].filter(Boolean);
+  const inCmp = compare.includes(a.id);
+  const restPros = drv ? (a.pros || []) : (a.pros || []).slice(3), restCons = drv ? (a.cons || []) : (a.cons || []).slice(2);
+  return `<article class="card ${s === "rejected" || a.gone ? "dim" : ""} ${nw ? "isnew" : ""}" id="c-${esc(a.id)}" data-id="${esc(a.id)}">
+    <a class="ph" ${url ? `href="${esc(url)}" target="_blank" rel="noopener"` : ""} aria-label="Zdjęcie oferty${url ? " – otwiera ogłoszenie" : ""}">
+      ${photo ? `<img src="${esc(photo)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : '<span class="noimg">brak zdjęcia</span>'}<div class="tags">${tags}</div>
+      ${a.source ? `<span class="src">${esc(D.sources[a.source] || a.source)}</span>` : ""}</a>
     <div class="body">
       <div class="row1">
-        <div class="price">${zl(a.total)} <span style="font-size:14px;font-weight:500;color:var(--soft)">/ mies. ${term("ze wszystkim")}</span><small>${breakdown}</small></div>
+        <div class="price">${zl(a.total)}<span class="u">/mies. ${term("ze wszystkim")}</span>${breakdown ? `<small>${breakdown}</small>` : ""}</div>
         ${sp != null && !a.gone ? `<div class="score"><b class="${sp < 0 ? "neg" : ""}">${spTxt}</b><small>${term("wartość dla ciebie", "vs typowa oferta / mies.")}</small></div>` : ""}
       </div>
+      ${stated}
       <a class="title" ${url ? `href="${esc(url)}" target="_blank" rel="noopener"` : ""}>${esc(a.title || "Mieszkanie")}</a>
       <div class="facts">${facts.map(f => `<span>${esc(f)}</span>`).join("")}</div>
-      ${loc ? `<div class="loc">📍 ${esc(loc)}${a.lat ? ` · <a href="#" data-showmap="${esc(a.id)}">pokaż na mapie</a>` : ""}</div>` : ""}
-      <div class="why">${pros.map(x => `<div class="p">${esc(x)}</div>`).join("")}${cons.map(x => `<div class="c">${esc(x)}</div>`).join("")}</div>
-      ${a.photo_ai ? `<div class="ai"><b>📷 Ze zdjęć:</b> ${esc(a.photo_ai.summary)}</div>` : ""}
-      <button class="more" data-toggle>${all ? "Pokaż wszystkie plusy, minusy i szczegóły" : "Pokaż szczegóły"}</button>
+      ${loc ? `<div class="loc">📍 ${esc(loc)}${a.lat && !a.loc_exact ? `<span class="apx" title="Ogłoszenie nie podaje dokładnego adresu – pinezka na mapie jest w przybliżonym miejscu">≈ lokalizacja przybliżona</span>` : ""}${a.lat ? ` · <a href="#" data-showmap="${esc(a.id)}">pokaż na mapie</a>` : ""}</div>` : ""}
+      ${hl}
+      ${riskHtml}
+      ${drv}${fallbackWhy}
+      ${toConfirm(a)}
+      ${aiBox(a.photo_ai)}
+      ${meta.length ? `<div class="meta">${meta.join("")}</div>` : ""}
+      <button class="more" data-toggle aria-expanded="false">Pokaż wszystkie plusy, minusy i szczegóły</button>
       <div class="extra">
-        <div class="why">${(a.pros || []).slice(3).map(x => `<div class="p">${esc(x)}</div>`).join("")}${(a.cons || []).slice(2).map(x => `<div class="c">${esc(x)}</div>`).join("")}</div>
-        ${(a.parts || []).length ? `<div style="margin-top:6px;color:var(--ink);font-weight:600">Skąd ta wartość</div>
+        <div class="why">${restPros.map(x => `<div class="p">${esc(x)}</div>`).join("")}${restCons.map(x => `<div class="c">${esc(x)}</div>`).join("")}</div>
+        ${(a.parts || []).length ? `<div style="margin-top:10px;color:var(--ink);font-weight:600">Skąd ta wartość</div>
         <table class="parts">${a.parts.filter(p => p[1] && Math.abs(p[0]) > 1).map(([v, t]) => `<tr><td>${esc(t)}</td><td class="v ${v > 0 ? "p" : "n"}">${v > 0 ? "+" : "−"}${Math.abs(v)} zł</td></tr>`).join("")}
         <tr><td><b>Razem względem typowej oferty</b></td><td class="v"><b>${esc(spTxt)}</b></td></tr></table>` : ""}
         <dl>${dl.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
       </div>
       <div class="foot">
-        <div class="status" role="group" aria-label="Status">${STATUSES.map(([k, l]) => `<button data-s="${k}" class="${s === k ? "on" : ""}">${l}</button>`).join("")}</div>
-        <button class="btn" data-msg="${esc(a.id)}" style="padding:6px 10px;font-size:13px">✉ Skopiuj wiadomość</button>
-        ${url ? `<a class="open-ad" href="${esc(url)}" target="_blank" rel="noopener">Otwórz w ${esc(D.sources[a.source] || a.source)} ↗</a>` : ""}
+        <div class="status" role="group" aria-label="Status">${STATUSES.map(([k, l]) => `<button data-s="${k}" class="${s === k ? "on" : ""}" aria-pressed="${s === k}">${l}</button>`).join("")}</div>
+        ${a.gone ? "" : `<button class="btn sm" data-msg="${esc(a.id)}">✉ Skopiuj wiadomość</button>
+        <button class="btn sm" data-cmp="${esc(a.id)}" aria-pressed="${inCmp}">⇄ ${inCmp ? "W porównaniu" : "Porównaj"}</button>`}
+        ${url ? `<a class="open-ad" href="${esc(url)}" target="_blank" rel="noopener">Otwórz w ${esc(D.sources[a.source] || a.source || "serwisie")} ↗</a>` : ""}
       </div>
-      ${also.length ? `<div class="also">To samo mieszkanie jest też na: ${also.join(", ")}</div>` : ""}
     </div></article>`;
 }
 
@@ -470,33 +925,171 @@ function initMap() {
   if (!window.L) { $("#map").innerHTML = '<div class="empty" style="margin:20px">Mapa niedostępna.</div>'; return }
   map = L.map("map", { zoomControl: true, attributionControl: true }).setView([52.2297, 21.0122], 11);
   L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
-  layer = L.layerGroup().addTo(map);
-  if (window.ResizeObserver) new ResizeObserver(() => { map.invalidateSize(); fitMap() }).observe($("#map"));
-}
-function color(a) {
-  const s = st(a.id);
-  if (s === "viewing") return "#15803d"; if (s === "wrote") return "#0f766e"; if (s === "saved") return "#1d4ed8"; if (s === "rejected") return "#9ca3af";
-  return a.match ? "#0f766e" : "#d97706";
+  if (L.markerClusterGroup) {
+    layer = L.markerClusterGroup({
+      maxClusterRadius: 56, disableClusteringAtZoom: 15, spiderfyOnMaxZoom: true, showCoverageOnHover: false, chunkedLoading: true,
+      iconCreateFunction(cl) {
+        const ms = cl.getAllChildMarkers();
+        const best = Math.max(...ms.map(m => num(m.options.surplus) ? m.options.surplus : -1e9));
+        return L.divIcon({ html: `<div style="--c:${valColor(best)}">${ms.length}</div>`, className: "clu", iconSize: [40, 40] });
+      },
+    }).addTo(map);
+  } else layer = L.layerGroup().addTo(map);
+  map.on("popupopen", e => { const id = e.popup && e.popup._source && e.popup._source.options.adId; if (id) highlightCard(id) });
+  if (window.ResizeObserver) new ResizeObserver(() => { map.invalidateSize(); fitMap() }).observe($("#mapbox"));
 }
 let lastPts = [];
 function fitMap() {
   const el = $("#map");
   if (!map || map._fitted || !lastPts.length || !el.clientWidth || !el.clientHeight) return;
-  map.fitBounds(lastPts, { padding: [30, 30], maxZoom: 13, animate: false }); map._fitted = true;
+  map.fitBounds(lastPts, { padding: [36, 36], maxZoom: 14, animate: false }); map._fitted = true;
+}
+const shortPrice = t => num(t) ? (Math.round(t / 100) / 10).toLocaleString("pl-PL") + " tys." : "?";
+function popupHtml(a) {
+  const photo = safeUrl(a.photo), url = safeUrl(a.url), sp = a.surplus;
+  return `<div class="pop">${photo ? `<div class="pimg" style="background-image:url('${esc(photo)}')"></div>` : ""}<div class="pb">
+    ${num(sp) ? `<span class="pv" style="background:${valColor(sp)};color:#fff">${esc(signed(sp))}</span>` : ""}
+    <div class="pp">${esc(zl(a.total))}<span style="font-weight:400;font-size:12px;color:var(--soft)"> /mies.</span></div>
+    <div class="pf">${esc([a.area && a.area + " m²", a.rooms && a.rooms + " pok.", a.district].filter(Boolean).join(" · "))}</div>
+    ${a.loc_exact ? "" : '<div class="pap">≈ lokalizacja przybliżona – ogłoszenie nie podaje dokładnego adresu</div>'}
+    <div class="pacts"><button class="btn sm pri" data-goto="${esc(a.id)}">Pokaż kartę</button>${url ? `<a href="${esc(url)}" target="_blank" rel="noopener">Ogłoszenie ↗</a>` : ""}</div></div></div>`;
 }
 function drawMap(rows) {
   if (!map) return;
   map.invalidateSize();
   layer.clearLayers(); markers = {};
-  const pts = [];
+  const pts = [], ms = [];
   for (const a of rows.slice(0, 400)) {
     if (!a.lat || !a.lon) continue;
-    const m = L.circleMarker([a.lat, a.lon], { radius: a.match ? 8 : 6, color: "#fff", weight: 2, fillColor: color(a), fillOpacity: a.loc_exact ? .95 : .55 });
-    m.bindPopup(`<b>${esc(zl(a.total))}</b> · ${esc(a.area)} m² · ${esc(a.rooms)} pok.<br>${esc(a.title || "").slice(0, 70)}<br><a href="#" data-goto="${esc(a.id)}">Pokaż na liście ↓</a>${a.loc_exact ? "" : "<br><i>lokalizacja przybliżona</i>"}`);
-    m.addTo(layer); markers[a.id] = m; pts.push([a.lat, a.lon]);
+    const s = st(a.id);
+    const icon = L.divIcon({ className: "pinwrap", iconSize: [0, 0], html: `<div class="pin ${a.loc_exact ? "" : "ap"} ${s ? "st-" + s : ""}" style="--c:${valColor(a.surplus)}">${a.loc_exact ? "" : "≈ "}${esc(shortPrice(a.total))}</div>` });
+    const m = L.marker([a.lat, a.lon], { icon, adId: a.id, surplus: a.surplus, title: `${zl(a.total)} – ${a.title || ""}`.slice(0, 90), riseOnHover: true });
+    m.bindPopup(popupHtml(a), { maxWidth: 260, minWidth: 250, autoPanPadding: [20, 20] });
+    ms.push(m); markers[a.id] = m; pts.push([a.lat, a.lon]);
   }
+  if (layer.addLayers) layer.addLayers(ms); else ms.forEach(m => m.addTo(layer));
   lastPts = pts; fitMap();
-  setTimeout(() => { map.invalidateSize(); fitMap(); layer.eachLayer(l => l.redraw && l.redraw()) }, 80);
+  setTimeout(() => { map.invalidateSize(); fitMap() }, 80);
+}
+function showOnMap(id) {
+  const m = markers[id]; if (!m || !map) return;
+  if (innerWidth <= 1000) setView("map");
+  setTimeout(() => {
+    map.invalidateSize();
+    if (layer.zoomToShowLayer) layer.zoomToShowLayer(m, () => { map.setView(m.getLatLng(), Math.max(map.getZoom(), 15)); m.openPopup() });
+    else { map.setView(m.getLatLng(), 15); m.openPopup() }
+  }, 60);
+}
+function highlightCard(id) {
+  // na szerokim ekranie lista jest obok mapy: przewijam do karty
+  if (innerWidth > 1000) gotoCard(id, true);
+}
+function gotoCard(id, soft) {
+  if (innerWidth <= 1000) setView("list");
+  let c = document.getElementById("c-" + id);
+  if (!c) {
+    const i = curRows.findIndex(a => a.id === id);
+    if (i < 0) return;
+    limit = Math.ceil((i + 1) / 40) * 40; render({ noMap: true }); c = document.getElementById("c-" + id);
+  }
+  if (!c) return;
+  c.scrollIntoView({ behavior: soft ? "smooth" : "auto", block: soft ? "nearest" : "start" });
+  c.classList.add("flash"); setTimeout(() => c.classList.remove("flash"), 1600);
+}
+function pinHighlight(id, on) {
+  const m = markers[id]; const el = m && m._icon; if (!el) return;
+  el.classList.toggle("hlz", on); const p = el.querySelector(".pin"); p && p.classList.toggle("hl", on);
+}
+function setView(v) {
+  document.body.classList.toggle("mapview", v === "map");
+  $("#viewFabT").textContent = v === "map" ? "Lista" : "Mapa";
+  $("#viewFab").firstElementChild.textContent = v === "map" ? "☰" : "🗺";
+  if (map) setTimeout(() => { map.invalidateSize(); fitMap() }, 30);
+}
+
+// ---------------------------------------------------------------- porównanie
+function toggleCompare(id) {
+  const i = compare.indexOf(id);
+  if (i >= 0) compare.splice(i, 1);
+  else if (compare.length >= 3) { toast("Możesz porównać maksymalnie 3 oferty. Usuń którąś z porównania."); return }
+  else compare.push(id);
+  LS.set("compare", compare);
+  document.querySelectorAll(`[data-cmp]`).forEach(b => { const on = compare.includes(b.dataset.cmp); b.setAttribute("aria-pressed", on); b.textContent = "⇄ " + (on ? "W porównaniu" : "Porównaj") });
+  renderTray();
+  if ($("#dlgCmp").open) { compare.length ? renderCompare() : $("#dlgCmp").close() }
+}
+function renderTray() {
+  const t = $("#cmpTray");
+  const ads = compare.map(id => D && D.ads.find(a => a.id === id)).filter(Boolean);
+  const on = ads.length > 0 && tab !== "rate";
+  t.classList.toggle("on", on); document.body.classList.toggle("has-cmp", on);
+  if (!on) return;
+  $("#cmpTxt").textContent = `Porównanie: ${ads.length}/3`;
+  $("#cmpThumbs").innerHTML = ads.map(a => `<i style="${safeUrl(a.photo) ? `background-image:url('${esc(a.photo)}')` : ""}"></i>`).join("");
+  $("#cmpOpen").disabled = ads.length < 2;
+  $("#cmpOpen").textContent = ads.length < 2 ? "Wybierz jeszcze 1" : "Porównaj";
+}
+function renderCompare() {
+  const ads = compare.map(id => D.ads.find(a => a.id === id)).filter(Boolean);
+  const yn = v => v === 1 ? "tak" : v === 0 ? "nie" : "?";
+  const topParts = (a, pos) => (a.parts || []).filter(p => num(p[0]) && (pos ? p[0] > 0 : p[0] < 0)).sort((x, y) => Math.abs(y[0]) - Math.abs(x[0])).slice(0, 3);
+  // [etykieta, wartość do wyświetlenia (html), liczba do porównania, kierunek: 1 = więcej lepiej, -1 = mniej lepiej]
+  const rows = [
+    ["", a => `${safeUrl(a.photo) ? `<span class="cimg" style="background-image:url('${esc(a.photo)}')"></span>` : ""}<div style="margin-top:6px;font-weight:600">${esc((a.title || "Mieszkanie").slice(0, 80))}</div><button class="linkbtn" data-cmp="${esc(a.id)}">usuń z porównania</button>`],
+    ["Ze wszystkim / mies.", a => `<b>${zl(a.total)}</b>`, a => a.total, -1],
+    ["Najem + czynsz", a => `${zl(a.price)} + ${a.admin_est != null ? "ok. " + zl(a.admin_est) : zl(a.admin)}`],
+    ...(ads.some(a => num(a.total_stated)) ? [["Łączny koszt z ogłoszenia", a => num(a.total_stated) ? zl(a.total_stated) : "–", a => a.total_stated, -1]] : []),
+    ["Wartość dla Ciebie", a => num(a.surplus) ? signed(a.surplus) : "–", a => a.surplus, 1],
+    ["Metraż", a => a.area ? `${String(a.area).replace(".", ",")} m²` : "–", a => a.area, 1],
+    ["zł za m²", a => ppm(a) ? `${Math.round(ppm(a))} zł` : "–", a => ppm(a), -1],
+    ["Pokoje", a => a.rooms ?? "–", a => a.rooms, 1],
+    ["Piętro", a => a.floor == null ? "–" : a.floor === 0 ? "parter" : `${a.floor}${a.floors_total ? "/" + a.floors_total : ""}`],
+    ["Budynek", a => a.year || "–", a => a.year, 1],
+    ["Lokalizacja", a => esc([a.district, a.street].filter(Boolean).join(", ")) + (a.loc_exact ? "" : ' <span class="neg">(≈)</span>')],
+    ["Garaż", a => a.garage === 1 && a.garage_paid ? "tak, płatny" : yn(a.garage)],
+    ["Balkon", a => yn(a.balcony)], ["Klimatyzacja", a => a.ac == null && a.photo_ai && a.photo_ai.ac === "widoczna" ? "widać na zdjęciach" : yn(a.ac)],
+    ["Winda", a => yn(a.lift)], ["Umeblowane", a => yn(a.furnished)],
+    ["Dostępne od", a => esc(a.free_from || "?")],
+    ["Kaucja", a => a.deposit ? zl(a.deposit) : "?", a => a.deposit, -1],
+    ["Wystawił", a => a.agency ? `${esc(a.agency)} (możliwa prowizja)` : a.institutional ? esc(a.institutional) : "prywatnie"],
+    ["Ryzyko", a => { const r = riskOf(a); return r ? `<span class="${r.level === "low" ? "pos" : "neg"}">${RISK_LABEL[r.level]}</span>` : "nie wykryto" }],
+    ["Największe plusy", a => { const p = topParts(a, true); return p.length ? `<ul>${p.map(x => `<li>${esc(x[1])} <span class="pos">+${Math.round(x[0])}</span></li>`).join("")}</ul>` : "–" }],
+    ["Największe minusy", a => { const p = topParts(a, false); return p.length ? `<ul>${p.map(x => `<li>${esc(x[1])} <span class="neg">−${Math.abs(Math.round(x[0]))}</span></li>`).join("")}</ul>` : "–" }],
+    ["Do potwierdzenia", a => esc([...(a.to_confirm || []), ...(a.missing || [])].join(", ") || "–")],
+    ...(ads.some(a => a.photo_ai && a.photo_ai.summary) ? [["Ze zdjęć", a => esc(a.photo_ai && a.photo_ai.summary || "–")]] : []),
+    ["", a => safeUrl(a.url) ? `<a href="${esc(a.url)}" target="_blank" rel="noopener">Otwórz w ${esc(D.sources[a.source] || a.source)} ↗</a>` : ""],
+  ];
+  const body = rows.map(([lab, f, val, dir]) => {
+    let best = null;
+    if (val && ads.length > 1) {
+      const vs = ads.map(val).filter(num);
+      if (vs.length > 1 && new Set(vs).size > 1) best = dir > 0 ? Math.max(...vs) : Math.min(...vs);
+    }
+    return `<tr><th scope="row">${lab}</th>${ads.map(a => `<td class="${best != null && val(a) === best ? "best" : ""}">${f(a)}</td>`).join("")}</tr>`;
+  }).join("");
+  $("#cmpBody").innerHTML = `<table class="cmp">${body}</table><p class="sync" style="margin-top:10px">Zielone pole = najlepsza wartość w danym wierszu.</p>`;
+}
+
+// ---------------------------------------------------------------- źródła (stan)
+function renderHealth() {
+  const H = D.health && typeof D.health === "object" ? D.health : null;
+  const runs = Object.fromEntries((D.runs || []).map(r => [r.source, r]));
+  const keys = H ? Object.keys(H) : Object.keys(runs);
+  if (!keys.length) { $("#health").innerHTML = ""; return }
+  const now = Date.now();
+  const items = keys.map(k => {
+    const h = H ? H[k] || {} : {}, r = runs[k];
+    let status = ["ok", "warn", "fail"].includes(h.status) ? h.status : null;
+    if (!status && r) status = now - Date.parse(r.ts) > 3 * 3600e3 ? "warn" : "ok";
+    const count = num(h.count) ? h.count : r && num(r.count) ? r.count : null;
+    const last = h.last_ok || (r && r.ts);
+    const tipTxt = [h.msg, last && `ostatnio OK: ${fmtTs(last)}`].filter(Boolean).join(" · ");
+    const name = (D.sources || {})[k] || k;
+    return { k, status, html: `<span class="s ${status || ""}" title="${esc(tipTxt)}"><i aria-hidden="true"></i>${esc(name)}${count != null ? ` <em>${count}</em>` : ""}${status === "fail" ? " – nie działa" : status === "warn" ? " – uwaga" : ""}${(status === "fail" || status === "warn") && h.msg ? ` <em>(${esc(String(h.msg).slice(0, 80))})</em>` : ""}</span>` };
+  });
+  $("#health").innerHTML = `<span>Źródła:</span>${items.map(x => x.html).join("")}<span style="margin-left:auto">Dane z ${esc(D.generated || "?")}</span>`;
+  const bad = items.filter(x => x.status === "fail");
+  $("#srcwarn").innerHTML = bad.length ? `<div class="srcwarn">⚠ ${bad.length === 1 ? "Jedno źródło nie działa" : bad.length + " źródła nie działają"}: ${esc(bad.map(x => (D.sources || {})[x.k] || x.k).join(", "))} – część ofert może być nieaktualna. <a href="#health">Szczegóły</a></div>` : "";
 }
 
 // ---------------------------------------------------------------- statusy + synchronizacja (Gist)
@@ -562,21 +1155,42 @@ async function syncPush() {
 // ---------------------------------------------------------------- zdarzenia
 document.addEventListener("click", e => {
   const t = e.target;
+  if (!D) return;
+  const dd = $("#ddDist");
+  if (dd.open && !t.closest("#ddDist")) dd.open = false;
   const tb = t.closest("[data-tab]");
   if (tb) { tab = tb.dataset.tab; LS.set("tab", tab); limit = 40; map && (map._fitted = false); render(); scrollTo({ top: 0 }); return }
   const sb = t.closest(".status button[data-s]");
   if (sb && sb.closest(".card")) { setStatus(sb.closest(".card").dataset.id, sb.dataset.s); return }
-  const vb = t.closest(".viewtog button");
-  if (vb) { document.body.classList.toggle("mapview", vb.dataset.v === "map"); document.querySelectorAll(".viewtog button").forEach(b => b.classList.toggle("on", b === vb)); map && map.invalidateSize(); return }
-  if (t.closest("[data-toggle]")) { const c = t.closest(".card"); c.classList.toggle("open"); t.textContent = c.classList.contains("open") ? "Zwiń" : "Pokaż szczegóły"; return }
-  if (t.id === "more") { limit += 40; render(); return }
+  if (t.closest("#viewFab")) { setView(document.body.classList.contains("mapview") ? "list" : "map"); scrollTo({ top: 0 }); return }
+  const tg = t.closest("[data-toggle]");
+  if (tg) { const c = tg.closest(".card"); c.classList.toggle("open"); const o = c.classList.contains("open"); tg.setAttribute("aria-expanded", o); tg.textContent = o ? "Zwiń" : "Pokaż wszystkie plusy, minusy i szczegóły"; return }
+  if (t.id === "more") { limit += 40; render({ noMap: true }); return }
   const sm = t.closest("[data-showmap]");
-  if (sm) { e.preventDefault(); const m = markers[sm.dataset.showmap]; if (m) { if (innerWidth <= 1000) document.querySelector('.viewtog [data-v=map]').click(); map.setView(m.getLatLng(), 15); m.openPopup() } return }
+  if (sm) { e.preventDefault(); showOnMap(sm.dataset.showmap); return }
   const gt = t.closest("[data-goto]");
-  if (gt) { e.preventDefault(); if (innerWidth <= 1000) document.querySelector('.viewtog [data-v=list]').click(); const c = document.getElementById("c-" + gt.dataset.goto); if (c) { c.scrollIntoView({ behavior: "smooth" }); c.classList.add("flash"); setTimeout(() => c.classList.remove("flash"), 1600) } return }
+  if (gt) { e.preventDefault(); map && map.closePopup(); gotoCard(gt.dataset.goto); return }
   if (t.closest("[data-close]")) { t.closest("dialog").close(); return }
+  const rk = t.closest("[data-risk]");
+  if (rk) { const p = document.getElementById(rk.dataset.risk); if (p) { const o = p.classList.toggle("open"); rk.setAttribute("aria-expanded", o) } return }
+  const cb = t.closest("[data-cmp]");
+  if (cb) { toggleCompare(cb.dataset.cmp); return }
+  if (t.closest("#cmpOpen")) { renderCompare(); $("#dlgCmp").showModal(); return }
+  if (t.closest("#cmpClear")) { compare = []; LS.set("compare", compare); render({ noMap: true }); return }
+  const ro = t.closest("[data-room]");
+  if (ro) { const k = ro.dataset.room; F.rooms = F.rooms.includes(k) ? F.rooms.filter(x => x !== k) : [...F.rooms, k]; ro.setAttribute("aria-pressed", F.rooms.includes(k)); filtersChanged(); return }
+  const di = t.closest("[data-dist]");
+  if (di) { const k = di.dataset.dist; F.dist = F.dist.includes(k) ? F.dist.filter(x => x !== k) : [...F.dist, k]; di.setAttribute("aria-pressed", F.dist.includes(k)); distSummary(); filtersChanged(); return }
+  if (t.closest("#distAll")) { F.dist = []; document.querySelectorAll("[data-dist]").forEach(b => b.setAttribute("aria-pressed", "false")); distSummary(); filtersChanged(); return }
+  if (t.closest("#distOk")) { dd.open = false; return }
+  if (t.closest("#fReset") || t.closest("[data-reset]")) { F = { ...F0, rooms: [], dist: [] }; $("#onlyNew").checked = false; initFilters(); filtersChanged(); return }
+  if (t.closest("[data-showsusp]")) { F.suspect = true; $("#fSuspect").checked = true; filtersChanged(); return }
+  if (t.closest("[data-onlynew]")) { $("#onlyNew").checked = !$("#onlyNew").checked; filtersChanged(); return }
+  if (t.closest("#btnFilters")) { const f = $("#filters"); const o = f.classList.toggle("open"); $("#btnFilters").setAttribute("aria-expanded", o); return }
+  const term_ = t.closest("[data-term]");
+  if (term_ && matchMedia("(hover: none)").matches) { showTip(term_); clearTimeout(window._tipT); window._tipT = setTimeout(hideTip, 4000); return }
   const wb = t.closest("[data-why]");
-  if (wb) { const w = wb.dataset.why; rateWhy.has(w) ? rateWhy.delete(w) : rateWhy.add(w); wb.classList.toggle("on"); return }
+  if (wb) { const w = wb.dataset.why; rateWhy.has(w) ? rateWhy.delete(w) : rateWhy.add(w); wb.classList.toggle("on"); wb.setAttribute("aria-pressed", rateWhy.has(w)); return }
   const rb = t.closest("[data-rate]");
   if (rb) { rate(rb.dataset.id, rb.dataset.rate); scrollTo({ top: 0 }); return }
   const mb = t.closest("[data-msg]");
@@ -588,18 +1202,35 @@ document.addEventListener("click", e => {
     return;
   }
 });
-$("#sort").addEventListener("change", render);
+// podświetlanie pinezki przy najechaniu na kartę
+document.addEventListener("mouseover", e => { const c = e.target.closest && e.target.closest(".card"); if (c && c !== hovered) { hovered && pinHighlight(hovered.dataset.id, false); hovered = c; pinHighlight(c.dataset.id, true) } });
+document.addEventListener("mouseout", e => { if (hovered && !(e.relatedTarget && hovered.contains(e.relatedTarget))) { pinHighlight(hovered.dataset.id, false); hovered = null } });
+let hovered = null;
+$("#sort").addEventListener("change", () => { sortKey = $("#sort").value; LS.set("sort", sortKey); limit = 40; render({ noMap: true }) });
+let priceT = null;
+const onPrice = () => { clearTimeout(priceT); priceT = setTimeout(() => { const a = parseFloat($("#pmin").value), b = parseFloat($("#pmax").value); F.pmin = isFinite(a) ? a : null; F.pmax = isFinite(b) ? b : null; filtersChanged() }, 300) };
+$("#pmin").addEventListener("input", onPrice); $("#pmax").addEventListener("input", onPrice);
+$("#fNoFee").addEventListener("change", e => { F.noFee = e.target.checked; filtersChanged() });
+$("#fGarage").addEventListener("change", e => { F.garage = e.target.checked; filtersChanged() });
+$("#fSuspect").addEventListener("change", e => { F.suspect = e.target.checked; filtersChanged() });
 document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && $("#ddDist").open) { $("#ddDist").open = false; return }
   if (tab !== "rate" || (e.target.closest && e.target.closest("input,textarea,select")) || document.querySelector("dialog[open]")) return;
   const map = { "1": "2", "2": "1", "3": "0", "4": "-1", "s": "skip" };
   const b = map[e.key] && document.querySelector(`.rbtns [data-rate="${map[e.key]}"], [data-rate="${map[e.key]}"]`);
   if (b) { e.preventDefault(); b.click() }
 });
-$("#onlyNew").addEventListener("change", render);
+$("#onlyNew").addEventListener("change", () => { if (D) filtersChanged() });
+$("#btnTheme").onclick = () => { theme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length]; LS.set("theme", theme); applyTheme(); toast("Motyw: " + THEME_NAME[theme]) };
 $("#btnHelp").onclick = () => $("#dlgHelp").showModal();
 $("#btnSync").onclick = () => { $("#tok").value = ""; syncMsg(LS.get("ghToken", null) ? "To urządzenie jest połączone." : "Nie połączono.", LS.get("ghToken", null) ? "ok" : ""); $("#dlgSync").showModal() };
 $("#tokSave").onclick = async () => { const v = $("#tok").value.trim(); if (!v) return; LS.set("ghToken", v); LS.del("gistId"); syncMsg("Łączę…"); await syncPull(); await syncPush() };
 $("#tokDel").onclick = () => { LS.del("ghToken"); LS.del("gistId"); syncMsg("Odłączono. Statusy zostają w tej przeglądarce.") };
+// zamykanie dialogu kliknięciem w tło
+document.querySelectorAll("dialog").forEach(d => d.addEventListener("click", e => { if (e.target === d) d.close() }));
+// wysokość nagłówka (do przyklejonej mapy i przewijania)
+const setHdr = () => document.documentElement.style.setProperty("--hdr", $("#hdr").offsetHeight + "px");
+setHdr(); addEventListener("resize", setHdr);
 load();
 </script>
 </body>
