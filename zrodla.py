@@ -602,6 +602,9 @@ def detail(fetch, r):
         if not dist:
             m = re.search(r"<title>[^<]*Warszawa,\s*([^<|]+)", t)
             dist = district_from(m.group(1), loose=True) if m else None
+        if not dist:  # „Wyposażone M2 na Białołęce Warszawa”
+            m = re.search(r"<title>([^<]*)", t)
+            dist = district_from(m.group(1)) if m else None
     return {"desc": desc[:5000], "table": table, "lat": lat, "lon": lon, "district": dist,
             "admin": adm if adm and adm < 5000 else None, "year": int(year.group(1)) if year else None,
             "floor": floor_from(floor.group(1)) if floor else None}

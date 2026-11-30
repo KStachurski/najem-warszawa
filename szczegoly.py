@@ -223,7 +223,8 @@ def generic_detail(fetch, r):
         "ac": text_flag("ac", text), "furnished": text_flag("furnished", text), "lift": text_flag("lift", text),
         "floor": z["floor"] if z["floor"] is not None else r["floor"],
         "lat": z["lat"], "lon": z["lon"], "exact": 1 if z["lat"] else 0,
-        "admin": z["admin"], "desc": z["desc"][:5000], "district": z.get("district"),
+        "admin": z["admin"], "desc": z["desc"][:5000],
+        "district": z.get("district") or ("" if r["source"] == "nieruchomosci-online" else None),
         "building_type": building_from_text(text), "floors_total": floors_from_text(text),
         "closed": 1 if re.search(CLOSED, text, re.I) else 0,
     }
@@ -250,7 +251,9 @@ def gone_ids(c, days=30):
 def enrich(c, candidates, fetch, delay, max_age_days=7):
     ensure(c)
     old = (datetime.now(timezone.utc) - timedelta(days=max_age_days)).isoformat()
-    have = {row[0] for row in c.execute("SELECT id FROM details WHERE fetched >= ? AND v >= ?", (old, V))}
+    # nieruchomosci-online bez zapisanej dzielnicy (NULL = sprzed 30.11) => doczytaj raz ponownie; "" = strona jej nie podaje
+    have = {row[0] for row in c.execute("SELECT id FROM details WHERE fetched >= ? AND v >= ? "
+                                         "AND NOT (id LIKE 'nol:%' AND district IS NULL)", (old, V))}
     todo = [r for r in candidates if r["id"] not in have]
     oto = [r for r in todo if r["source"] == "otodom"]
     print(f"Szczegóły: {len(candidates)} kandydatów, do pobrania {len(todo)} (Otodom {len(oto)})")
