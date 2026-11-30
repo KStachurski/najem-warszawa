@@ -5,12 +5,14 @@ Użycie:
     python kalibracja.py                 # pobiera oceny przez `gh` i pokazuje proponowane wagi
     python kalibracja.py --plik oceny.json
     python kalibracja.py --zapisz        # zapisuje proponowane mnożniki do config.json (criteria.group_scale)
+    python kalibracja.py --sucho         # tylko podsumowanie: ile ocen, które grupy mają ich za mało (nic nie zapisuje)
+                                         # (to samo: --dry-run)
 
 Model: dla każdej oceny liczymy sumę składników wartości w każdej grupie (z chwili oceny), a potem
 dopasowujemy mnożnik każdej grupy tak, by „wartość − cena” jak najlepiej porządkowała oferty zgodnie z ocenami
 (regresja porządkowa, z łagodnym ściąganiem mnożników do 1, żeby przy małej liczbie ocen nie przesadzić).
 """
-import json, math, subprocess, sys, collections
+import json, math, os, shutil, subprocess, sys, collections
 from pathlib import Path
 
 ROOT = Path(__file__).parent
@@ -18,22 +20,68 @@ sys.path.insert(0, str(ROOT))
 import szczegoly as sz
 
 GIST_FILE = "najem-warszawa-statusy.json"
-GH = r"C:\Program Files\GitHub CLI\gh.exe" if sys.platform == "win32" else "gh"
+MIN_PER_GROUP = 10   # poniżej tylu ocen z niezerowym składnikiem mnożnik grupy to raczej szum
+
+
+def find_gh():
+    """Ścieżka do GitHub CLI (`gh`) na Windows / macOS / Linux albo None."""
+    p = shutil.which("gh")
+    if p:
+        return p
+    # PATH bywa okrojony (np. uruchomienie z launchd / Harmonogramu zadań) – sprawdź typowe miejsca
+    for c in (r"C:\Program Files\GitHub CLI\gh.exe", r"C:\Program Files (x86)\GitHub CLI\gh.exe",
+              "/opt/homebrew/bin/gh", "/usr/local/bin/gh", "/usr/bin/gh", "/snap/bin/gh",
+              os.path.expanduser("~/.local/bin/gh")):
+        if os.path.isfile(c) and os.access(c, os.X_OK):
+            return c
+    return None
+
+
+def gh_api(gh, path):
+    try:
+        res = subprocess.run([gh, "api", path], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        sys.exit(f"Nie udało się uruchomić GitHub CLI ({gh}): {e}")
+    if res.returncode != 0:
+        err = (res.stderr or "").strip()
+        if "auth login" in err or "401" in err or "authenticat" in err.lower():
+            sys.exit("GitHub CLI nie jest zalogowany. Zaloguj się poleceniem:  gh auth login\n"
+                     "(albo pobierz oceny ze strony i użyj:  python3 kalibracja.py --plik oceny.json)")
+        sys.exit(f"GitHub CLI zwrócił błąd przy {path}:\n  {err or res.returncode}")
+    try:
+        return json.loads(res.stdout)
+    except json.JSONDecodeError:
+        sys.exit(f"GitHub CLI zwrócił niezrozumiałą odpowiedź dla {path}.")
 
 
 def load_ratings(path=None):
     if path:
-        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        try:
+            data = json.loads(Path(path).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as e:
+            sys.exit(f"Nie mogę wczytać pliku z ocenami {path}: {e}")
     else:
-        gists = json.loads(subprocess.run([GH, "api", "/gists?per_page=100"], capture_output=True, text=True, check=True).stdout)
+        gh = find_gh()
+        if not gh:
+            sys.exit("Nie znalazłem GitHub CLI (`gh`). Zainstaluj go (macOS: brew install gh, Linux: pakiet „gh”, "
+                     "Windows: winget install GitHub.cli), zaloguj się (gh auth login)\n"
+                     "albo podaj plik z ocenami:  python3 kalibracja.py --plik oceny.json")
+        gists = gh_api(gh, "/gists?per_page=100")
         g = next((x for x in gists if GIST_FILE in (x.get("files") or {})), None)
         if not g:
-            sys.exit("Nie znalazłem Gista z ocenami – czy synchronizacja jest włączona na stronie?")
-        full = json.loads(subprocess.run([GH, "api", f"/gists/{g['id']}"], capture_output=True, text=True, check=True).stdout)
-        data = json.loads(full["files"][GIST_FILE]["content"] or "{}")
+            sys.exit(f"Ocen: 0 – na koncie GitHub nie ma Gista z plikiem {GIST_FILE}.\n"
+                     "Włącz synchronizację na stronie (token z uprawnieniem „gist”) i oceń kilka ofert w zakładce „Oceń”.")
+        full = gh_api(gh, f"/gists/{g['id']}")
+        f = full["files"][GIST_FILE]
+        content = f.get("content") or "{}"
+        if f.get("truncated") and f.get("raw_url"):  # duży plik: API ucina treść, pełna jest pod raw_url
+            import urllib.request
+            content = urllib.request.urlopen(f["raw_url"], timeout=60).read().decode("utf-8")
+        data = json.loads(content)
     out = []
     for k, v in data.items():
-        if k.startswith("r:") and v.get("r") is not None and v.get("snap") and v["snap"].get("parts") is not None:
+        if k.startswith("r:") and isinstance(v, dict) and v.get("r") is not None and v.get("snap") \
+                and v["snap"].get("parts") is not None:
             out.append(v)
     return out
 
@@ -109,13 +157,51 @@ def concordance(ratings, theta, groups):
     return ok / tot if tot else float("nan")
 
 
+RATING_NAMES = {-1: "nie", 0: "raczej nie", 1: "może", 2: "biorę"}  # przyciski w zakładce „Oceń”
+
+
+def group_counts(ratings, groups):
+    """Ile ocen ma w danej grupie niezerowy składnik (tylko takie oceny mówią coś o mnożniku grupy)."""
+    n = dict.fromkeys(groups, 0)
+    for v in ratings:
+        x = features(v, groups)
+        for g in groups:
+            n[g] += abs(x[g]) > 0
+    return n
+
+
+def dry_run(ratings, groups):
+    print("\nTryb na sucho – nic nie zapisuję.\n")
+    n = group_counts(ratings, groups)
+    print(f"{'grupa':16} {'ocen':>5}   stan")
+    for g in sorted(groups, key=lambda g: -n[g]):
+        state = "brak danych – mnożnik zostanie 1" if n[g] == 0 else \
+            f"za mało (min. {MIN_PER_GROUP}) – mnożnik niepewny" if n[g] < MIN_PER_GROUP else "OK"
+        print(f"{g:16} {n[g]:5}   {state}")
+    few = [g for g in groups if 0 < n[g] < MIN_PER_GROUP]
+    none = [g for g in groups if n[g] == 0]
+    print()
+    if few:
+        print("Za mało ocen w grupach: " + ", ".join(few))
+    if none:
+        print("Bez żadnych ocen: " + ", ".join(none))
+    if not few and not none:
+        print("Każda grupa ma wystarczająco ocen.")
+
+
 def main():
     args = sys.argv[1:]
     ratings = load_ratings(args[args.index("--plik") + 1] if "--plik" in args else None)
-    print(f"Ocen: {len(ratings)}  (rozkład: {dict(collections.Counter(v['r'] for v in ratings))})")
+    dist = collections.Counter(v["r"] for v in ratings)
+    print(f"Ocen: {len(ratings)}  (rozkład: " + ", ".join(f"{RATING_NAMES.get(k, k)}: {dist[k]}" for k in sorted(dist)) + ")")
     if len(ratings) < 20:
         print("Za mało ocen do sensownej kalibracji – zbierz przynajmniej 20–30 (najlepiej 100).")
     groups = [g for g, _ in sz.GROUPS]
+    if "--sucho" in args or "--dry-run" in args:
+        dry_run(ratings, groups)
+        return
+    if len({v["r"] for v in ratings}) < 2:
+        sys.exit("Do kalibracji potrzeba ocen o co najmniej dwóch różnych poziomach – na razie nie ma czego dopasować.")
     used = [g for g in groups if any(abs(features(v, groups)[g]) > 0 for v in ratings)]
     theta, c, s, L = fit(ratings, used)
     before = concordance(ratings, {g: 1.0 for g in used}, used)
