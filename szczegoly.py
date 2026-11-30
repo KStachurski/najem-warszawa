@@ -456,6 +456,7 @@ def apply(r, det, pois, crit):
         r["loc_exact"] = False
     r["detailed"] = det is not None
     txt_all = f"{r.get('agency') or ''} {r['title']} {r.get('desc') or ''} {(det or {}).get('desc') or ''}"
+    r["_risk_text"] = text_risk(f"{r['title']} {r.get('desc') or ''} {(det or {}).get('desc') or ''}")
     m = INSTITUTIONAL.search(txt_all)
     r["institutional"] = (m.group(0).strip().title() if m else None) or ("LifeSpot" if r["source"] == "lifespot" else "Vantage Rent" if r["source"] == "vantage" else None)
     if r["institutional"]:
@@ -569,36 +570,37 @@ LOC = {"Bemowo": "na Bemowie", "Białołęka": "na Białołęce", "Bielany": "na
 
 
 def explain(r, crit):
-    """Zwraca (plusy, minusy) – krótkie zdania, od najważniejszych."""
+    """Zwraca (plusy, minusy) – krótkie zdania prostym językiem, od najważniejszych.
+    (Starszy opis punktowy; strona korzysta z plusów/minusów modelu wartości w apply_value.)"""
     pros, cons = [], []
     d = r["discount"]
     where = LOC.get(r["district"], "w okolicy")
     if r["suspect"]:
-        cons.append((10, f"Cena aż {d:.0f}% niższa od rynku – to często błąd albo przynęta. Sprawdź dokładnie."))
+        cons.append((10, f"Aż o {d:.0f}% taniej niż rynek – to często błąd albo przynęta. Sprawdź dokładnie."))
     elif d >= 5:
-        pros.append((d, f"Tańsze o {d:.0f}% niż podobne mieszkania {where}"))
+        pros.append((d, f"O {d:.0f}% taniej niż podobne mieszkania {where}"))
     elif d <= -8:
-        cons.append((-d / 2, f"Droższe o {-d:.0f}% niż podobne mieszkania {where}"))
+        cons.append((-d / 2, f"O {-d:.0f}% drożej niż podobne mieszkania {where}"))
     y = r.get("year")
     if y and y >= 2018:
-        pros.append((8 + (y - 2018), f"Nowy budynek ({y} r.)"))
+        pros.append((8 + (y - 2018), f"Nowy budynek ({y})"))
     elif y:
-        cons.append((6 if y < 2012 else 3, f"Starszy budynek ({y} r.)"))
+        cons.append((6 if y < 2012 else 3, f"Starszy budynek ({y})"))
     else:
-        cons.append((1, "Ogłoszenie nie podaje roku budowy"))
+        cons.append((1, "Brak roku budowy w ogłoszeniu"))
     if r["no_fee"]:
-        pros.append((6, "Bez prowizji dla pośrednika"))
+        pros.append((6, "Bez prowizji"))
     elif r.get("agency"):
-        cons.append((4, "Prawdopodobnie z prowizją (ogłoszenie biura)"))
+        cons.append((4, "Pewnie z prowizją – ogłoszenie biura"))
     z = r.get("zabka_m")
     if z is not None and z <= 400:
-        pros.append((5 - z / 100, f"Żabka ok. {walk(z)} min pieszo"))
+        pros.append((5 - z / 100, f"Żabka {walk(z)} min pieszo"))
     g = r.get("gym_m")
     if g is not None and g <= 900:
-        pros.append((4 - g / 300, f"Siłownia ok. {walk(g)} min pieszo"))
+        pros.append((4 - g / 300, f"Siłownia {walk(g)} min pieszo"))
     sh = r.get("shop_m")
     if sh is not None and sh <= 600:
-        pros.append((2, f"{r.get('shop_name') or 'Supermarket'} ok. {walk(sh)} min pieszo"))
+        pros.append((2, f"{r.get('shop_name') or 'Supermarket'} {walk(sh)} min pieszo"))
     if r["floor"] is not None and r["floor"] >= 2:
         pros.append((2, f"{r['floor']}. piętro" if r["floor"] < 99 else "Ostatnie piętro"))
     elif r["floor"] == 1:
@@ -606,37 +608,37 @@ def explain(r, crit):
     if r.get("furnished") == 1:
         pros.append((4, "Umeblowane"))
     elif r.get("furnished") == 0:
-        cons.append((3, "Nieumeblowane"))
+        cons.append((3, "Bez mebli"))
     eq = [n for k, n in (("dishwasher", "zmywarka"), ("washer", "pralka")) if r.get(k)]
     if eq:
-        pros.append((2, "W wyposażeniu: " + " i ".join(eq)))
+        pros.append((2, " i ".join(eq).capitalize()))
     if r.get("shower"):
         pros.append((2, "Prysznic"))
     elif r.get("bath"):
-        cons.append((2, "Wanna (bez wzmianki o prysznicu)"))
+        cons.append((2, "Wanna, o prysznicu ani słowa"))
     if r.get("bright"):
-        pros.append((2, "Opis wspomina o jasnym wnętrzu / dużych oknach"))
+        pros.append((2, "Jasne, duże okna (wg opisu)"))
     if r.get("dark"):
-        cons.append((5, "Opis wspomina, że jest ciemno"))
+        cons.append((5, "Ciemne (wg opisu)"))
     if r.get("wallunit"):
-        cons.append((5, "Meblościanka w opisie"))
+        cons.append((5, "Meblościanka"))
     if r.get("garage_paid"):
-        cons.append((3, "Garaż płatny osobno – doliczy się do kosztu"))
+        cons.append((3, "Garaż płatny osobno – dolicz do kosztu"))
     if r["district"] in crit.get("disliked_districts", []):
-        cons.append((4, f"{r['district']} – mniej preferowana lokalizacja"))
+        cons.append((4, f"{r['district']} – mniej lubiana okolica"))
     mv = crit.get("move_in") or {}
     ff = r.get("free_from")
     if ff and mv:
         if mv["from"] <= ff <= mv["to"]:
-            pros.append((7, f"Dostępne od {ff} – pasuje do Twojego terminu"))
+            pros.append((7, f"Wolne od {_fmt_date(ff)} – pasuje do Twojego terminu"))
         elif ff < mv["from"]:
-            cons.append((2, "Dostępne od zaraz – właściciel może nie chcieć czekać do stycznia"))
+            cons.append((2, "Wolne od zaraz – właściciel może nie czekać do stycznia"))
         else:
-            cons.append((5, f"Dostępne dopiero od {ff}"))
+            cons.append((5, f"Wolne dopiero od {_fmt_date(ff)}"))
     if r.get("over_budget"):
-        cons.append((6, f"{r['total'] - crit['max_total_pln']:.0f} zł ponad budżet (pokazuję, bo reszta jest bardzo dobra)"))
+        cons.append((6, f"{r['total'] - crit['max_total_pln']:.0f} zł ponad budżet – pokazuję, bo reszta jest bardzo dobra"))
     if r.get("admin_est") is not None:
-        cons.append((1, f"Ogłoszenie nie podaje czynszu administracyjnego – przyjąłem ok. {r['admin_est']:.0f} zł"))
+        cons.append((1, f"Brak czynszu administracyjnego – przyjąłem ok. {r['admin_est']:.0f} zł"))
     for m in r.get("missing") or []:
         cons.append((5, f"Ogłoszenie nie wspomina o: {m} – dopytaj"))
     pros.sort(key=lambda x: -x[0])
@@ -756,17 +758,18 @@ def value_model(r, crit, W):
     # termin
     mv = crit.get("move_in") or {}
     ff = r.get("free_from")
+    # (opisy muszą zawierać „dostępne” albo „terminu” – grupa „termin” w kalibracji)
     if not ff:
-        add(W["avail_unknown"], "Ogłoszenie nie podaje terminu – zakładam „od zaraz”, zapytaj o styczeń")
+        add(W["avail_unknown"], "Brak terminu w ogłoszeniu – zakładam „od zaraz”, zapytaj o styczeń")
     elif mv and ff < mv.get("soft_from", mv["from"]):
-        add(W["avail_now"], "Dostępne od zaraz – trzeba by płacić już za grudzień albo negocjować start od stycznia")
+        add(W["avail_now"], "Dostępne od zaraz – zapłacisz już za grudzień, chyba że wynegocjujesz styczeń")
     elif mv and ff < mv["from"]:
-        add(W["avail_dec"], f"Dostępne od {ff} – kilka dni przed Twoim terminem")
+        add(W["avail_dec"], f"Dostępne od {_fmt_date(ff)} – kilka dni przed Twoim terminem")
     elif mv and ff > mv["to"]:
-        add(W["avail_late"], f"Dostępne dopiero od {ff}")
+        add(W["avail_late"], f"Dostępne dopiero od {_fmt_date(ff)}")
     elif mv:
         add(0, "")
-        parts.append((1, f"Dostępne od {ff} – pasuje do Twojego terminu"))
+        parts.append((1, f"Dostępne od {_fmt_date(ff)} – pasuje do Twojego terminu"))
     pa = r.get("photo_ai") or {}
     if r.get("ac") is None:
         if pa.get("ac") == "brak_na_zdjeciach":
@@ -799,9 +802,10 @@ def apply_value(r, crit, W):
     parts = [(round(v * scale.get(part_group(t), 1)), t) for v, t in value_model(r, crit, W)]
     if r.get("scam_batch"):
         big = r["scam_batch"] >= 6
+        # opis musi zawierać „serii” (grupa „oszustwo” w kalibracji)
         parts.append((W.get("scam_batch", -2000) if big else W.get("scam_batch_small", -800),
-                      "Uwaga: jedna z serii tanich ogłoszeń bez biura dodanych w ciągu 45 minut – "
-                      + ("typowy schemat oszustwa" if big else "możliwy schemat oszustwa, sprawdź ostrożnie")))
+                      "Jedno z serii tanich ogłoszeń prywatnych dodanych w 45 min – "
+                      + ("typowy schemat oszustwa" if big else "możliwe oszustwo, sprawdź ostrożnie")))
     bonus = sum(v for v, _ in parts)
     r["worth"] = round(W["baseline"] + bonus, -1)
     r["surplus"] = round(r["worth"] - r["total"], -1)
@@ -810,10 +814,11 @@ def apply_value(r, crit, W):
     r["cons"] = [f"{t} ({v} zł)" for v, t in r["parts"] if v < 0 and t]
     # informacje bez wyceny
     if r["suspect"]:
-        r["cons"].insert(0, "Cena podejrzanie niska jak na rynek – sprawdź, czy to nie błąd albo przynęta")
+        r["cons"].insert(0, f"Cena aż o {r.get('discount') or 0:.0f}% niższa niż podobne mieszkania – to często błąd albo przynęta")
     if r.get("scam_batch"):
-        r["cons"].insert(0, f"Ryzyko oszustwa: {r['scam_batch']} podobnie tanie ogłoszenia bez biura dodane w ciągu 45 minut. "
-                            "Nigdy nie płać zaliczki przed obejrzeniem mieszkania i podpisaniem umowy.")
+        n = r["scam_batch"]
+        r["cons"].insert(0, f"Ryzyko oszustwa: {n} {plural(n, 'podobnie tanie ogłoszenie', 'podobnie tanie ogłoszenia', 'podobnie tanich ogłoszeń')} "
+                            "bez biura w 45 minut. Nie płać nic przed obejrzeniem mieszkania i podpisaniem umowy.")
     if r.get("over_budget"):
         r["cons"].insert(0, f"{r['total'] - crit['max_total_pln']:.0f} zł ponad budżet – pokazuję, bo reszta jest bardzo dobra")
     for m in r.get("missing") or []:
@@ -821,4 +826,221 @@ def apply_value(r, crit, W):
     for f in (r.get("photo_ai") or {}).get("red_flags") or []:
         r["cons"].append(f"Na zdjęciach: {f}")
     if r.get("admin_est") is not None:
-        r["cons"].append(f"Czynsz administracyjny nie jest podany – przyjąłem ok. {r['admin_est']:.0f} zł")
+        r["cons"].append(f"Brak czynszu administracyjnego w ogłoszeniu – przyjąłem ok. {r['admin_est']:.0f} zł")
+    # ryzyko i „dlaczego warto” – tylko informacja, nie zmienia wyceny (kalibracja zostaje bez zmian)
+    assess_risk(r)
+    _risk_to_cons(r)
+    r["highlights"] = highlights(r, W)
+
+
+def plural(n, one, few, many):
+    """Polska odmiana: 1 ogłoszenie, 2–4 ogłoszenia, 5+ ogłoszeń (12–14 też „many”)."""
+    if n == 1:
+        return one
+    return few if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14) else many
+
+
+# ---------------------------------------------------------------- ryzyko oszustwa
+# Sygnały z tekstu ogłoszenia: (klucz, punkty, tylko_prywatne, opis). Poziom: ≥4 pkt = high, ≥2 = mid.
+# „zaliczki na wodę / ogrzewanie” w czynszu są normalne – wzorce wymagają kontekstu płatności przed obejrzeniem.
+_PAY = r"(?:zaliczk\w*|przedpłat\w*|przedplat\w*|wpłat\w*|wplat\w*|przelew\w*|przelać|przelac|kaucj\w*|opłat\w*\s+rezerwacyjn\w*|rezerwacj\w*)"
+_BEFORE = (r"(?:przed\s+(?:obejrzeni\w*|oglądani\w*|ogladani\w*|wizyt\w*|przyjazd\w*|spotkani\w*|prezentacj\w*)|"
+           r"bez\s+(?:oglądani\w*|ogladani\w*|obejrzeni\w*)|zanim\s+(?:obejrzy|zobaczy|przyjedzie))")
+RISK_TEXT = [
+    ("prepay", 3, False, "Prośba o wpłatę przed obejrzeniem mieszkania",
+     re.compile(_PAY + r"[^.!?\n]{0,60}?" + _BEFORE + "|" + _BEFORE + r"[^.!?\n]{0,60}?" + _PAY + "|"
+                r"(?:wpłać|wplac|przelej|wyślij|wyslij)\w*\s+(?:mi\s+)?(?:zaliczk|kaucj|przedpłat|przedplat|depozyt)", re.I)),
+    ("transfer", 3, False, "Płatność przez Western Union / MoneyGram / za granicę",
+     re.compile(r"western\s*union|money\s*gram|\bwesternunion\b|przelew\w*\s+(?:za\s+granic|zagraniczn|na\s+konto\s+zagraniczn)|"
+                r"paysafecard|bitcoin|kryptowalut", re.I)),
+    ("keys", 3, False, "Klucze „wysłane pocztą / kurierem” – bez spotkania",
+     re.compile(r"klucz\w*[^.!?\n]{0,40}?(?:kurier\w*|poczt\w*|paczkomat\w*|\bdhl\b|inpost|wyśl\w*|wysl\w*|prześl\w*|przesl\w*)|"
+                r"(?:wyśl|wysl|prześl|przesl|nadam)\w*[^.!?\n]{0,30}?klucz", re.I)),
+    ("abroad", 2, True, "Właściciel pisze, że jest za granicą",
+     re.compile(r"(?:jestem|przebywam|mieszkam|pracuję|pracuje|wyjechał\w*|wyjechal\w*|wyprowadził\w*|wyprowadzil\w*)\s+"
+                r"(?:\w+\s+){0,2}(?:za\s+granic|z\s+polski|do\s+(?:niemiec|anglii|wielkiej\s+brytanii|hiszpanii|francji|holandii|"
+                r"norwegii|usa|stanów|stanow|irlandii|szwecji|kanady|włoch|wloch)|w\s+(?:niemczech|anglii|wielkiej\s+brytanii|"
+                r"hiszpanii|francji|holandii|norwegii|usa|stanach|irlandii|szwecji|kanadzie|londynie|berlinie))|"
+                # „nie mieszkam w Warszawie i dojeżdżam” jest normalne – liczy się tylko Polska
+                r"nie\s+(?:ma\s+mnie|przebywam|mieszkam)\s+(?:obecnie\s+|na\s+stałe\s+)?w\s+polsce|"
+                r"\bi\s+(?:am|live|work)\s+(?:currently\s+|now\s+)?(?:abroad|outside\s+(?:of\s+)?poland)", re.I)),
+    ("contact", 1, True, "Kontakt tylko przez WhatsApp / e-mail / SMS",
+     re.compile(r"(?:kontakt\w*|piszcie|pisz|proszę\s+pisać|prosze\s+pisac)[\s:]*(?:tylko|wyłącznie|wylacznie|jedynie|najlepiej|"
+                r"w\s+pierwszej\s+kolejności|w\s+pierwszej\s+kolejnosci)\s+(?:przez\s+|na\s+|poprzez\s+|drogą\s+|droga\s+)?"
+                r"(?:whats\s*app\w*|e-?mail\w*|mail\w*|sms\w*|telegram\w*|viber\w*)|"
+                r"(?:only|just)\s+(?:via\s+|by\s+|on\s+)?(?:whats\s*app|e-?mail)|nie\s+odbieram\s+telefon", re.I)),
+    ("phone", 1, True, "Zagraniczny numer telefonu w ogłoszeniu",
+     # +49 160… / 0049 160… (ale nie +48 ani kwoty typu „3 000 499”)
+     re.compile(r"(?:\+|(?<![\d.,])00)(?!48)[1-9]\d{0,2}[\s-]?\d{2,4}[\s-]?\d{3}[\s-]?\d{2,4}")),
+]
+
+
+def _foreign_template(text):
+    """Opis prawie bez polskich znaków, za to z angielskimi słowami (gotowy szablon) – typowe dla oszustw."""
+    letters = sum(ch.isalpha() for ch in text)
+    if letters < 300:
+        return False
+    pl = sum(ch in "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ" for ch in text)
+    en = len(re.findall(r"\b(?:the|and|apartment|flat|is|with|for|you|rent|deposit|please)\b", text, re.I))
+    return pl / letters < 0.004 and en >= 15
+
+
+def text_risk(text):
+    """Sygnały ryzyka wykryte w tytule i opisie: lista kluczy (np. ["prepay", "contact"])."""
+    text = text or ""
+    keys = [k for k, _, _, _, rx in RISK_TEXT if rx.search(text)]
+    if _foreign_template(text):
+        keys.append("foreign")
+    return keys
+
+
+_RISK_INFO = {k: (pts, priv, txt) for k, pts, priv, txt, _ in RISK_TEXT}
+_RISK_INFO["foreign"] = (1, True, "Opis w obcym języku, bez polskich znaków (szablon)")
+CHEAP_RISK_PCT = 30
+
+
+def assess_risk(r):
+    """r["risk"] = {"level": low|mid|high, "reasons": [...]} – łączy sygnały ceny, serii ogłoszeń, tekstu i zdjęć."""
+    if "_risk_text" not in r:
+        r["_risk_text"] = text_risk(f"{r.get('title') or ''} {r.get('desc') or ''}")
+    if r.get("institutional"):  # duzi zarządcy najmu – znani, z umową i biurem na miejscu
+        r["risk"] = {"level": "low", "reasons": []}
+        return r["risk"]
+    private = not r.get("agency")
+    sig = []                                   # (punkty, opis)
+    d = r.get("discount") or 0
+    if r.get("suspect"):
+        sig.append((2, f"Cena o {d:.0f}% niższa niż podobne mieszkania w okolicy"))
+    elif d >= CHEAP_RISK_PCT:
+        sig.append((1, f"Cena o {d:.0f}% niższa niż mediana w dzielnicy"))
+    sb = r.get("scam_batch")
+    if sb:
+        sig.append((3 if sb >= 6 else 2, f"{sb} podobnie tanich ogłoszeń prywatnych w 45 min" if sb >= 5
+                    else f"{sb} podobnie tanie ogłoszenia prywatne w 45 min"))
+    for k in r["_risk_text"]:
+        pts, only_private, txt = _RISK_INFO[k]
+        if private or not only_private:
+            sig.append((pts, txt))
+    if (r.get("photo_ai") or {}).get("renders_only"):
+        sig.append((1, "Same wizualizacje zamiast prawdziwych zdjęć"))
+    dup = r.get("_photo_dup")
+    if dup:
+        sig.append((2 if dup.get("conflict") else 1,
+                    f"To samo zdjęcie w {dup['n']} ogłoszeniach" + (" z inną ceną / metrażem" if dup.get("conflict") else "")))
+    score = sum(p for p, _ in sig)
+    level = "high" if score >= 4 else "mid" if score >= 2 else "low"
+    r["risk"] = {"level": level, "reasons": [t for _, t in sorted(sig, key=lambda s: -s[0])]}
+    return r["risk"]
+
+
+_RISK_CON = "Możliwe oszustwo"
+
+
+def _risk_to_cons(r):
+    """Dla ryzyka średniego / wysokiego dopisz na początek minusów jedno zdanie z powodami (bez dublowania)."""
+    r["cons"] = [c for c in r.get("cons") or [] if not c.startswith(_RISK_CON)]
+    risk = r.get("risk") or {}
+    if risk.get("level") not in ("mid", "high"):
+        return
+    # cena i seria mają już własne zdania w minusach – tu tylko pozostałe powody
+    rest = [x for x in risk["reasons"] if not re.search(r"niższa niż|w 45 min", x)]
+    if not rest:
+        return
+    head = f"{_RISK_CON} ({'wysokie' if risk['level'] == 'high' else 'średnie'} ryzyko): "
+    r["cons"].insert(0, head + "; ".join(x[0].lower() + x[1:] for x in rest[:3]) + ". Nie płać nic przed obejrzeniem.")
+
+
+def risk_batch(uniq):
+    """Po przeliczeniu wszystkich ofert: to samo zdjęcie (URL) w kilku ogłoszeniach => kopiowane ogłoszenie.
+    Wywołać w tracker.analyze po pętli (i po scam_batch). Uaktualnia r["risk"] i minusy."""
+    by = {}
+    for r in uniq:
+        p = r.get("photo")
+        if p and not r.get("institutional"):
+            by.setdefault(p, []).append(r)
+    for p, g in by.items():
+        if len(g) < 2:
+            continue
+        # różna cena lub metraż przy tym samym zdjęciu = ktoś skopiował ogłoszenie; inaczej raczej ponowne wystawienie
+        conflict = len({round(x["area"] or 0) for x in g}) > 1 or \
+            max(x["price"] for x in g) > 1.1 * min(x["price"] for x in g)
+        for r in g:
+            r["_photo_dup"] = {"n": len(g), "conflict": conflict}
+            assess_risk(r)
+            _risk_to_cons(r)
+    return uniq
+
+
+# ---------------------------------------------------------------- „dlaczego warto” – do 3 krótkich haseł
+def _fmt_date(iso):
+    try:
+        return datetime.fromisoformat(iso[:10]).strftime("%d.%m.%Y")
+    except (ValueError, TypeError):
+        return iso
+
+
+def _short(g, t, r):
+    """Krótka (≤40 znaków) etykieta dla dodatniego składnika wartości. Zwraca (klucz, etykieta) albo None."""
+    if g == "rok_budowy":
+        y = r.get("year")
+        return ("year", f"Nowy budynek ({y})" if y and y >= 2015 else f"Budynek z {y} r.")
+    if g == "typ_budynku":
+        return ("bt:" + t, "Strzeżone osiedle" if "osiedle" in t.lower() else t)
+    if g == "instytucjonalny":
+        return ("inst", f"Najem instytucjonalny ({r['institutional']})"[:40] if r.get("institutional") else "Najem instytucjonalny")
+    if g in ("pokoje", "metraz"):
+        bits = []
+        if (r.get("rooms") or 0) >= 2:
+            bits.append(f"{r['rooms']} {plural(r['rooms'], 'pokój', 'pokoje', 'pokoi')}")
+        if (r.get("area") or 0) > 30:
+            bits.append(f"{r['area']:.0f} m²")
+        return ("space", ", ".join(bits) or t)
+    if g == "pietro":
+        f = r.get("floor")
+        return ("floor", "Ostatnie piętro" if t.startswith("Ostatnie") else f"Wysoko, {f}. piętro")
+    if g == "wnetrze":
+        if t.startswith("Zdjęcia") or r.get("photo_quality") is not None:
+            return ("int", "Ładne wnętrze na zdjęciach")
+        return ("int", "Jasne, nowoczesne wnętrze" if r.get("modern") and r.get("bright") else
+                "Nowoczesne wnętrze" if r.get("modern") else "Jasne wnętrze, duże okna")
+    if g == "umeblowanie":
+        return ("furn", "Umeblowane")
+    if g == "wyposazenie":
+        eq = [n for k, n in (("dishwasher", "zmywarka"), ("washer", "pralka"), ("shower", "prysznic")) if r.get(k)]
+        return ("eq", (", ".join(eq) or t).capitalize())
+    if g == "okolica":
+        return ("poi:" + t, t.replace(" ok. ", " ")[:40])
+    return None
+
+
+def highlights(r, W=None):
+    """Do 3 krótkich haseł, dlaczego oferta jest warta uwagi – z największych plusów wyceny i prostych faktów."""
+    W = W or DEFAULT_W
+    cands, labels = {}, {}
+
+    def put(key, label, v):
+        cands[key] = cands.get(key, 0) + v
+        labels[key] = label
+    for v, t in r.get("parts") or []:
+        if v <= 1 or not t:
+            continue
+        s = _short(part_group(t), t, r)
+        if s:
+            put(s[0], s[1], v)
+    # fakty, które nie są dodatnim składnikiem wyceny (to brak minusa), ale warto je pokazać
+    price = r.get("price") or 0
+    if r.get("no_fee") and not r.get("institutional"):
+        put("fee", "Bez prowizji", price / W.get("fee_months", 12))
+    if r.get("garage") == 1 and not r.get("garage_paid"):
+        put("garage", "Garaż w cenie", W.get("garage_cost", 250))
+    if r.get("ac") == 1:
+        put("ac", "Klimatyzacja potwierdzona", -W.get("ac_unknown", -150))
+    d = r.get("discount") or 0
+    if d >= 10 and not r.get("suspect") and (r.get("risk") or {}).get("level", "low") == "low":
+        put("disc", f"O {d:.0f}% taniej niż podobne w okolicy", d / 100 * (r.get("total") or 0))
+    if (r.get("price_drop") or 0) > 0:
+        put("drop", f"Cena spadła o {r['price_drop']:.0f} zł", r["price_drop"])
+    if any(v == 1 and "pasuje do Twojego terminu" in t for v, t in r.get("parts") or []):
+        put("term", f"Wolne od {_fmt_date(r.get('free_from'))} – w Twoim terminie", -W.get("avail_unknown", -900) / 3)
+    best = sorted(cands, key=lambda k: -cands[k])[:3]
+    return [labels[k] if len(labels[k]) <= 40 else labels[k][:39] + "…" for k in best]
