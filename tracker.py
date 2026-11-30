@@ -527,6 +527,7 @@ def analyze(c, with_pois=True):
     for r in uniq:
         if r.get("scam_batch"):
             sz.apply_value(r, crit, W)
+    sz.risk_batch(uniq)   # to samo zdjęcie w kilku ogłoszeniach => sygnał ryzyka
 
     # nadwyżka liczona względem typowej oferty spełniającej podstawowe warunki (0 = typowa)
     pool = [r["surplus"] for r in uniq if r["basic_ok"]]
