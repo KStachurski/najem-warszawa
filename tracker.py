@@ -5,7 +5,7 @@ Użycie:
     python tracker.py --quick    # tylko najnowsze strony (szybkie odświeżenie)
     python tracker.py --report   # tylko przebuduj dashboard z bazy
 """
-import json, re, sqlite3, statistics, sys, time, html, urllib.request, urllib.error, urllib.parse
+import json, os, re, sqlite3, statistics, sys, time, html, urllib.request, urllib.error, urllib.parse
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
@@ -221,6 +221,7 @@ CREATE TABLE IF NOT EXISTS listings(
   first_seen TEXT, last_seen TEXT, active INT DEFAULT 1, notified INT DEFAULT 0);
 CREATE TABLE IF NOT EXISTS price_history(id TEXT, ts TEXT, price REAL, admin REAL);
 CREATE TABLE IF NOT EXISTS runs(ts TEXT, source TEXT, count INT, full INT);
+CREATE TABLE IF NOT EXISTS alerts(key TEXT PRIMARY KEY, ts TEXT, info TEXT);
 """
 COLS = ["id", "source", "url", "title", "price", "admin", "area", "rooms", "floor", "district", "subdistrict", "street",
         "private", "agency", "pets", "furnished", "photo", "created", "lat", "lon", "desc"]
@@ -230,11 +231,29 @@ def db():
     c = sqlite3.connect(DB)
     c.row_factory = sqlite3.Row
     c.executescript(SCHEMA)
+    # migracja: tryb skanu i błąd źródła w tabeli runs (do oceny zdrowia źródeł)
+    have = {x[1] for x in c.execute("PRAGMA table_info(runs)")}
+    for col in ("mode", "err"):
+        if col not in have:
+            c.execute(f"ALTER TABLE runs ADD COLUMN {col} TEXT")
+    c.commit()
     return c
 
 
-def store(c, ads, source, full):
+def guard_cfg():
+    return {"min_full_ratio": 0.7, "min_total_ratio": 0.4, "min_detailed_share": 0.1,
+            "live_url": "https://kstachurski.github.io/najem-warszawa/data.json", **(CFG.get("guard") or {})}
+
+
+def log_run(c, source, count, full, mode=None, err=None, ts=None):
+    c.execute("INSERT INTO runs(ts, source, count, full, mode, err) VALUES(?,?,?,?,?,?)",
+              (ts or now(), source, count, int(bool(full)), mode or ("full" if full else "quick"), err))
+    c.commit()
+
+
+def store(c, ads, source, full, mode=None, err=None):
     ts = now()
+    active_before = c.execute("SELECT COUNT(*) FROM listings WHERE source=? AND active=1", (source,)).fetchone()[0]
     new = changed = 0
     seen = set()
     for ad in ads:
@@ -254,10 +273,18 @@ def store(c, ads, source, full):
             sets = ",".join(f"{k}=?" for k in COLS[1:])
             c.execute(f"UPDATE listings SET {sets}, last_seen=?, active=1 WHERE id=?", [ad[k] for k in COLS[1:]] + [ts, ad["id"]])
     if full and ads:
-        # oferty, których nie było w pełnym skanie, uznajemy za zdjęte
-        c.execute("UPDATE listings SET active=0 WHERE source=? AND last_seen<?", (source, ts))
-    c.execute("INSERT INTO runs VALUES(?,?,?,?)", (ts, source, len(seen), int(full)))
+        # oferty, których nie było w pełnym skanie, uznajemy za zdjęte – chyba że skan przyniósł podejrzanie mało
+        # (blokada portalu, przerwana paginacja): wtedy nie ruszamy reszty, żeby nie „wyczyścić” bazy
+        ratio = guard_cfg()["min_full_ratio"]
+        if active_before >= 20 and len(seen) < ratio * active_before:
+            msg = (f"pełny skan dał tylko {len(seen)} z {active_before} aktywnych ofert – "
+                   f"nie oznaczam pozostałych jako zdjętych")
+            print(f"  ! {source}: {msg}")
+            err = f"{err}; {msg}" if err else msg
+        else:
+            c.execute("UPDATE listings SET active=0 WHERE source=? AND last_seen<?", (source, ts))
     c.commit()
+    log_run(c, source, len(seen), full, mode, err, ts)
     print(f"  {source}: {len(seen)} ofert, nowych {new}, zmian ceny {changed}")
 
 
@@ -520,25 +547,258 @@ def analyze(c, with_pois=True):
     return uniq, stats
 
 
-# ---------------------------------------------------------------- powiadomienia
-def notify(c, uniq):
-    tg = CFG.get("telegram") or {}
-    if not tg.get("bot_token") or not tg.get("chat_id"):
-        return
-    picks = [r for r in uniq if r["match"] and (r["is_new"] or r["price_drop"])]
-    done = {x["id"] for x in c.execute("SELECT id FROM listings WHERE notified=1")}
-    for r in sorted(picks, key=lambda r: -r["fit"]):
-        if r["id"] in done:
+# ---------------------------------------------------------------- zdrowie źródeł
+HEALTH_DEFAULTS = {"fail_ratio": 0.3, "warn_ratio": 0.6, "history": 14, "stale_hours": 30}
+STATUS_PL = {"ok": "OK", "warn": "UWAGA", "fail": "AWARIA"}
+TIMEOUT_MSG = "przerwano limitem czasu"
+
+
+def health_cfg():
+    return {**HEALTH_DEFAULTS, **(CFG.get("health") or {})}
+
+
+def _mode(r):
+    return r.get("mode") or ("full" if r.get("full") else "quick")
+
+
+def compute_health(runs, sources=(), now_dt=None, cfg=None):
+    """Stan źródeł z tabeli runs (lista słowników ts/source/count/full/mode/err). Ostatnie uruchomienie źródła
+    porównujemy z medianą poprzednich udanych uruchomień w tym samym trybie (szybki i pełny osobno):
+    0 ofert albo < fail_ratio mediany = fail, < warn_ratio = warn; złapany błąd = co najmniej warn."""
+    cfg = {**HEALTH_DEFAULTS, **(cfg or {})}
+    now_dt = now_dt or datetime.now(timezone.utc)
+    by = {}
+    for r in sorted(runs, key=lambda r: r["ts"]):
+        by.setdefault(r["source"], []).append(r)
+    out = {}
+    for src in list(sources) + [s for s in by if s not in sources]:
+        rs = by.get(src) or []
+        if not rs:
+            out[src] = {"status": "warn", "count": None, "expected": None, "msg": "jeszcze nie skanowane", "last_ok": None}
             continue
-        msg = (f"🏠 {r['title']}\n{r['district']} · {r['area']:.0f} m² · {r['rooms']} pok.\n"
-               f"{r['total']:.0f} zł/mies. (rynek ≈ {r['fair_total']} zł, −{r['discount']}%)\n{r['url']}")
-        data = urllib.parse.urlencode({"chat_id": tg["chat_id"], "text": msg}).encode()
-        try:
-            urllib.request.urlopen(f"https://api.telegram.org/bot{tg['bot_token']}/sendMessage", data, timeout=20)
-            c.execute("UPDATE listings SET notified=1 WHERE id=?", (r["id"],))
-        except urllib.error.URLError as e:
-            print("  ! Telegram:", e)
-    c.commit()
+        cur, mode = rs[-1], _mode(rs[-1])
+        prev = [r["count"] for r in rs[:-1] if _mode(r) == mode and (r["count"] or 0) > 0][-cfg["history"]:]
+        expected = round(statistics.median(prev)) if prev else None
+        count, err = cur["count"] or 0, cur.get("err")
+        hard_err = bool(err) and not err.startswith(TIMEOUT_MSG)
+        msgs = []
+        if expected:
+            ratio = count / expected
+            status = "fail" if count == 0 or ratio < cfg["fail_ratio"] else "warn" if ratio < cfg["warn_ratio"] else "ok"
+            if status != "ok":
+                msgs.append(f"{count} ofert zamiast typowych ~{expected}")
+        else:
+            status = "ok" if count > 0 else "warn"
+            if count == 0:
+                msgs.append("brak ofert (brak historii do porównania)")
+        if err:
+            msgs.append(err)
+            if hard_err:
+                status = "fail" if count == 0 else max(status, "warn", key=["ok", "warn", "fail"].index)
+        age_h = (now_dt - (parse_ts(cur["ts"]) or now_dt)).total_seconds() / 3600
+        if age_h > cfg["stale_hours"]:
+            msgs.append(f"ostatni skan {age_h:.0f} h temu")
+            status = max(status, "warn", key=["ok", "warn", "fail"].index)
+        thr = (expected or 0) * cfg["warn_ratio"]
+        oks = [r["ts"] for r in rs if (r["count"] or 0) > 0 and (_mode(r) != mode or r["count"] >= thr)]
+        out[src] = {"status": status, "count": count, "expected": expected, "mode": mode,
+                    "msg": "; ".join(msgs) or "w normie", "last_ok": oks[-1] if oks else None, "checked": cur["ts"]}
+    return out
+
+
+def health_line(health):
+    parts = []
+    for src, h in health.items():
+        exp = f"/~{h['expected']}" if h.get("expected") else ""
+        cnt = h["count"] if h["count"] is not None else "–"
+        parts.append(f"{SOURCE_NAMES.get(src, src)} {STATUS_PL[h['status']]} ({cnt}{exp})")
+    bad = [SOURCE_NAMES.get(s, s) for s, h in health.items() if h["status"] == "fail"]
+    return "Zdrowie źródeł: " + ", ".join(parts) + (f" – AWARIA: {', '.join(bad)}" if bad else "")
+
+
+# ---------------------------------------------------------------- ochrona przed pustą / zepsutą stroną
+def degenerate_reason(payload, live, cfg=None):
+    """Powód (tekst), gdy nowe dane wyglądają na zepsute (np. portale zablokowały skan), albo None."""
+    cfg = {**guard_cfg(), **(cfg or {})}
+    ads = payload.get("ads") or []
+    if not ads:
+        return "0 ofert na stronie"
+    if not live or not live.get("ads"):
+        return None
+    lads = live["ads"]
+    ltot = (live.get("stats") or {}).get("total") or 0
+    tot = (payload.get("stats") or {}).get("total") or 0
+    if ltot >= 50 and tot < cfg["min_total_ratio"] * ltot:
+        return f"tylko {tot} mieszkań w bazie zamiast ~{ltot}"
+    # (liczby ofert na stronie nie porównujemy – zależy od kryteriów, które użytkownik może zmienić)
+    if len(ads) >= 20 and all("detailed" in a for a in ads):
+        share = sum(1 for a in ads if a["detailed"]) / len(ads)
+        lshare = sum(1 for a in lads if a.get("detailed")) / len(lads) if any("detailed" in a for a in lads) else None
+        if share < cfg["min_detailed_share"] and (lshare is None or lshare >= 0.5):
+            return f"tylko {share:.0%} ofert ma doczytane szczegóły"
+    return None
+
+
+def fetch_live(url):
+    """Aktualnie opublikowany data.json (GitHub Pages) – punkt odniesienia dla ochrony przed zepsutą stroną."""
+    if not url:
+        return None
+    try:
+        req = urllib.request.Request(f"{url}{'&' if '?' in url else '?'}t={int(time.time())}", headers=HEADERS)
+        return json.loads(urllib.request.urlopen(req, timeout=20).read().decode("utf-8"))
+    except Exception as e:  # brak strony / sieci – zostają tylko kryteria bezwzględne
+        print(f"  (nie udało się pobrać opublikowanych danych: {type(e).__name__})")
+        return None
+
+
+# ---------------------------------------------------------------- powiadomienia
+def telegram_cfg():
+    tg = CFG.get("telegram") or {}
+    return (os.environ.get("TELEGRAM_BOT_TOKEN") or tg.get("bot_token") or "",
+            os.environ.get("TELEGRAM_CHAT_ID") or tg.get("chat_id") or "")
+
+
+def notify_cfg():
+    return {"top_n": 10, "drop_top_n": 30, "drop_pct": 5, "drop_days": 3, "max_messages": 6, **(CFG.get("notify") or {})}
+
+
+def ranking(uniq):
+    """Ranking użytkownika: oferty spełniające warunki (lub bez jednej cechy), od największej nadwyżki wartości."""
+    pool = [r for r in uniq if (r.get("match") or r.get("near")) and not r.get("suspect") and not r.get("scam_batch")]
+    return sorted(pool, key=lambda r: (-(r.get("surplus") or 0), -(r.get("score") or 0), r["id"]))
+
+
+def _zl(x):
+    return f"{x:,.0f}".replace(",", " ") + " zł"
+
+
+def _texts(v):
+    if not v:
+        return []
+    if isinstance(v, str):
+        return [v.strip()]
+    if isinstance(v, dict):
+        v = [v]
+    return [x if isinstance(x, str) else (x.get("text") or x.get("label") or "") if isinstance(x, dict) else str(x)
+            for x in v]
+
+
+def _why(r, n=3):
+    items = [x for x in _texts(r.get("highlights")) if x] or [x for x in _texts(r.get("pros")) if x]
+    return "; ".join(items[:n])
+
+
+def offer_message(r, reasons):
+    est = " (czynsz szacowany)" if r.get("admin_est") is not None else ""
+    lines = [" · ".join(reasons),
+             f"{r.get('district') or '?'} · {r.get('rooms') or '?'} pok. · {(r.get('area') or 0):.0f} m²",
+             f"{_zl(r['total'])}/mies. łącznie z czynszem{est}"]
+    if r.get("surplus"):
+        lines.append(f"Wartość ponad typową ofertę: {'+' if r['surplus'] > 0 else '−'}{_zl(abs(r['surplus']))}/mies.")
+    why = _why(r)
+    if why:
+        lines.append(f"Dlaczego: {why}")
+    risk = "; ".join(x for x in _texts(r.get("risk")) if x)
+    if risk:
+        lines.append(f"Uwaga: {risk}")
+    lines += [r.get("title") or "", r["url"]]
+    return "\n".join(x for x in lines if x)
+
+
+def select_offer_alerts(uniq, sent, cfg=None, today=None):
+    """[(klucze, wiadomość)]: nowe wejścia do top N i obniżki ≥ drop_pct % w top M. `sent` = klucze już wysłane
+    (tabela alerts). Czysta funkcja – bez sieci i bazy."""
+    cfg = {**notify_cfg(), **(cfg or {})}
+    today = today or datetime.now().date()
+    out = []
+    for i, r in enumerate(ranking(uniq)[:max(cfg["top_n"], cfg["drop_top_n"])]):
+        keys, reasons = [], []
+        if i < cfg["top_n"] and f"top:{r['id']}" not in sent:
+            keys.append(f"top:{r['id']}")
+            reasons.append(f"🏠 Nowa w Twoim top {cfg['top_n']} (#{i + 1})")
+        h = [p for p in (r.get("history") or []) if p[1]]
+        if i < cfg["drop_top_n"] and len(h) >= 2:
+            prev, (day, cur) = h[-2][1], h[-1]
+            try:
+                recent = (today - datetime.strptime(str(day)[:10], "%Y-%m-%d").date()).days <= cfg["drop_days"]
+            except ValueError:
+                recent = False
+            pct = (prev - cur) / prev * 100
+            k = f"drop:{r['id']}:{round(cur)}"
+            if pct >= cfg["drop_pct"] and recent and k not in sent:
+                keys.append(k)
+                reasons.append(f"📉 Obniżka najmu o {pct:.0f}%: {_zl(prev)} → {_zl(cur)} (#{i + 1} w rankingu)")
+        if keys:
+            out.append((keys, offer_message(r, reasons)))
+    return out
+
+
+def select_health_alerts(health, sent):
+    """[(klucze_dodać, klucze_usunąć, wiadomość)]: alarm raz, gdy źródło przechodzi w „fail”, i raz, gdy wróci."""
+    out = []
+    for src, h in health.items():
+        k, name = f"health:{src}", SOURCE_NAMES.get(src, src)
+        if h["status"] == "fail" and k not in sent:
+            out.append(([k], [], f"⚠️ Źródło {name} nie działa: {h['msg']}. Ostatnio OK: {h.get('last_ok') or 'nigdy'}"))
+        elif h["status"] != "fail" and k in sent:
+            out.append(([], [k], f"✅ Źródło {name} znowu działa ({h['count']} ofert)"))
+    return out
+
+
+def telegram_send(token, chat, text):
+    data = urllib.parse.urlencode({"chat_id": chat, "text": text[:4000], "disable_web_page_preview": "true"}).encode()
+    try:
+        urllib.request.urlopen(f"https://api.telegram.org/bot{token}/sendMessage", data, timeout=20).read()
+        return True
+    except (urllib.error.URLError, TimeoutError) as e:
+        print("  ! Telegram:", getattr(e, "code", "") or type(e).__name__)  # bez URL – zawiera token
+        return False
+
+
+def notify(c, uniq, health=None, offers=True, send=None):
+    """Powiadomienia tylko na własny czat użytkownika (Telegram); powtórki blokuje tabela alerts."""
+    token, chat = telegram_cfg()
+    if send is None:
+        if not token or not chat:
+            print("Powiadomienia: brak TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID – pomijam")
+            return
+        send = lambda text: telegram_send(token, chat, text)
+    sent = {x[0] for x in c.execute("SELECT key FROM alerts")}
+    ts = now()
+
+    def mark(add=(), rem=()):
+        c.executemany("INSERT OR REPLACE INTO alerts VALUES(?,?,?)", [(k, ts, None) for k in add])
+        c.executemany("DELETE FROM alerts WHERE key=?", [(k,) for k in rem])
+        c.commit()
+    n = 0
+    for add, rem, text in select_health_alerts(health or {}, sent):
+        if send(text):
+            mark(add, rem)
+            n += 1
+    if offers:
+        cfg = notify_cfg()
+        if "init" not in sent:
+            # pierwsze uruchomienie z powiadomieniami: bez zalewu – zapamiętaj stan i wyślij jedno podsumowanie
+            sel = select_offer_alerts(uniq, set(), cfg)
+            text = "✅ Powiadomienia o mieszkaniach włączone. Teraz najlepsze:\n" + "\n".join(
+                f"{i + 1}. {r.get('district') or '?'} · {(r.get('area') or 0):.0f} m² · {_zl(r['total'])} – {r['url']}"
+                for i, r in enumerate(ranking(uniq)[:5]))
+            if send(text):
+                mark(["init"] + [k for keys, _ in sel for k in keys])
+                n += 1
+        else:
+            sel = select_offer_alerts(uniq, sent, cfg)
+            if len(sel) > cfg["max_messages"]:  # dużo naraz (np. po przerwie) – jedna zbiorcza wiadomość
+                short = [t.split("\n")[0] + "\n" + t.split("\n")[-1] for _, t in sel]
+                if send(f"🏠 {len(sel)} zmian w Twoim rankingu:\n\n" + "\n\n".join(short)):
+                    mark([k for keys, _ in sel for k in keys])
+                    n += 1
+            else:
+                for keys, text in sel:
+                    if send(text):
+                        mark(keys)
+                        n += 1
+    print(f"Powiadomienia: wysłano {n}")
 
 
 # ---------------------------------------------------------------- dashboard
@@ -547,7 +807,8 @@ UI_FIELDS = ["id", "source", "url", "title", "price", "admin", "admin_est", "tot
              "is_new", "no_fee", "suspect", "match", "near", "fit", "pros", "cons", "missing", "year", "lat", "lon",
              "loc_exact", "zabka_m", "gym_m", "shop_m", "free_from", "deposit", "dupes", "over_budget", "garage",
              "surplus", "worth", "parts", "to_confirm", "noise_m", "photo_ai", "scam_batch", "almost", "almost_why", "institutional", "building_type", "floors_total", "closed",
-             "garage_paid", "ac", "balcony", "furnished", "dishwasher", "washer", "lift"]
+             "garage_paid", "ac", "balcony", "furnished", "dishwasher", "washer", "lift", "history", "total_stated", "detailed",
+             "highlights", "risk"]
 SOURCE_NAMES = {"otodom": "Otodom", "olx": "OLX", "morizon": "Morizon/Gratka", "nieruchomosci-online": "Nieruchomości-online",
                 "domiporta": "Domiporta", "adresowo": "Adresowo", "lifespot": "LifeSpot", "vantage": "Vantage Rent"}
 
@@ -568,14 +829,30 @@ def report(c):
     per_source = {}
     for r in uniq:
         per_source[r["source"]] = per_source.get(r["source"], 0) + 1
+    health = compute_health([dict(x) for x in c.execute("SELECT * FROM runs")],
+                            ["otodom", "olx", *zrodla.SOURCES], cfg=health_cfg())
+    print(health_line(health))
     payload = {"ads": data, "stats": stats, "criteria": CFG["criteria"], "runs": runs, "sources": SOURCE_NAMES,
-               "per_source": per_source, "generated": datetime.now().strftime("%Y-%m-%d %H:%M")}
+               "per_source": per_source, "health": health, "stale": False,
+               "generated": datetime.now().strftime("%Y-%m-%d %H:%M")}
+    # ochrona: zepsuty skan (blokada portali, pusta baza) nie może podmienić dobrej strony na pustą
+    live = fetch_live(os.environ.get("LIVE_DATA_URL", guard_cfg()["live_url"]))  # LIVE_DATA_URL= wyłącza
+    why = degenerate_reason(payload, live)
+    if why:
+        if live and live.get("ads"):
+            print(f"  ! Nowe dane wyglądają na zepsute ({why}) – publikuję poprzednią wersję strony (stale)")
+            payload = {**live, "health": health, "stale": True, "stale_reason": why,
+                       "stale_since": live.get("stale_since") or live.get("generated"),
+                       "attempted": payload["generated"]}
+        else:
+            print(f"  ! Nowe dane wyglądają na zepsute ({why}) – brak poprzedniej wersji, publikuję mimo to")
+            payload["stale_reason"] = why
     (ROOT / "site").mkdir(exist_ok=True)
     (ROOT / "site" / "data.json").write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     (ROOT / "site" / "index.html").write_text((ROOT / "strona.html").read_text(encoding="utf-8"), encoding="utf-8")
     print(f"Strona: {ROOT / 'site'}  ({stats['total']} unikalnych mieszkań z {len(per_source)} źródeł, na stronie {len(data)}, "
           f"spełnia wszystkie warunki: {sum(1 for r in uniq if r['match'])}, brakuje 1 cechy: {sum(1 for r in uniq if r['near'])})")
-    return uniq
+    return uniq, health, bool(why)
 
 
 def main():
@@ -585,12 +862,18 @@ def main():
         quick = "--quick" in args
         sc = CFG["scraping"]
         only = args[args.index("--only") + 1] if "--only" in args else None
-        if only in (None, "otodom"):
-            print("Otodom…")
-            store(c, scrape_otodom(5 if quick else sc["otodom_max_pages"]), "otodom", not quick)
-        if only in (None, "olx"):
-            print("OLX…")
-            store(c, scrape_olx(3 if quick else sc["olx_max_pages"]), "olx", not quick)
+        mode = "quick" if quick else "full"
+        portals = [("otodom", "Otodom", lambda: scrape_otodom(5 if quick else sc["otodom_max_pages"])),
+                   ("olx", "OLX", lambda: scrape_olx(3 if quick else sc["olx_max_pages"]))]
+        for name, label, run in portals:
+            if only not in (None, name):
+                continue
+            print(f"{label}…")
+            try:
+                store(c, run(), name, not quick, mode)
+            except Exception as e:  # zmiana struktury strony / blokada – reszta źródeł działa dalej
+                print(f"  ! {name}: {type(e).__name__}: {e}")
+                log_run(c, name, 0, not quick, mode, f"błąd: {type(e).__name__}: {str(e)[:120]}")
         for name, fn in zrodla.SOURCES.items():
             if only not in (None, name):
                 continue
@@ -601,9 +884,11 @@ def main():
                 tf = timed_fetch(minutes)
                 ads = fn(tf, pages, sc["delay_seconds"])
                 # pełny skan przerwany limitem czasu nie może oznaczać reszty ofert jako zdjętych
-                store(c, ads, name, not quick and not tf.expired)
+                store(c, ads, name, not quick and not tf.expired, mode,
+                      f"{TIMEOUT_MSG} ({minutes} min)" if tf.expired else None)
             except Exception as e:  # jedno zepsute źródło nie może zatrzymać reszty
                 print(f"  ! {name}: {type(e).__name__}: {e}")
+                log_run(c, name, 0, not quick, mode, f"błąd: {type(e).__name__}: {str(e)[:120]}")
         # doczytaj szczegóły ofert, które przechodzą podstawowe filtry (cena, metraż, pokoje, piętro)
         uniq, _ = analyze(c, with_pois=False)
         crit_ = CFG["criteria"]
@@ -630,8 +915,12 @@ def main():
             row = c.execute("SELECT result, n_images FROM photo_ai WHERE id=?", (r["id"],)).fetchone()
             print("PROBKA", json.dumps({"id": r["id"], "url": r["url"], "title": r["title"], "n_images": row["n_images"] if row else 0,
                                         "result": json.loads(row["result"]) if row and row["result"] else None}, ensure_ascii=False))
-    uniq = report(c)
-    notify(c, uniq)
+    uniq, health, stale = report(c)
+    try:
+        # przy zepsutych danych tylko alarmy o źródłach – bez fałszywych „nowości” w rankingu
+        notify(c, uniq, health, offers=not stale)
+    except Exception as e:  # powiadomienia nie mogą wywrócić skanu (baza i strona są już zapisane)
+        print(f"  ! Powiadomienia: {type(e).__name__}: {e}")
 
 
 if __name__ == "__main__":
