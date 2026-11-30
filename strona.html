@@ -52,10 +52,10 @@ button{font:inherit;color:inherit}
 
 /* ---------- nagłówek */
 header{background:color-mix(in srgb,var(--card) 88%,transparent);backdrop-filter:saturate(1.4) blur(12px);-webkit-backdrop-filter:saturate(1.4) blur(12px);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:800}
-.top{display:flex;align-items:center;gap:10px;padding:12px 0 10px}
+.topbar{display:flex;align-items:center;gap:10px;padding:12px 0 10px}
 .logo{display:flex;align-items:center;gap:11px;font-weight:700;font-size:18px;letter-spacing:-.015em;min-width:0;flex:1}
 .logo i{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#14b8a6,#0f766e);display:grid;place-items:center;flex:none;box-shadow:0 2px 8px rgba(15,118,110,.35)}
-.logo>div{min-width:0}
+.logo>div{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .logo small{display:block;font-weight:400;font-size:12.5px;color:var(--soft);letter-spacing:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .btn{border:1px solid var(--line);background:var(--card);padding:8px 13px;border-radius:11px;cursor:pointer;font-size:14px;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;transition:border-color .15s,background .15s}
 .btn:hover{border-color:var(--line2)}
@@ -173,8 +173,9 @@ select,input[type=number],input[type=text],input[type=password]{font:inherit;fon
 .ph .src{position:absolute;right:10px;bottom:10px;font-size:11.5px;font-weight:600;padding:2px 7px;border-radius:6px;background:rgba(0,0,0,.6);color:#fff;z-index:2}
 .body{padding:16px 18px;display:flex;flex-direction:column;gap:7px;min-width:0}
 .row1{display:flex;align-items:flex-start;gap:12px}
-.price{font-size:23px;font-weight:750;font-weight:800;letter-spacing:-.02em;line-height:1.15}
-.price .u{font-size:14px;font-weight:500;color:var(--soft);letter-spacing:0;white-space:nowrap;margin-left:4px}
+.row1 .price{flex:1;min-width:0}
+.price{font-size:23px;font-weight:800;letter-spacing:-.02em;line-height:1.15}
+.price .u{font-size:14px;font-weight:500;color:var(--soft);letter-spacing:0;margin-left:4px}
 .price small{display:block;font-size:12.5px;font-weight:400;color:var(--soft);letter-spacing:0;margin-top:3px}
 .stated{font-size:12.5px;color:var(--soft)}
 .stated b{color:var(--ink)}
@@ -311,6 +312,8 @@ footer{border-top:1px solid var(--line);padding:16px 0 90px;font-size:12.5px;col
   #mapbox{position:relative;top:0;height:calc(100dvh - var(--hdr) - 150px);min-height:360px;display:none}
   body.mapview #mapbox{display:block}
   body.mapview .list{display:none}
+  body.mapview #hint,body.mapview #newbar,body.mapview #srcwarn{display:none}
+  body.mapview #mapbox{height:calc(100dvh - var(--hdr) - 110px)}
   #viewFab{display:inline-flex;position:fixed;z-index:840;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);border:0;background:var(--ink);color:var(--on-ink);border-radius:999px;padding:11px 20px;font-weight:600;font-size:14.5px;box-shadow:var(--shadow-lg);gap:8px;align-items:center;cursor:pointer}
   body.has-cmp #viewFab{bottom:calc(74px + env(safe-area-inset-bottom))}
   body.tab-rate #viewFab{display:none}
@@ -318,11 +321,11 @@ footer{border-top:1px solid var(--line);padding:16px 0 90px;font-size:12.5px;col
 @media (max-width:720px){
   :root{--hdr:106px}
   .wrap{padding:0 14px}
-  .top{padding:10px 0 8px}
-  .logo{font-size:16.5px}
+  .topbar{padding:10px 0 8px}
+  .logo{font-size:16px}
   .logo i{width:30px;height:30px}
-  .top .btn .t{display:none}
-  .top .btn{padding:0;width:38px;height:38px;justify-content:center}
+  .topbar .btn .t{display:none}
+  .topbar .btn{padding:0;width:38px;height:38px;justify-content:center}
   .card{grid-template-columns:1fr}
   .ph{min-height:200px}
   .price{font-size:21px}
@@ -346,6 +349,10 @@ footer{border-top:1px solid var(--line);padding:16px 0 90px;font-size:12.5px;col
   .rbtns{grid-template-columns:repeat(2,1fr)}
   .rate .ph{min-height:260px}
   .dlg{padding:18px 16px}
+  table.cmp{min-width:0;font-size:13px}
+  table.cmp th{width:88px;min-width:88px;padding:6px}
+  table.cmp td{min-width:136px;padding:6px 8px}
+  table.cmp .cimg{height:80px}
   #cmpTray{left:12px;right:12px;transform:none;bottom:calc(12px + env(safe-area-inset-bottom));justify-content:space-between}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
@@ -354,7 +361,7 @@ footer{border-top:1px solid var(--line);padding:16px 0 90px;font-size:12.5px;col
 <body>
 <header id="hdr">
   <div class="wrap">
-    <div class="top">
+    <div class="topbar">
       <div class="logo"><i aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 3l9 8"/><path d="M5 10v10h14V10"/></svg></i><div>Mieszkanie w Warszawie<small id="sub">Wczytuję…</small></div></div>
       <button class="btn" id="btnTheme" aria-label="Motyw"><span aria-hidden="true" id="themeIco">◐</span></button>
       <button class="btn" id="btnHelp" aria-label="Jak czytać wyniki"><span aria-hidden="true">?</span> <span class="t">Jak to czytać</span></button>
@@ -459,7 +466,7 @@ footer{border-top:1px solid var(--line);padding:16px 0 90px;font-size:12.5px;col
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const safeUrl = u => typeof u === "string" && u.startsWith("https://") ? u : null;
-const zl = n => n == null ? "–" : Math.round(n).toLocaleString("pl-PL") + " zł";
+const zl = n => n == null ? "–" : Math.round(n).toLocaleString("pl-PL") + "\u00a0zł";
 const num = v => typeof v === "number" && isFinite(v);
 const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v) } catch { return d } },
@@ -659,6 +666,8 @@ function render(opts = {}) {
   const TABS = [["fit", "Dla Ciebie", c.fit], ["near", "Warte sprawdzenia", c.near], ["almost", "Tuż obok", c.almost],
                 ["mine", "Moje", c.mine], ["rate", "⭐ Oceń", `${c.rate}/${RATE_GOAL}`]];
   $("#tabs").innerHTML = TABS.map(([k, l, n]) => `<button class="tab" role="tab" aria-selected="${k === tab}" data-tab="${k}">${l}<b>${n}</b>${c[k + "New"] && lastVisit > 0 ? `<span class="nn" title="nowe od ostatniej wizyty">${c[k + "New"]}</span>` : ""}</button>`).join("");
+  { const tb = $("#tabs"), on = tb.querySelector('[aria-selected="true"]');  // aktywna zakładka zawsze widoczna na telefonie
+    if (on && (on.offsetLeft < tb.scrollLeft || on.offsetLeft + on.offsetWidth > tb.scrollLeft + tb.clientWidth)) tb.scrollLeft = on.offsetLeft - 16 }
   document.body.classList.toggle("tab-rate", tab === "rate");
   const hints = {
     fit: "Spełniają Twoje warunki. Na górze te, które są dla Ciebie warte najwięcej w stosunku do ceny.",
@@ -777,7 +786,7 @@ function rate(id, val) {
 }
 
 // ---------------------------------------------------------------- elementy karty
-const signed = v => (v >= 0 ? "+" : "−") + Math.abs(Math.round(v)).toLocaleString("pl-PL") + " zł";
+const signed = v => (v >= 0 ? "+" : "−") + Math.abs(Math.round(v)).toLocaleString("pl-PL") + "\u00a0zł";
 function valColor(v) {
   if (!num(v)) return "#6b7280";
   return v >= 700 ? "#047857" : v >= 0 ? "#4d7c0f" : v >= -500 ? "#b45309" : "#6b7280";
@@ -805,7 +814,7 @@ function spark(h) {
   const first = vs[0], last = vs[vs.length - 1], cls = last < first ? "pos" : last > first ? "neg" : "";
   const col = last < first ? "var(--good)" : last > first ? "var(--warn)" : "var(--faint)";
   const label = `Historia ceny najmu: ${pts.map(p => `${String(p[0] || "").slice(0, 10)} ${zl(p[1])}`).join(", ")}`;
-  return `<span class="spark" title="${esc(label)}"><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}"><polyline fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${xy.map(p => p.join(",")).join(" ")}"/><circle cx="${xy[xy.length - 1][0]}" cy="${xy[xy.length - 1][1]}" r="2.6" fill="${col}"/></svg><span class="${cls}">${zl(first)} → ${zl(last)}</span></span>`;
+  return `<span class="spark" title="${esc(label)}"><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}"><polyline fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${xy.map(p => p.join(",")).join(" ")}"/><circle cx="${xy[xy.length - 1][0]}" cy="${xy[xy.length - 1][1]}" r="2.6" fill="${col}"/></svg><span>najem:</span><span class="${cls}">${zl(first)} → ${zl(last)}</span></span>`;
 }
 const AI_LABELS = { interior: "wnętrze", brightness: "jasność", bathroom: "łazienka", wall_unit: "meblościanka" };
 function aiBox(p) {
