@@ -36,46 +36,88 @@ def flag(key, text):
     return 1 if re.search(TEXT[key], text, re.I) else 0
 
 
+def _date_or_none(y, mo, d):
+    import calendar
+    try:
+        return datetime(y, mo, min(max(d, 1), calendar.monthrange(y, mo)[1])).date().isoformat()
+    except ValueError:
+        return None
+
+
 def text_free_from(text):
     t = text.lower()
-    if re.search(r"od\s+(zaraz|teraz|dziś|dzis|już|juz|ręki|reki)|od\s+zaraz|dostępne\s+od\s+zaraz", t):
-        return datetime.now().date().isoformat()
-    m = re.search(r"(?:dostępn\w*|dostepn\w*|wolne|wprowadz\w*|najem|od)\s+(?:od\s+)?(\d{1,2})?\s*\.?\s*"
-                  r"(stycz\w*|lut\w*|mar\w*|kwie\w*|maj\w*|czerw\w*|lip\w*|sierp\w*|wrze\w*|paźdz\w*|pazdz\w*|listop\w*|grud\w*)", t)
+    today = datetime.now().date()
+    # najpierw konkretna data (pierwszeństwo przed „klucze od ręki po podpisaniu umowy”)
+    m = re.search(r"(?:dostępn\w*|dostepn\w*|wolne|wprowadz\w*|najem|od)\s+(?:od\s+)?(?:dnia\s+)?(\d{1,2})[./](\d{1,2})(?:[./](20\d\d))?\b", t)
+    if m and 1 <= int(m.group(2)) <= 12:
+        y = int(m.group(3)) if m.group(3) else (today.year if int(m.group(2)) >= today.month or today.month - int(m.group(2)) <= 3 else today.year + 1)
+        r = _date_or_none(y, int(m.group(2)), int(m.group(1)))
+        if r:
+            return r
+    m = re.search(r"od\s+(20\d\d)-(\d{2})-(\d{2})", t)
+    if m:
+        return _date_or_none(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+    # tylko pełne formy miesięcy („od marketu”, „od majowych” to nie daty)
+    m = re.search(r"(?:dostępn\w*|dostepn\w*|wolne|wprowadz\w*|najem|od)\s+(?:od\s+)?(\d{1,2})?(?:-?go)?\s*\.?\s*"
+                  r"(stycz(?:nia|eń|en)|lut(?:ego|y)|mar(?:ca|zec)|kwie(?:tnia|cień|cien)|maj(?:a)?|czerw(?:ca|iec)|lip(?:ca|iec)|"
+                  r"sierp(?:nia|ień|ien)|wrze(?:śnia|snia|sień|sien)|paźdz(?:iernika|iernik)|pazdz(?:iernika|iernik)|"
+                  r"listop(?:ada|ad)|grud(?:nia|zień|zien))\b(?:\s+(20\d\d))?", t)
     if m:
         mon = next(v for k, v in MONTHS.items() if m.group(2).startswith(k))
         day = int(m.group(1)) if m.group(1) else 1
-        today = datetime.now().date()
-        year = today.year if mon >= today.month else today.year + 1
-        try:
-            return datetime(year, mon, min(day, 28)).date().isoformat()
-        except ValueError:
-            return None
-    m = re.search(r"od\s+(\d{1,2})\.(\d{1,2})\.(20\d\d)", t)
-    if m:
-        return f"{m.group(3)}-{int(m.group(2)):02d}-{int(m.group(1)):02d}"
+        # „od listopada” napisane w listopadzie i czytane w grudniu = już dostępne (ten rok), nie listopad przyszłego roku
+        year = int(m.group(3)) if m.group(3) else (today.year if mon >= today.month or (today.month - mon) <= 3 else today.year + 1)
+        return _date_or_none(year, mon, day)
+    if re.search(r"od\s+(zaraz|teraz|dziś|dzis|już|juz|ręki|reki)|dostępne\s+od\s+zaraz", t):
+        return today.isoformat()
     return None
+
+
+def fix_free_from(ff, today=None):
+    """Poprawka zapisanych dat z błędnym przeskokiem roku: „od listopada” odczytane w grudniu jako listopad przyszłego roku."""
+    if not ff:
+        return ff
+    today = today or datetime.now().date()
+    try:
+        d = datetime.strptime(ff[:10], "%Y-%m-%d").date()
+    except ValueError:
+        return ff
+    if d.year == today.year + 1 and 0 < today.month - d.month <= 3:
+        return d.replace(year=today.year).isoformat()
+    return ff
 
 
 def text_extras(text):
     d = {k: flag(k, text) for k in TEXT}
     d["free_from"] = text_free_from(text)
-    m = re.search(r"kaucj\w*(?:\s+zwrotn\w*)?\s*(?:w\s+wysokości|wynosi|:|-|–)?\s*(\d[\d\s.]{2,7})\s*(?:zł|pln)", text, re.I)
-    d["deposit"] = float(re.sub(r"[\s.]", "", m.group(1))) if m else None
+    # „Kaucja: 5000,00 zł”, „kaucja 3500,- zł”, „Kaucja w kwocie 3000 zł”, „Kaucja 2 x czynsz, tj. 7000 zł”
+    m = re.search(r"kaucj\w*[^\n]{0,45}?(?<![\d])(\d{1,2}[ .\xa0]?\d{3})(?:[.,]\d{2}|,-)?\s*(?:zł|pln|złotych)", text, re.I)
+    d["deposit"] = float(re.sub(r"[\s.\xa0]", "", m.group(1))) if m else None
     return d
 
-NEG = r"(?:brak|bez|nie\s+ma)\s+(?:\w+\s+){0,2}"
+# przeczenie przed cechą: „brak balkonu”, „bez windy”, „nie posiada balkonu”, „nie jest klimatyzowane”;
+# słowa pomiędzy nie mogą być spójnikami ani innymi „bez …” („bez prowizji z balkonem” = balkon JEST)
+NEG = (r"(?:brak|bez|nie\s+ma|nie\s+posiada|nie\s+jest|nie\s+został\w*)\s+"
+       r"(?:(?!(?:prowizj\w*|zwierz\w*|pośredni\w*|posredni\w*|opłat\w*|kaucj\w*|z|ze|i|oraz|a|lub|ale)\b)\w+\s+){0,2}")
+# przeczenie po etykiecie (tabele portali): „Winda: nie”, „Balkon: brak”, „Miejsce parkingowe – brak”
+POST_NEG = r"\w*(?:\s+\w+)?\s*(?:[:\-–]\s*(?:nie|brak)\b|\s+brak\b)"
+# cechy, które wyglądają na obecne, a nie są
+NOT_PRESENT = {
+    "ac": r"(?:przygotowan\w*|instalacj\w*|możliwoś\w*\s+montaż\w*|mozliwos\w*\s+montaz\w*)\s+(?:\w+\s+){0,2}(?:pod\s+)?klimatyzac",
+    "furnished": r"nieumeblowan|bez\s+mebli|pust\w+\s+mieszkan",
+    "garage": r"(?:bezpłatn\w*|darmow\w*|ogólnodostępn\w*)\s+(?:\w+\s+){0,2}(?:miejsc\w*|parking\w*)\s+(?:\w+\s+){0,2}ulic|parkowanie\s+na\s+ulicy",
+}
 FEATS = {
     "balcony": r"balkon|taras|loggi|logia|logii",
     "garage": r"garaż|garaz|miejsc\w*\s+(?:postojow|parkingow|w\s+garaż|w\s+hali)|hal\w*\s+garażow|parking\w*\s+podziemn",
     "ac": r"klimatyzac|klimatyzowan|\bklima\b",
-    "furnished": r"umeblowan|w\s+pełni\s+wyposażon|w\s+pelni\s+wyposazon",
+    "furnished": r"(?<!nie)umeblowan|w\s+pełni\s+wyposażon|w\s+pelni\s+wyposazon",
     "lift": r"\bwind[aąy]\b",
 }
-PAID = re.compile(r"(?:dodatkowo\s+płatn|płatn\w*\s+(?:dodatkowo|osobno|oddzielnie)|osobno\s+płatn|za\s+dopłatą|dopłat|"
+PAID = re.compile(r"(?:możliwoś\w*\s+(?:wynajęcia|wynajmu|dokupienia|wykupienia)|dodatkowo\s+płatn|płatn\w*\s+(?:dodatkowo|osobno|oddzielnie)|osobno\s+płatn|za\s+dopłatą|dopłat|"
                   r"\+\s*\d{2,3}\s*(?:zł|pln)|za\s+\d{2,3}\s*(?:zł|pln)|koszt\w*\s+\d{2,3}\s*(?:zł|pln))", re.I)
 # kwota za garaż / miejsce postojowe przy jego wzmiance: „miejsce postojowe płatne dodatkowo 300 PLN”, „garaż +250 zł/mies.”
-GARAGE_AMOUNT = re.compile(r"(\d{2,3})(?:[,.]\d{2})?\s*(?:zł|pln|złotych)\b", re.I)
+GARAGE_AMOUNT = re.compile(r"(?<!\d)(?<!\d\s)(?<!\d\xa0)(\d{2,3})(?:[,.]\d{2})?\s*(?:zł|pln|złotych)\b", re.I)
 # stary, luźny wzorzec – łapał też daty („dostępne od 1 grudnia 2026 r.”, „remont w 2025 r.”); zostaje tylko do
 # rozpoznania i wyczyszczenia lat zapisanych nim w bazie (patrz clean_year)
 LOOSE_YEAR = re.compile(r"(?:rok\w*\s+budowy|wybudowan\w*|oddan\w*|z\s+(?:roku\s+)?|budyn\w*\s+z|w\s+)\s*(20[0-2]\d)|(20[0-2]\d)\s*(?:r\.|rok|roku)", re.I)
@@ -112,8 +154,13 @@ def ensure(c):
 def text_flag(key, text):
     """1 = jest, 0 = wyraźnie brak, None = nie wiadomo."""
     pat = FEATS[key]
-    if re.search(NEG + "(?:" + pat + ")", text, re.I):
+    np_ = NOT_PRESENT.get(key)
+    if key == "furnished" and re.search(np_, text, re.I):
         return 0
+    if re.search(NEG + "(?:" + pat + ")", text, re.I) or re.search("(?:" + pat + ")" + POST_NEG, text, re.I):
+        return 0
+    if np_:   # „przygotowanie pod klimatyzację”, „bezpłatne miejsca na ulicy” – nie liczymy jako cechy
+        text = re.sub(np_, " ", text, flags=re.I)
     return 1 if re.search(pat, text, re.I) else None
 
 
@@ -121,9 +168,12 @@ def garage_price(text):
     """Miesięczna dopłata za garaż/miejsce podana w opisie (zł) albo None."""
     for m in re.finditer(FEATS["garage"], text or "", re.I):
         win = re.split(r"[.!?;]\s|\n", text[m.end(): m.end() + 90])[0]   # tylko to samo zdanie
-        a = GARAGE_AMOUNT.search(win) or GARAGE_AMOUNT.search(text[max(0, m.start() - 40): m.start()])
-        if a and 50 <= int(a.group(1)) <= 800 and not re.search(r"kaucj|jednoraz|sprzeda|kupi", win[:a.start() + 20], re.I):
-            return int(a.group(1))
+        before = re.split(r"[.!?;]\s|\n", text[max(0, m.start() - 40): m.start()])[-1]
+        for part in (win, before):
+            for a in GARAGE_AMOUNT.finditer(part):
+                if 50 <= int(a.group(1)) <= 800 and not re.search(r"kaucj|jednoraz|sprzeda|kupi",
+                                                             re.split(r"[,;]", part[:a.start()])[-1][-15:] + part[a.end():a.end() + 12], re.I):
+                    return int(a.group(1))
     return None
 
 
@@ -133,8 +183,11 @@ INCLUDED = re.compile(r"w\s+cenie|wliczon|w\s+czynsz|gratis|bez\s+dopłat|bezpł
 
 def garage_paid(text):
     for m in re.finditer(FEATS["garage"], text, re.I):
-        win = text[max(0, m.start() - 60): m.end() + 90]
-        if PAID.search(win):
+        before = re.split(r"[.!?;]\s|\n", text[max(0, m.start() - 60): m.start()])[-1]
+        after0 = re.split(r"[.!?;]\s|\n", text[m.start(): m.end() + 90])[0]
+        if INCLUDED.search(after0[:60]):
+            continue
+        if PAID.search(before + after0):
             return 1
         after = re.split(r"[.!?;]\s|\n", text[m.end(): m.end() + 90])[0]   # „miejsce w garażu 200 zł miesięcznie”
         mm = MONTHLY.search(after)
@@ -527,6 +580,8 @@ def apply_photo_era(r):
             r["year_src"] = "zdjęcia: nowy budynek"
     elif r["year"] >= 2015 and b in ("blok_prl", "kamienica"):
         r["year_doubt"] = b
+    elif r["year"] >= 2020 and b == "lata_2000_2014":
+        r["year_doubt"] = b
 
 
 def new_building_evidence(r):
@@ -618,6 +673,7 @@ def apply(r, det, pois, crit):
         if det["floor"] is not None:
             r["floor"] = det["floor"]
         r["year_src"] = det.get("year_src") or ("ogłoszenie" if det["year"] else None)
+        r["free_from"] = fix_free_from(r.get("free_from"))
         lat, lon = det["lat"], det["lon"]
         r["loc_exact"] = bool(det["exact"])
         text = det["desc"] or r["desc"] or ""
@@ -877,9 +933,12 @@ def value_model(r, crit, W):
     approx = src not in (None, "ogłoszenie")
     sfx = f" ({src})" if y and approx else ""
     if r.get("year_doubt"):
-        add(W.get("year_doubt", -500), f"Rok budowy {y} wątpliwy – na zdjęciach wygląda na "
-            + ("blok z PRL" if r["year_doubt"] == "blok_prl" else "kamienicę") + ", sprawdź")
-    if y and crit.get("min_year", 0) <= y < W.get("year_soft_until", 0):
+        look = {"blok_prl": "blok z PRL", "kamienica": "kamienicę", "lata_2000_2014": "budynek z lat 2000–2014"}[r["year_doubt"]]
+        # rok z ogłoszenia nie zgadza się ze zdjęciami: bez premii za rok, kara jak za nieznany rok
+        add(W.get("year_doubt", -500) if r["year_doubt"] != "lata_2000_2014" else W["year_unknown"],
+            f"Rok budowy {y} wątpliwy – na zdjęciach wygląda na {look}, sprawdź")
+        y = None
+    elif y and crit.get("min_year", 0) <= y < W.get("year_soft_until", 0):
         add(W.get("year_soft", 0), f"Budynek z {y} r. (trochę starszy){sfx}")
     elif y and y >= W["year_from"]:
         add((y - W["year_from"]) * W["year_per"], f"Budynek z {y} r.{sfx}")
@@ -887,7 +946,7 @@ def value_model(r, crit, W):
         add(W["year_2000s"], f"Budynek z {y} r. (starszy){sfx}")
     elif y:
         add(W["year_old"], f"Stary budynek ({y} r.){sfx}")
-    else:
+    elif not r.get("year_doubt"):
         add(W.get("year_unknown_modern", W["year_unknown"]) if modern_photos else W["year_unknown"],
             "Ogłoszenie nie podaje roku budowy" + (f" ({src})" if new_building_evidence(r) else
                                                    " (zdjęcia: nowoczesne wnętrze)" if modern_photos else ""))
@@ -912,7 +971,7 @@ def value_model(r, crit, W):
     elif f is not None and 6 <= f < 99:
         add(W["floor_high"], f"Wysoko ({f}. piętro)")
     # lokalizacja: brzeg Wisły + odległość od centrum
-    if r["district"] in RIGHT_BANK:
+    if r["district"] in RIGHT_BANK and not (in_port_praski(r) and W.get("port_praski")):
         add(W["right_bank"], f"Prawy brzeg ({r['district']})")
     if in_port_praski(r) and W.get("port_praski"):
         add(W["port_praski"], "Okolice Portu Praskiego")
@@ -982,6 +1041,13 @@ def value_model(r, crit, W):
     elif mv:
         add(0, "")
         parts.append((1, f"Dostępne od {_fmt_date(ff)} – pasuje do Twojego terminu"))
+    if stale_ad(r):
+        add(W.get("stale_ad", -300), "Stare ogłoszenie – od terminu dostępności minęło dużo czasu, mogło już zostać wynajęte")
+    # wymagane cechy, o których ogłoszenie milczy – realna szansa, że ich nie ma
+    if "garage" in crit.get("require", []) and r.get("garage") is None:
+        add(W.get("garage_unknown", 0), "Garaż / miejsce postojowe do potwierdzenia – ogłoszenie nie wspomina")
+    if "balcony" in crit.get("require", []) and r.get("balcony") is None:
+        add(W.get("balcony_unknown", 0), "Balkon do potwierdzenia – ogłoszenie nie wspomina")
     pa = r.get("photo_ai") or {}
     if r.get("ac") is None:
         if pa.get("ac") == "brak_na_zdjeciach":
@@ -998,6 +1064,7 @@ GROUPS = [  # (grupa, wzorzec opisu składnika) – do kalibracji wag z ocen uż
     ("umeblowanie", r"umeblowane"), ("wyposazenie", r"zmywarka|pralka|prysznic|wanna"),
     ("okolica", r"żabka|siłownia|pieszo"), ("prowizja", r"prowizja"), ("termin", r"dostępne|terminu"),
     ("klima", r"klim"), ("garaz_koszt", r"garaż płatny"), ("oszustwo", r"serii"),
+    ("wymagane_brak_info", r"ogłoszenie nie wspomina"),
 ]
 
 
@@ -1019,8 +1086,13 @@ def apply_value(r, crit, W):
                       "Jedno z serii tanich ogłoszeń prywatnych dodanych w 45 min – "
                       + ("typowy schemat oszustwa" if big else "możliwe oszustwo, sprawdź ostrożnie")))
     bonus = sum(v for v, _ in parts)
-    r["worth"] = round(W["baseline"] + bonus, -1)
-    r["surplus"] = round(r["worth"] - r["total"], -1)
+    # cena: w budżecie liczy się słabiej (Twoje oceny: tańsze ≠ lepsze), każda złotówka ponad budżet – w pełni
+    B = crit.get("max_total_pln") or W["baseline"]
+    pw = W.get("price_weight_under_budget", 1.0)
+    t = r["total"]
+    cost = B + pw * (t - B) if t < B else t
+    r["surplus"] = round(W["baseline"] + bonus - cost, -1)
+    r["worth"] = round(t + r["surplus"], -1)
     r["parts"] = sorted(parts, key=lambda p: -abs(p[0]))
     r["pros"] = [f"{t} (+{v} zł)" if v > 1 else t for v, t in r["parts"] if v > 0 and t]
     r["cons"] = [f"{t} ({v} zł)" for v, t in r["parts"] if v < 0 and t]
@@ -1135,6 +1207,9 @@ def assess_risk(r):
             sig.append((pts, txt))
     if (r.get("photo_ai") or {}).get("renders_only"):
         sig.append((1, "Same wizualizacje zamiast prawdziwych zdjęć"))
+    st = stale_ad(r)
+    if st:
+        sig.append((1, st.split(" – ")[0] + " – może być nieaktualne"))
     dup = r.get("_photo_dup")
     if dup:
         sig.append((2 if dup.get("conflict") else 1,
@@ -1143,6 +1218,21 @@ def assess_risk(r):
     level = "high" if score >= 4 else "mid" if score >= 2 else "low"
     r["risk"] = {"level": level, "reasons": [t for _, t in sorted(sig, key=lambda s: -s[0])]}
     return r["risk"]
+
+
+def stale_ad(r, today=None):
+    """Stare ogłoszenie z minionym terminem dostępności (np. wystawione 05.2025, „wolne od 31.10.2025”) – często
+    już wynajęte albo przynęta. Zwraca opis albo None."""
+    today = today or datetime.now().date()
+    try:
+        created = datetime.fromisoformat((r.get("created") or "")[:10]).date()
+        ff = datetime.fromisoformat((r.get("free_from") or "")[:10]).date()
+    except ValueError:
+        return None
+    if (today - created).days > 150 and (today - ff).days > 45:
+        return (f"Ogłoszenie wystawione {created.month:02d}.{created.year}, a termin „wolne od {ff.day}.{ff.month:02d}.{ff.year}” "
+                f"dawno minął – może być nieaktualne, dopytaj przed wszystkim innym")
+    return None
 
 
 _RISK_CON = "Możliwe oszustwo"
@@ -1155,7 +1245,7 @@ def _risk_to_cons(r):
     if risk.get("level") not in ("mid", "high"):
         return
     # cena i seria mają już własne zdania w minusach – tu tylko pozostałe powody
-    rest = [x for x in risk["reasons"] if not re.search(r"niższa niż|w 45 min", x)]
+    rest = [x for x in risk["reasons"] if not re.search(r"niższa niż|w 45 min|nieaktualne", x)]
     if not rest:
         return
     head = f"{_RISK_CON} ({'wysokie' if risk['level'] == 'high' else 'średnie'} ryzyko): "

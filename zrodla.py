@@ -65,7 +65,7 @@ def norm(s):
 
 # słowa, które w zwykłym tekście znaczą co innego („koło metra”, „czyste mieszkanie”, „blisko centrum”) –
 # liczą się tylko w polach lokalizacji (loose=True) i adresach URL, nie w tytułach i opisach
-AMBIGUOUS = {"kolo", "czyste", "radosc", "piaski", "filtry", "centrum", "praga", "zeran", "gorce", "rakow", "solec", "wesolej"}
+AMBIGUOUS = {"zacisze", "kolo", "czyste", "radosc", "piaski", "filtry", "centrum", "praga", "zeran", "gorce", "rakow", "solec", "wesolej"}
 
 
 def district_from(*texts, loose=False):
@@ -579,9 +579,9 @@ def detail(fetch, r):
     # pola czynszu właściwe dla portalu (na stronach są też kafelki podobnych ofert z ich własnym czynszem –
     # dlatego tylko pola z części głównej, nie „+ czynsz” z kafelków)
     if not admin and r["source"] == "adresowo":
-        admin = re.search(r"\+\s*opłaty\s+([\d\s]{2,6})\s*zł", page) or re.search(r"\bOpłaty\s*\n\s*([\d\s]{2,6})\s*zł\s*/\s*miesiąc", page)
+        admin = re.search(r"\+\s*opłaty\s+([\d\s]{2,6})(?:[.,]\d{2})?\s*(?:zł|pln|złotych)", page) or re.search(r"\bOpłaty\s*\n\s*([\d\s]{2,6})(?:[.,]\d{2})?\s*(?:zł|pln|złotych)\s*/\s*miesiąc", page)
     if not admin and r["source"] == "nieruchomosci-online":
-        admin = re.search(r"Opłaty uzupełniające\s*:?\s*([\d\s]{2,6})\s*zł", page)
+        admin = re.search(r"Opłaty uzupełniające\s*:?\s*([\d\s]{2,6})(?:[.,]\d{2})?\s*(?:zł|pln|złotych)", page)
     if not admin and r["source"] == "domiporta":
         m = re.search(r'features__item_name">\s*Czynsz[^<]*</span>(.{0,200}?)</span>', t, re.S)
         admin = re.search(r"(\d[\d\s]{1,6})\s*zł", strip_html(m.group(1))) if m else None

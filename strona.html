@@ -249,7 +249,7 @@ select,input[type=number],input[type=text],input[type=password]{font:inherit;fon
 .pager{display:flex;justify-content:center;padding:8px}
 
 /* ---------- ocenianie (⭐ Oceń) */
-.rate{background:var(--card);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);overflow:hidden;max-width:760px}
+.rate{background:var(--card);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);overflow:hidden;overflow:clip;max-width:760px}
 .rate .ph{min-height:340px;background-size:cover;background-position:center}
 .rate .body{padding:18px 20px}
 .rate .progress{height:6px;background:var(--chip);border-radius:3px;overflow:hidden;margin:4px 0 2px}
@@ -304,6 +304,7 @@ footer{border-top:1px solid var(--line);padding:16px 0 90px;font-size:12.5px;col
 .health .s.fail{border-color:var(--bad);color:var(--bad)}
 .health .s em{font-style:normal;color:var(--faint)}
 #tip{position:fixed;z-index:3000;max-width:300px;background:var(--ink);color:var(--on-ink);font-size:13px;line-height:1.45;padding:9px 11px;border-radius:10px;pointer-events:none;display:none;box-shadow:var(--shadow-lg)}
+.toastbtn{margin-left:8px;border:0;border-radius:999px;padding:3px 10px;font-weight:700;cursor:pointer;background:var(--brand-soft);color:var(--brand)}
 #toast{position:fixed;z-index:3000;left:50%;top:calc(var(--hdr) + 10px);transform:translateX(-50%);background:var(--ink);color:var(--on-ink);padding:9px 16px;border-radius:999px;font-size:14px;box-shadow:var(--shadow-lg);display:none;max-width:calc(100vw - 32px);text-align:center}
 #viewFab{display:none}
 
@@ -346,7 +347,7 @@ footer{border-top:1px solid var(--line);padding:16px 0 90px;font-size:12.5px;col
   .status button{flex:1;padding:8px 4px;font-size:12.5px}
   .foot .btn{flex:1;justify-content:center}
   .drv .r{grid-template-columns:minmax(0,1fr) 56px 56px}
-  .rbtns{grid-template-columns:repeat(2,1fr)}
+  .rbtns{grid-template-columns:repeat(2,1fr);position:sticky;bottom:0;z-index:5;background:var(--card);padding:8px 0;margin-left:-2px;margin-right:-2px;box-shadow:0 -8px 12px -8px rgba(0,0,0,.25)}
   .rate .ph{min-height:260px}
   .dlg{padding:18px 16px}
   table.cmp{min-width:0;font-size:13px}
@@ -397,6 +398,7 @@ footer{border-top:1px solid var(--line);padding:16px 0 90px;font-size:12.5px;col
       </details>
       <label class="sw"><input type="checkbox" id="fNoFee"> bez prowizji</label>
       <label class="sw"><input type="checkbox" id="fGarage"> z garażem</label>
+      <label class="sw"><input type="checkbox" id="fModern"> tylko nowoczesne <small>(2015+)</small></label>
       <label class="sw"><input type="checkbox" id="fSuspect"> pokaż podejrzane <small id="suspN"></small></label>
       <label class="sw"><input type="checkbox" id="onlyNew"> tylko nowe <small id="newN"></small></label>
       <button class="linkbtn" id="fReset">Wyczyść filtry</button>
@@ -471,13 +473,15 @@ footer{border-top:1px solid var(--line);padding:16px 0 90px;font-size:12.5px;col
 <script>
 "use strict";
 const $ = s => document.querySelector(s);
+// adres obrazka do CSS: tylko https, znaki mogące zamknąć url('…') zakodowane
+const cssUrl = u => { const s = safeUrl(u); return s ? "url('" + s.replace(/['"\\()\s<>]/g, c => "%" + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0")) + "')" : "" };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const safeUrl = u => typeof u === "string" && u.startsWith("https://") ? u : null;
 const zl = n => n == null ? "–" : Math.round(n).toLocaleString("pl-PL") + "\u00a0zł";
 const num = v => typeof v === "number" && isFinite(v);
 const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v) } catch { return d } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)) } catch (e) { try { toast("Nie mogę zapisać w przeglądarce (brak miejsca?) – pobierz oceny do pliku") } catch {} } },
   del(k) { try { localStorage.removeItem(k) } catch {} },
 };
 const SS = {
@@ -514,7 +518,7 @@ function nextToRate() {
   const order = [0, 1, 0, 2, 0, 1, 2];  // więcej pełnych dopasowań, ale też „prawie” i „tuż obok”
   for (let k = 0; k < tiers.length * 3; k++) {
     const t = tiers[order[(n + k) % order.length]];
-    const pool = D.ads.filter(a => t(a) && !rated(a) && a.photo).sort((x, y) => (y.surplus || 0) - (x.surplus || 0));
+    const pool = D.ads.filter(a => t(a) && !rated(a) && a.photo && !isSusp(a) && stOf(a) !== "rejected").sort((x, y) => (y.surplus || 0) - (x.surplus || 0));
     if (pool.length) return n % 4 === 3 ? pool[Math.floor(pool.length / 2)] : pool[0];
   }
   return null;
@@ -531,7 +535,7 @@ const lastVisit = (() => {
 })();
 
 // ---------------------------------------------------------------- filtry (zapamiętywane)
-const F0 = { pmin: null, pmax: null, rooms: [], dist: [], noFee: false, garage: false, suspect: false };
+const F0 = { pmin: null, pmax: null, rooms: [], dist: [], noFee: false, garage: false, suspect: false, modern: false };
 let F = (() => { const f = LS.get("filters", {}); return { ...F0, ...(f && typeof f === "object" ? f : {}) } })();
 if (!Array.isArray(F.rooms)) F.rooms = []; if (!Array.isArray(F.dist)) F.dist = [];
 let sortKey = ["fit", "cheap", "new", "ppm", "big"].includes(LS.get("sort", "fit")) ? LS.get("sort", "fit") : "fit";
@@ -566,7 +570,11 @@ document.addEventListener("scroll", hideTip, { passive: true });
 const term = (t, label) => `<span class="term" data-term="${t}" tabindex="0">${esc(label || t)}</span>`;
 
 let toastT = null;
-function toast(msg) { const t = $("#toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(toastT); toastT = setTimeout(() => t.style.display = "none", 2600) }
+function toast(msg, action, onAction) {
+  const t = $("#toast"); t.textContent = msg;
+  if (action) { const b = document.createElement("button"); b.className = "toastbtn"; b.textContent = action; b.onclick = () => { t.style.display = "none"; onAction() }; t.append(" ", b) }
+  t.style.display = "block"; clearTimeout(toastT); toastT = setTimeout(() => t.style.display = "none", action ? 6000 : 2600);
+}
 const fmtTs = iso => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleString("pl-PL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) };
 
 // ---------------------------------------------------------------- dane
@@ -599,8 +607,10 @@ async function load() {
   syncPull();
 }
 
-const isNew = a => Date.parse(a.first_seen) > lastVisit;
+const isNew = a => lastVisit > 0 && Date.parse(a.first_seen) > lastVisit;   // pierwsza wizyta: nic nie jest „nowe”
 const st = id => statuses[id]?.s || null;
+// status oferty albo tego samego mieszkania zapisanego pod innym portalem (dupes)
+const stOf = a => statuses[a.id]?.s || (a.dupes || []).map(d => d && d.id && statuses[d.id]?.s).find(Boolean) || null;
 // „bez prowizji”: wprost w ogłoszeniu, osoba prywatna (bez biura) albo najem instytucjonalny
 const noFee = a => a.no_fee === true || !a.agency || !!a.institutional;
 const ppm = a => num(a.total) && a.area ? a.total / a.area : null;
@@ -626,28 +636,37 @@ const RISK_LABEL = { high: "Wysokie ryzyko", mid: "Średnie ryzyko", low: "Niski
 
 function tierPool(t) {
   const f = t === "fit" ? a => a.match : t === "almost" ? a => a.almost : a => a.near;
-  return D.ads.filter(a => f(a) && st(a.id) !== "rejected");
+  return D.ads.filter(a => f(a) && stOf(a) !== "rejected");
 }
 function passFilters(a, ignoreNew) {
-  if (num(F.pmin) && !(num(a.total) && a.total >= F.pmin)) return false;
-  if (num(F.pmax) && !(num(a.total) && a.total <= F.pmax)) return false;
+  const lo = num(F.pmin) && num(F.pmax) ? Math.min(F.pmin, F.pmax) : F.pmin, hi = num(F.pmin) && num(F.pmax) ? Math.max(F.pmin, F.pmax) : F.pmax;
+  if (num(lo) && !(num(a.total) && a.total >= lo)) return false;
+  if (num(hi) && !(num(a.total) && a.total <= hi)) return false;
   if (F.rooms.length && !F.rooms.includes(roomKey(a))) return false;
   if (F.dist.length && !F.dist.includes(a.district || "?")) return false;
   if (F.noFee && !noFee(a)) return false;
   if (F.garage && a.garage !== 1) return false;
+  if (F.modern && !isModern(a)) return false;
   if (!F.suspect && isSusp(a)) return false;
   if (!ignoreNew && $("#onlyNew").checked && !isNew(a)) return false;
   return true;
 }
+// nowoczesne = budynek 2015+ albo (bez roku) nowy budynek / nowoczesne wnętrze na zdjęciach
+const MODERN_IN = ["luksusowe", "nowoczesne", "designerskie"];
+const isModern = a => (num(a.year) && a.year >= 2015) || (!a.year && (a.photo_ai?.building === "nowy_po_2015" || MODERN_IN.includes(a.photo_ai?.interior)));
 const roomKey = a => !a.rooms ? "?" : a.rooms >= 4 ? "4+" : String(a.rooms);
 
 function pool() {
   const byId = new Map(D.ads.map(a => [a.id, a]));
+  for (const a of D.ads) for (const d of a.dupes || []) if (d && d.id && !byId.has(d.id)) byId.set(d.id, a);
   if (tab === "mine") {
-    const out = [];
+    const out = [], seen = new Set();
     for (const [id, v] of Object.entries(statuses)) {
-      if (!v.s) continue;
-      out.push(byId.get(id) || { ...v.snap, id, gone: true, pros: [], cons: ["Tej oferty nie ma już w serwisach – pewnie wynajęta"], missing: [] });
+      if (!v || !v.s || id.startsWith("r:")) continue;
+      const a = byId.get(id);
+      if (a) { if (!seen.has(a.id)) { seen.add(a.id); out.push(a) } continue }
+      out.push({ ...v.snap, id, gone: true, pros: [], missing: [],
+        cons: ["Nie ma jej już na liście – wynajęta, zdjęta albo przestała spełniać warunki (np. podniesiona cena). Sprawdź link."] });
     }
     return out;
   }
@@ -665,7 +684,7 @@ function counts() {
   }
   return c;
 }
-const activeFilters = () => [num(F.pmin) || num(F.pmax), F.rooms.length, F.dist.length, F.noFee, F.garage, F.suspect, $("#onlyNew").checked].filter(Boolean).length;
+const activeFilters = () => [num(F.pmin) || num(F.pmax), F.rooms.length, F.dist.length, F.noFee, F.garage, F.modern, F.suspect, $("#onlyNew").checked].filter(Boolean).length;
 
 const SORTS = {
   fit: a => -(a.surplus ?? -1e9), new: a => -(Date.parse(a.created || a.first_seen) || 0), cheap: a => a.total || 1e9,
@@ -698,7 +717,7 @@ function render(opts = {}) {
   let r = pool();
   const key = SORTS[sortKey] || SORTS.fit;
   const order = { viewing: 0, wrote: 1, saved: 2, rejected: 3 };
-  r.sort((a, b) => tab === "mine" ? (order[st(a.id)] - order[st(b.id)]) || key(a) - key(b) : key(a) - key(b));
+  r.sort((a, b) => tab === "mine" ? (order[stOf(a) || st(a.id)] - order[stOf(b) || st(b.id)]) || key(a) - key(b) : key(a) - key(b));
   curRows = r;
   const all = tab === "mine" ? r.length : c[tab + "All"];
   const hidden = all - r.length;
@@ -746,7 +765,7 @@ function initFilters() {
   $("#pmin").value = num(F.pmin) ? F.pmin : ""; $("#pmax").value = num(F.pmax) ? F.pmax : "";
   const tot = D.ads.map(a => a.total).filter(num);
   if (tot.length) { $("#pmin").placeholder = "od " + Math.floor(Math.min(...tot) / 100) * 100; $("#pmax").placeholder = "do " + Math.ceil(Math.max(...tot) / 100) * 100 }
-  $("#fNoFee").checked = !!F.noFee; $("#fGarage").checked = !!F.garage; $("#fSuspect").checked = !!F.suspect;
+  $("#fNoFee").checked = !!F.noFee; $("#fGarage").checked = !!F.garage; $("#fModern").checked = !!F.modern; $("#fSuspect").checked = !!F.suspect;
   $("#sort").value = sortKey;
   distSummary();
 }
@@ -770,7 +789,7 @@ function renderRate(done) {
     a.floor != null && (a.floor === 0 ? "parter" : `${a.floor}. piętro`), a.year && `budynek ${a.year}`].filter(Boolean);
   const pct = Math.min(100, Math.round(done / RATE_GOAL * 100));
   $("#list").innerHTML = `<div class="rate">
-    <a class="ph" ${url ? `href="${esc(url)}" target="_blank" rel="noopener"` : ""} style="${photo ? `background-image:url('${esc(photo)}')` : ""}" aria-label="Zdjęcia oferty (otwiera ogłoszenie)"><div class="tags"><span class="tag">kliknij, by zobaczyć wszystkie zdjęcia ↗</span></div></a>
+    <a class="ph" ${url ? `href="${esc(url)}" target="_blank" rel="noopener"` : ""} style="${photo ? `background-image:${esc(cssUrl(photo))}` : ""}" aria-label="Zdjęcia oferty (otwiera ogłoszenie)"><div class="tags"><span class="tag">kliknij, by zobaczyć wszystkie zdjęcia ↗</span></div></a>
     <div class="body">
       <div class="sync">Runda: ${done} z ${RATE_GOAL} · najpierw najlepsze wg bieżącego rankingu</div><div class="progress"><i style="width:${pct}%"></i></div>
       <div class="price">${zl(a.total)} <span class="u">/ mies. ze wszystkim</span></div>
@@ -790,8 +809,9 @@ function renderRate(done) {
       </div>
       <div style="display:flex;justify-content:space-between;margin-top:10px;gap:10px;flex-wrap:wrap"><button class="more" data-rate="skip" data-id="${esc(a.id)}">Pomiń (nie umiem ocenić)</button>
       ${url ? `<a class="open-ad" href="${esc(url)}" target="_blank" rel="noopener">Otwórz ogłoszenie ↗</a>` : ""}</div>
-      ${(a.dupes || []).length ? `<div class="sync" style="margin-top:6px">Też na: ${a.dupes.map(d => `<a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.source)} ↗</a>`).join(" · ")}</div>` : ""}
+      ${(a.dupes || []).filter(d => safeUrl(d.url)).length ? `<div class="sync" style="margin-top:6px">Też na: ${a.dupes.filter(d => safeUrl(d.url)).map(d => `<a href="${esc(safeUrl(d.url))}" target="_blank" rel="noopener">${esc(d.source)} ↗</a>`).join(" · ")}</div>` : ""}
     </div></div>`;
+  if (map) map._fitted = false;   // mapa ma pokazać każdą kolejną ofertę
   drawMap([a]);
 }
 function rate(id, val) {
@@ -802,6 +822,7 @@ function rate(id, val) {
   rateWhy = new Set();
   LS.set("statuses", statuses);
   render(); syncPushSoon();
+  if (val !== "skip") toast("Zapisano ocenę", "Cofnij", () => { delete statuses["r:" + id]; LS.set("statuses", statuses); render(); syncPushSoon() });
 }
 
 // ---------------------------------------------------------------- elementy karty
@@ -811,8 +832,9 @@ function valColor(v) {
   return v >= 700 ? "#047857" : v >= 0 ? "#4d7c0f" : v >= -500 ? "#b45309" : "#6b7280";
 }
 function drivers(a) {
-  const ps = (a.parts || []).filter(p => Array.isArray(p) && num(p[0]) && p[1] && Math.abs(p[0]) > 1)
-    .sort((x, y) => Math.abs(y[0]) - Math.abs(x[0])).slice(0, 3);
+  const all = (a.parts || []).filter(p => Array.isArray(p) && num(p[0]) && p[1] && Math.abs(p[0]) > 1);
+  // 2 największe plusy i 2 największe minusy – żeby jeden duży minus nie zasłonił, za co oferta jest ceniona
+  const ps = [...all.filter(p => p[0] > 0).sort((x, y) => y[0] - x[0]).slice(0, 2), ...all.filter(p => p[0] < 0).sort((x, y) => x[0] - y[0]).slice(0, 2)];
   if (!ps.length) return "";
   const mx = Math.max(...ps.map(p => Math.abs(p[0])));
   const head = num(a.surplus) && a.surplus >= 0 ? "Dlaczego jest wysoko" : "Co najbardziej waży na ocenie";
@@ -821,6 +843,9 @@ function drivers(a) {
 function toConfirm(a) {
   const items = [...new Set([...(a.to_confirm || []), ...(a.missing || [])].filter(x => typeof x === "string" && x))];
   if (a.admin_est != null) items.push("czynsz administracyjny");
+  if (!a.year) items.push("rok budowy");
+  if (a.ac == null && a.photo_ai && a.photo_ai.ac === "brak_na_zdjeciach") { const i = items.indexOf("klima"); if (i >= 0) items.splice(i, 1); items.push("klima (nie widać na zdjęciach)") }
+  if (a.loc_exact === false) items.push("dokładny adres");
   if (!items.length) return "";
   return `<div class="confirm"><span class="k">Do potwierdzenia:</span>${items.map(x => `<span class="c">${esc(x)}</span>`).join("")}</div>`;
 }
@@ -848,7 +873,7 @@ function aiBox(p) {
 
 function card(a) {
   const url = safeUrl(a.url), photo = safeUrl(a.photo);
-  const s = st(a.id);
+  const s = stOf(a);
   const pm = ppm(a);
   const facts = [a.area && `${String(a.area).replace(".", ",")} m²`, a.rooms && `${a.rooms} ${a.rooms === 1 ? "pokój" : "pokoje"}`,
     a.floor != null && (a.floor === 0 ? "parter" : a.floor === 99 ? "poddasze" : `${a.floor}. piętro`), a.year && `budynek ${a.year}`,
@@ -857,7 +882,7 @@ function card(a) {
   const breakdown = a.admin_est != null ? `${zl(a.price)} najmu + ok. ${zl(a.admin_est)} ${term("czynsz administracyjny", "czynszu")} (szacunek)`
     : a.admin ? `${zl(a.price)} najmu + ${zl(a.admin)} ${term("czynsz administracyjny", "czynszu")}` : a.price ? "w cenie wszystkie stałe opłaty" : "";
   const dl = [
-    ["Dostępne od", a.free_from], [term("kaucja", "Kaucja"), a.deposit && zl(a.deposit)],
+    ["Dostępne od", a.free_from && esc(a.free_from)], [term("kaucja", "Kaucja"), a.deposit && zl(a.deposit)],
     ["Garaż", a.garage === 1 ? (a.garage_paid ? "tak, płatny osobno" : "tak") : a.garage === 0 ? "nie" : "brak informacji"],
     ["Klimatyzacja", a.ac === 1 ? (a.photo_ai && a.photo_ai.ac === "widoczna" ? `tak – widać na zdjęciach${a.photo_ai.ac_evidence ? ` (${esc(a.photo_ai.ac_evidence)})` : ""}` : "tak") : a.ac === 0 ? "nie" : (a.photo_ai && a.photo_ai.ac === "brak_na_zdjeciach" ? "nie widać na zdjęciach" : "brak informacji")],
     ["Biurko 160×80", a.photo_ai && {tak_w_salonie: "zmieści się w salonie", tak_w_sypialni: "zmieści się w sypialni", ciasno: "ciasno", nie: "raczej się nie zmieści", nie_wiadomo: null}[a.photo_ai.desk]],
@@ -881,7 +906,7 @@ function card(a) {
   const drv = drivers(a);
   const fallbackWhy = drv ? "" : `<div class="why">${(a.pros || []).slice(0, 3).map(x => `<div class="p">${esc(x)}</div>`).join("")}${(a.cons || []).slice(0, 2).map(x => `<div class="c">${esc(x)}</div>`).join("")}</div>`;
   const rid = "rk-" + esc(a.id).replace(/[^a-zA-Z0-9_-]/g, "_");
-  const riskHtml = risk ? `<div><button class="riskb ${risk.level}" data-risk="${rid}" aria-expanded="false" aria-controls="${rid}" title="${esc(risk.reasons.join(" "))}">${risk.level === "low" ? "✓" : "⚠"} ${RISK_LABEL[risk.level]}${risk.reasons.length ? " ▾" : ""}</button>
+  const riskHtml = risk && risk.level !== "low" ? `<div><button class="riskb ${risk.level}" data-risk="${rid}" aria-expanded="false" aria-controls="${rid}" title="${esc(risk.reasons.join(" "))}">${risk.level === "low" ? "✓" : "⚠"} ${RISK_LABEL[risk.level]}${risk.reasons.length ? " ▾" : ""}</button>
     ${risk.reasons.length ? `<ul class="riskr ${risk.level}" id="${rid}">${risk.reasons.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</div>` : "";
   const sk = spark(a.history);
   const meta = [sk, also.length && `<span class="dupes">Też na: ${also.join("")}</span>`, a.first_seen && `<span>wykryte ${esc(fmtTs(a.first_seen))}</span>`].filter(Boolean);
@@ -975,7 +1000,7 @@ function fitMap() {
 const shortPrice = t => num(t) ? (Math.round(t / 100) / 10).toLocaleString("pl-PL") + " tys." : "?";
 function popupHtml(a) {
   const photo = safeUrl(a.photo), url = safeUrl(a.url), sp = a.surplus;
-  return `<div class="pop">${photo ? `<div class="pimg" style="background-image:url('${esc(photo)}')"></div>` : ""}<div class="pb">
+  return `<div class="pop">${photo ? `<div class="pimg" style="background-image:${esc(cssUrl(photo))}"></div>` : ""}<div class="pb">
     ${num(sp) ? `<span class="pv" style="background:${valColor(sp)};color:#fff">${esc(signed(sp))}</span>` : ""}
     <div class="pp">${esc(zl(a.total))}<span style="font-weight:400;font-size:12px;color:var(--soft)"> /mies.</span></div>
     <div class="pf">${esc([a.area && a.area + " m²", a.rooms && a.rooms + " pok.", a.district].filter(Boolean).join(" · "))}</div>
@@ -989,7 +1014,7 @@ function drawMap(rows) {
   const pts = [], ms = [];
   for (const a of rows.slice(0, 400)) {
     if (!a.lat || !a.lon) continue;
-    const s = st(a.id);
+    const s = stOf(a);
     const icon = L.divIcon({ className: "pinwrap", iconSize: [0, 0], html: `<div class="pin ${a.loc_exact ? "" : "ap"} ${s ? "st-" + s : ""}" style="--c:${valColor(a.surplus)}">${a.loc_exact ? "" : "≈ "}${esc(shortPrice(a.total))}</div>` });
     const m = L.marker([a.lat, a.lon], { icon, adId: a.id, surplus: a.surplus, title: `${zl(a.total)} – ${a.title || ""}`.slice(0, 90), riseOnHover: true });
     m.bindPopup(popupHtml(a), { maxWidth: 260, minWidth: 250, autoPanPadding: [20, 20] });
@@ -1053,7 +1078,7 @@ function renderTray() {
   t.classList.toggle("on", on); document.body.classList.toggle("has-cmp", on);
   if (!on) return;
   $("#cmpTxt").textContent = `Porównanie: ${ads.length}/3`;
-  $("#cmpThumbs").innerHTML = ads.map(a => `<i style="${safeUrl(a.photo) ? `background-image:url('${esc(a.photo)}')` : ""}"></i>`).join("");
+  $("#cmpThumbs").innerHTML = ads.map(a => `<i style="${safeUrl(a.photo) ? `background-image:${esc(cssUrl(a.photo))}` : ""}"></i>`).join("");
   $("#cmpOpen").disabled = ads.length < 2;
   $("#cmpOpen").textContent = ads.length < 2 ? "Wybierz jeszcze 1" : "Porównaj";
 }
@@ -1063,16 +1088,16 @@ function renderCompare() {
   const topParts = (a, pos) => (a.parts || []).filter(p => num(p[0]) && (pos ? p[0] > 0 : p[0] < 0)).sort((x, y) => Math.abs(y[0]) - Math.abs(x[0])).slice(0, 3);
   // [etykieta, wartość do wyświetlenia (html), liczba do porównania, kierunek: 1 = więcej lepiej, -1 = mniej lepiej]
   const rows = [
-    ["", a => `${safeUrl(a.photo) ? `<span class="cimg" style="background-image:url('${esc(a.photo)}')"></span>` : ""}<div style="margin-top:6px;font-weight:600">${esc((a.title || "Mieszkanie").slice(0, 80))}</div><button class="linkbtn" data-cmp="${esc(a.id)}">usuń z porównania</button>`],
+    ["", a => `${safeUrl(a.photo) ? `<span class="cimg" style="background-image:${esc(cssUrl(a.photo))}"></span>` : ""}<div style="margin-top:6px;font-weight:600">${esc((a.title || "Mieszkanie").slice(0, 80))}</div><button class="linkbtn" data-cmp="${esc(a.id)}">usuń z porównania</button>`],
     ["Ze wszystkim / mies.", a => `<b>${zl(a.total)}</b>`, a => a.total, -1],
     ["Najem + czynsz", a => `${zl(a.price)} + ${a.admin_est != null ? "ok. " + zl(a.admin_est) : zl(a.admin)}`],
     ...(ads.some(a => num(a.total_stated)) ? [["Łączny koszt z ogłoszenia", a => num(a.total_stated) ? zl(a.total_stated) : "–", a => a.total_stated, -1]] : []),
     ["Wartość dla Ciebie", a => num(a.surplus) ? signed(a.surplus) : "–", a => a.surplus, 1],
     ["Metraż", a => a.area ? `${String(a.area).replace(".", ",")} m²` : "–", a => a.area, 1],
     ["zł za m²", a => ppm(a) ? `${Math.round(ppm(a))} zł` : "–", a => ppm(a), -1],
-    ["Pokoje", a => a.rooms ?? "–", a => a.rooms, 1],
-    ["Piętro", a => a.floor == null ? "–" : a.floor === 0 ? "parter" : `${a.floor}${a.floors_total ? "/" + a.floors_total : ""}`],
-    ["Budynek", a => a.year || "–", a => a.year, 1],
+    ["Pokoje", a => esc(a.rooms ?? "–"), a => a.rooms, 1],
+    ["Piętro", a => a.floor == null ? "–" : a.floor === 0 ? "parter" : esc(`${a.floor}${a.floors_total ? "/" + a.floors_total : ""}`)],
+    ["Budynek", a => esc(a.year || "–"), a => a.year, 1],
     ["Lokalizacja", a => esc([a.district, a.street].filter(Boolean).join(", ")) + (a.loc_exact ? "" : ' <span class="neg">(≈)</span>')],
     ["Garaż", a => a.garage === 1 && a.garage_paid ? "tak, płatny" : yn(a.garage)],
     ["Balkon", a => yn(a.balcony)], ["Klimatyzacja", a => a.ac == null && a.photo_ai && a.photo_ai.ac === "widoczna" ? "widać na zdjęciach" : yn(a.ac)],
@@ -1099,6 +1124,12 @@ function renderCompare() {
 }
 
 // ---------------------------------------------------------------- źródła (stan)
+function ageTxt() {
+  const t = Date.parse(String(D.generated || "").replace(" ", "T"));
+  if (!isFinite(t)) return "";
+  const h = (Date.now() - t) / 3600e3;
+  return h < 1 ? "" : ` · ${h < 48 ? Math.round(h) + " godz." : Math.round(h / 24) + " dni"} temu${h > 24 ? " – dane mogą być nieaktualne" : ""}`;
+}
 function renderHealth() {
   const H = D.health && typeof D.health === "object" ? D.health : null;
   const runs = Object.fromEntries((D.runs || []).map(r => [r.source, r]));
@@ -1115,7 +1146,7 @@ function renderHealth() {
     const name = (D.sources || {})[k] || k;
     return { k, status, html: `<span class="s ${status || ""}" title="${esc(tipTxt)}"><i aria-hidden="true"></i>${esc(name)}${count != null ? ` <em>${count}</em>` : ""}${status === "fail" ? " – nie działa" : status === "warn" ? " – uwaga" : ""}${(status === "fail" || status === "warn") && h.msg ? ` <em>(${esc(String(h.msg).slice(0, 80))})</em>` : ""}</span>` };
   });
-  $("#health").innerHTML = `<span>Źródła:</span>${items.map(x => x.html).join("")}<span style="margin-left:auto">Dane z ${esc(D.generated || "?")}</span>`;
+  $("#health").innerHTML = `<span>Źródła:</span>${items.map(x => x.html).join("")}<span style="margin-left:auto">Dane z ${esc(D.generated || "?")}${ageTxt()}</span>`;
   const bad = items.filter(x => x.status === "fail");
   $("#srcwarn").innerHTML = bad.length ? `<div class="srcwarn">⚠ ${bad.length === 1 ? "Jedno źródło nie działa" : bad.length + " źródła nie działają"}: ${esc(bad.map(x => (D.sources || {})[x.k] || x.k).join(", "))} – część ofert może być nieaktualna. <a href="#health">Szczegóły</a></div>` : "";
 }
@@ -1129,19 +1160,26 @@ function setStatus(id, s) {
   statuses[id] = { s: prev?.s === s ? null : s, t: Date.now(), snap };
   LS.set("statuses", statuses);
   render(); syncPushSoon();
+  if (statuses[id].s === "rejected") toast("Odrzucone – oferta znika z listy", "Cofnij", () => {
+    statuses[id] = { ...(prev || {}), s: prev?.s || null, t: Date.now(), snap }; LS.set("statuses", statuses); render(); syncPushSoon() });
 }
 const syncEl = () => $("#syncState");
 function syncMsg(t, cls) { const e = syncEl(); if (e) { e.textContent = t; e.className = "sync " + (cls || "") } }
 async function gh(path, opt = {}) {
   const tok = LS.get("ghToken", null); if (!tok) throw new Error("brak tokenu");
   const r = await fetch("https://api.github.com" + path, { ...opt, headers: { "Authorization": "Bearer " + tok, "Accept": "application/vnd.github+json", ...(opt.body ? { "Content-Type": "application/json" } : {}) } });
+  if (r.status === 404 && path.startsWith("/gists/") && LS.get("gistId", null)) { LS.del("gistId"); throw new Error("Gist nie istnieje – spróbuj ponownie") }
   if (!r.ok) throw new Error("GitHub " + r.status);
   return r.json();
 }
 async function findGist() {
   let id = LS.get("gistId", null); if (id) return id;
-  const list = await gh("/gists?per_page=100");
-  const g = list.find(x => x.files && x.files[GIST_FILE]);
+  let g = null;
+  for (let page = 1; page <= 5 && !g; page++) {          // szukaj na kilku stronach, żeby nie założyć drugiego Gista
+    const list = await gh(`/gists?per_page=100&page=${page}`);
+    g = list.find(x => x.files && x.files[GIST_FILE]);
+    if (list.length < 100) break;
+  }
   if (g) id = g.id;
   else id = (await gh("/gists", { method: "POST", body: JSON.stringify({ description: "Mieszkanie w Warszawie – statusy ofert", public: false, files: { [GIST_FILE]: { content: "{}" } } }) })).id;
   LS.set("gistId", id); return id;
@@ -1149,6 +1187,7 @@ async function findGist() {
 function merge(remote) {
   let changed = false;
   for (const [id, v] of Object.entries(remote || {})) {
+    if (!v || typeof v !== "object") continue;
     if (!statuses[id] || (v.t || 0) > (statuses[id].t || 0)) { statuses[id] = v; changed = true }
   }
   return changed;
@@ -1166,6 +1205,8 @@ async function syncPull() {
     syncMsg("Zsynchronizowano ✓", "ok");
   } catch (e) { syncMsg("Błąd synchronizacji: " + e.message, "err") }
 }
+// karta otwarta w tle (np. telefon): po powrocie dociągnij zmiany z drugiego urządzenia
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && D) syncPull() });
 let pushTimer = null;
 function syncPushSoon() { if (!LS.get("ghToken", null)) return; clearTimeout(pushTimer); pushTimer = setTimeout(syncPush, 1500) }
 async function syncPush() {
@@ -1187,7 +1228,7 @@ document.addEventListener("click", e => {
   const dd = $("#ddDist");
   if (dd.open && !t.closest("#ddDist")) dd.open = false;
   const tb = t.closest("[data-tab]");
-  if (tb) { tab = tb.dataset.tab; LS.set("tab", tab); limit = 40; map && (map._fitted = false); render(); scrollTo({ top: 0 }); return }
+  if (tb) { tab = tb.dataset.tab; LS.set("tab", tab); limit = 40; map && (map._fitted = false); if (tab === "rate" && document.body.classList.contains("mapview")) setView("list"); render(); scrollTo({ top: 0 }); return }
   const sb = t.closest(".status button[data-s]");
   if (sb && sb.closest(".card")) { setStatus(sb.closest(".card").dataset.id, sb.dataset.s); return }
   if (t.closest("#viewFab")) { setView(document.body.classList.contains("mapview") ? "list" : "map"); scrollTo({ top: 0 }); return }
@@ -1240,9 +1281,11 @@ const onPrice = () => { clearTimeout(priceT); priceT = setTimeout(() => { const 
 $("#pmin").addEventListener("input", onPrice); $("#pmax").addEventListener("input", onPrice);
 $("#fNoFee").addEventListener("change", e => { F.noFee = e.target.checked; filtersChanged() });
 $("#fGarage").addEventListener("change", e => { F.garage = e.target.checked; filtersChanged() });
+$("#fModern").addEventListener("change", e => { F.modern = e.target.checked; filtersChanged() });
 $("#fSuspect").addEventListener("change", e => { F.suspect = e.target.checked; filtersChanged() });
 document.addEventListener("keydown", e => {
   if (e.key === "Escape" && $("#ddDist").open) { $("#ddDist").open = false; return }
+  if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;   // Cmd+S itp. i przytrzymany klawisz nie oceniają
   if (tab !== "rate" || (e.target.closest && e.target.closest("input,textarea,select")) || document.querySelector("dialog[open]")) return;
   const map = { "1": "2", "2": "1", "3": "0", "4": "-1", "s": "skip" };
   const b = map[e.key] && document.querySelector(`.rbtns [data-rate="${map[e.key]}"], [data-rate="${map[e.key]}"]`);

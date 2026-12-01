@@ -33,24 +33,25 @@ class Year(unittest.TestCase):
         self.assertTrue(sz.basic_ok(offer(year=None), CRIT))   # brak roku – nie ukrywamy
 
     def test_2015_2016_light_penalty(self):
-        self.assertEqual(parts(offer(year=2016))["Budynek z 2016 r. (trochę starszy)"], -150)
+        self.assertEqual(parts(offer(year=2016))["Budynek z 2016 r. (trochę starszy)"], W["year_soft"])
         self.assertGreater(parts(offer(year=2020))["Budynek z 2020 r."], 0)
 
     def test_unknown_year_unless_modern_photos(self):
-        self.assertEqual(parts(offer(year=None))["Ogłoszenie nie podaje roku budowy"], -300)
+        self.assertEqual(parts(offer(year=None))["Ogłoszenie nie podaje roku budowy"], W["year_unknown"])
         p = parts(offer(year=None, photo_ai={"interior": "luksusowe"}))
         self.assertEqual(p["Ogłoszenie nie podaje roku budowy (zdjęcia: nowoczesne wnętrze)"], -50)
 
 
 class Districts(unittest.TestCase):
     def test_bonus_and_penalty(self):
-        self.assertEqual(parts(offer())["Lubiana dzielnica (Mokotów)"], 300)
+        self.assertEqual(parts(offer())["Lubiana dzielnica (Mokotów)"], W["district_bonus"]["Mokotów"])
         self.assertEqual(parts(offer(district="Bemowo"))["Mniej lubiana dzielnica (Bemowo)"], -300)
         self.assertEqual(sz.part_group("Lubiana dzielnica (Mokotów)"), "lokalizacja")
 
     def test_port_praski(self):
         p = parts(offer(district="Praga-Północ", lat=52.2490, lon=21.0330, loc_exact=True))
-        self.assertEqual(p["Okolice Portu Praskiego"], 350)
+        self.assertEqual(p["Okolice Portu Praskiego"], W["port_praski"])
+        self.assertNotIn("Prawy brzeg (Praga-Północ)", p)   # w Porcie Praskim bez kary za prawy brzeg
         p = parts(offer(district="Praga-Północ", lat=52.27, lon=21.06, loc_exact=True))
         self.assertNotIn("Okolice Portu Praskiego", p)
         self.assertIn("Okolice Portu Praskiego", parts(offer(district="Praga-Północ", title="Studio – Port Praski")))

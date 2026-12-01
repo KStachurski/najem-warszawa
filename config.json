@@ -36,13 +36,13 @@
     ],
     "value": {
       "year_soft_until": 2017,
-      "year_soft": -150,
-      "year_unknown": -300,
+      "year_soft": -100,
+      "year_unknown": -400,
       "year_unknown_modern": -50,
-      "port_praski": 350,
+      "port_praski": 450,
       "district_bonus": {
-        "Mokotów": 300,
-        "Wilanów": 300,
+        "Mokotów": 450,
+        "Wilanów": 600,
         "Śródmieście": 200,
         "Wola": 150,
         "Bemowo": -300,
@@ -50,13 +50,14 @@
         "Ursynów": -300,
         "Ursus": -300,
         "Żoliborz": -150,
-        "Praga-Południe": -150
+        "Praga-Południe": -150,
+        "Włochy": 100
       },
       "photo_values": {
         "interior": {
           "luksusowe": 900,
-          "nowoczesne": 400,
-          "zwykle": -200,
+          "nowoczesne": 500,
+          "zwykle": -300,
           "do_odswiezenia": -500,
           "zle": -800,
           "designerskie": 600,
@@ -76,7 +77,24 @@
         },
         "renders_only": -100,
         "red_flag": -100
-      }
+      },
+      "price_weight_under_budget": 0.35,
+      "two_rooms": 350,
+      "per_m2_over_30": 10,
+      "zabka_near": 30,
+      "zabka_mid": 15,
+      "gym_near": 30,
+      "gym_mid": 15,
+      "shop_near": 15,
+      "year_from": 2015,
+      "year_per": 40,
+      "per_km": -70,
+      "km_cap": -600,
+      "noise_near": -250,
+      "bath": -200,
+      "avail_late": -1500,
+      "garage_unknown": -250,
+      "balcony_unknown": -200
     },
     "min_year": 2015,
     "hide_unknown_year": true

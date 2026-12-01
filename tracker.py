@@ -30,7 +30,14 @@ FLOORS = {"CELLAR": -1, "GROUND": 0, "FIRST": 1, "SECOND": 2, "THIRD": 3, "FOURT
 ROOM_AD = re.compile(r"\bpok[oó]j\s+(w|do|dla|jedno|dwu|z)\b|\b(room|stancja|miejsce\s+w|współlokator|wspollokator)\b", re.I)
 SHORT_TERM = re.compile(r"\b(na\s+doby|doba|nocleg|krótkoterminow|krotkoterminow|apartament\s+na\s+dni|na\s+tydzień|tygodniowo)\b|"
                         r"посуточно|по\s*суткам|понедельно|подобово|щотижня|short[\s-]*term|\bdaily\b|\bweekly\b", re.I)
-NO_FEE = re.compile(r"bez\s+prowizji|bezpośrednio|bezposrednio|od\s+właściciela|od\s+wlasciciela", re.I)
+# „bezpośrednio” tylko jako sposób wynajmu („oferta bezpośrednio”, „BEZPOŚREDNIO!”, „bezpośrednio od właściciela”),
+# a nie „bezpośrednio do metra / do kuchni”
+NO_FEE = re.compile(r"bez\s+prowizji|(?:oferta|wynajem|najem|wynajmę|wynajme|ogłoszenie)\s+bezpo[śs]redni|"
+                    r"bezpo[śs]rednio\s*(?:[!:|/]|od\s+w[łl]a[śs]ciciel|-\s)|^\W*bezpo[śs]rednio\b|"
+                    r"(?<!nie\s)od\s+w[łl]a[śs]ciciela", re.I | re.M)
+# czynsz administracyjny wliczony w cenę – nie doliczaj szacunku
+ADMIN_INCLUDED = re.compile(r"czynsz\w*[^.\n]{0,40}(?:w\s+cen|wliczon)|cena\s+zawiera[^.\n]{0,30}czynsz|"
+                            r"(?:w\s+cen\w*|wliczon\w*)[^.\n]{0,20}czynsz", re.I)
 
 
 def now():
@@ -504,6 +511,15 @@ def analyze(c, with_pois=True):
         named.sort(key=len, reverse=True)
         named[0] += by_st.get(None, [])   # oferty bez ulicy dołącz do największej grupy
         split += named
+    # dwa ogłoszenia z TEGO SAMEGO portalu to dwa różne mieszkania (np. dwa lokale 40 m² po 3300 zł w jednym budynku)
+    split2 = []
+    for g in split:
+        buckets = []
+        for r in sorted(g, key=lambda r: r["first_seen"]):
+            b = next((b for b in buckets if all(x["source"] != r["source"] for x in b)), None)
+            (b.append(r) if b is not None else buckets.append([r]))
+        split2 += buckets
+    split = split2
     for g in split:
         g.sort(key=lambda r: (r["source"] != "otodom", r["first_seen"]))
         best = g[0]
@@ -569,7 +585,7 @@ def analyze(c, with_pois=True):
     admin_ppm = statistics.median(known) if known else 12
     for r in uniq:
         r["admin_est"] = None
-        if r["source"] in ALL_INCLUSIVE:
+        if r["source"] in ALL_INCLUSIVE or ((r["admin"] is None or r["admin"] < 100) and ADMIN_INCLUDED.search(f"{r['title']} {r.get('desc') or ''}")):
             r["admin"] = 0
         elif r["admin"] is None or r["admin"] < 100:
             r["admin_est"] = round(admin_ppm * r["area"] / 10) * 10
@@ -1000,7 +1016,8 @@ def main():
         # zdjęcia: oceniamy oferty, które przechodzą twarde warunki (najlepsze najpierw)
         pc = CFG.get("photos") or {}
         uniq, _ = analyze(c)
-        zdjecia.run(c, [r for r in uniq if r["basic_ok"]], fetch, pc,
+        # zdjęcia: także „prawie” (są na liście, a bez zdjęć nie wiemy nic o wnętrzu ani epoce budynku)
+        zdjecia.run(c, [r for r in uniq if r["basic_ok"] or r.get("almost")], fetch, pc,
                     pc.get("per_run_quick", 80) if quick else pc.get("per_run_full", 700))
         # czy linki do czołówki jeszcze działają (zdjęte ogłoszenie => pokaż kopię z innego portalu albo ukryj)
         try:
