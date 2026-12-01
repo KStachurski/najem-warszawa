@@ -421,12 +421,19 @@ def basic_ok(r, c):
         return False
     if r["district"] in c.get("excluded_districts", []):
         return False
+    if too_old(r, c):
+        return False
     return True
+
+
+def too_old(r, c):
+    """Budynek starszy niż criteria.min_year (rok nieznany – nie ukrywamy, tylko kara w modelu wartości)."""
+    return bool(c.get("min_year") and r.get("year") and r["year"] < c["min_year"])
 
 
 def almost_reasons(r, c):
     """Co łamie oferta, jeśli łamie co najwyżej jeden warunek (w poluzowanych granicach). None = łamie więcej / za daleko."""
-    if r["district"] in c.get("excluded_districts", []):
+    if r["district"] in c.get("excluded_districts", []) or too_old(r, c):
         return None
     if r["floor"] is not None and r["floor"] < c.get("min_floor", 0):
         return None
@@ -696,6 +703,18 @@ DEFAULT_W = {
 }
 
 
+MODERN_INTERIORS = {"luksusowe", "nowoczesne", "designerskie"}
+PORT_PRASKI = (52.2435, 52.2560, 21.0230, 21.0480)  # lat min/max, lon min/max: Okrzei, Sierakowskiego, Jagiellońska, Wybrzeże Helskie
+
+
+def in_port_praski(r):
+    lat, lon = r.get("lat"), r.get("lon")
+    if lat and lon and r.get("loc_exact", 1):
+        a, b, c_, d = PORT_PRASKI
+        return a <= lat <= b and c_ <= lon <= d
+    return bool(re.search(r"port\w* prask", (r.get("title") or "").lower()))
+
+
 def km_to_center(lat, lon):
     return dist_m(lat, lon, *CENTER) / 1000 if lat and lon else None
 
@@ -705,14 +724,18 @@ def value_model(r, crit, W):
     parts = []
     add = lambda v, txt: parts.append((round(v), txt)) if round(v) else None
     y = r.get("year")
-    if y and y >= W["year_from"]:
+    modern_photos = (r.get("photo_ai") or {}).get("interior") in MODERN_INTERIORS
+    if y and y < W.get("year_soft_until", 0):
+        add(W.get("year_soft", 0), f"Budynek z {y} r. (trochę starszy)")
+    elif y and y >= W["year_from"]:
         add((y - W["year_from"]) * W["year_per"], f"Budynek z {y} r.")
     elif y and y >= 2000:
         add(W["year_2000s"], f"Budynek z {y} r. (starszy)")
     elif y:
         add(W["year_old"], f"Stary budynek ({y} r.)")
     else:
-        add(W["year_unknown"], "Ogłoszenie nie podaje roku budowy")
+        add(W.get("year_unknown_modern", W["year_unknown"]) if modern_photos else W["year_unknown"],
+            "Ogłoszenie nie podaje roku budowy" + (" (zdjęcia: nowoczesne wnętrze)" if modern_photos else ""))
     bt = r.get("building_type")
     if bt == "apartamentowiec":
         add(W["apartamentowiec"], "Apartamentowiec")
@@ -736,6 +759,11 @@ def value_model(r, crit, W):
     # lokalizacja: brzeg Wisły + odległość od centrum
     if r["district"] in RIGHT_BANK:
         add(W["right_bank"], f"Prawy brzeg ({r['district']})")
+    if in_port_praski(r) and W.get("port_praski"):
+        add(W["port_praski"], "Okolice Portu Praskiego")
+    elif (W.get("district_bonus") or {}).get(r["district"]):
+        v = W["district_bonus"][r["district"]]
+        add(v, f"{'Lubiana' if v > 0 else 'Mniej lubiana'} dzielnica ({r['district']})")
     km = km_to_center(r.get("lat"), r.get("lon"))
     if km is not None and km > W["km_free"]:
         add(max(W["km_cap"], (km - W["km_free"]) * W["per_km"]), f"{km:.0f} km od centrum")
@@ -808,7 +836,7 @@ def value_model(r, crit, W):
 GROUPS = [  # (grupa, wzorzec opisu składnika) – do kalibracji wag z ocen użytkownika
     ("rok_budowy", r"budynek|roku? budowy"), ("typ_budynku", r"apartamentowiec|kamienica|osiedle"),
     ("instytucjonalny", r"najem instytucjonalny"), ("pokoje", r"sypialnia"), ("metraz", r"m² – więcej"), ("pietro", r"piętro|wysoko"),
-    ("lokalizacja", r"prawy brzeg|km od centrum"), ("halas", r"ruchliwa"), ("wnetrze", r"zdjęcia:|opis:|meblościanka"),
+    ("lokalizacja", r"prawy brzeg|km od centrum|dzielnica|portu praskiego"), ("halas", r"ruchliwa"), ("wnetrze", r"zdjęcia:|opis:|meblościanka"),
     ("umeblowanie", r"umeblowane"), ("wyposazenie", r"zmywarka|pralka|prysznic|wanna"),
     ("okolica", r"żabka|siłownia|pieszo"), ("prowizja", r"prowizja"), ("termin", r"dostępne|terminu"),
     ("klima", r"klim"), ("garaz_koszt", r"garaż płatny"), ("oszustwo", r"serii"),

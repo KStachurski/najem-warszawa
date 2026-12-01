@@ -22,7 +22,8 @@ EXTRA_COLS = {"status": "TEXT", "reason": "TEXT", "attempts": "INT", "first_phot
 # Część stała – idzie w prompt systemowy z cache_control (dla Haiku 5.5 minimum to 512 tokenów; razem
 # ze schematem JSON z output_config prefiks je przekracza, a jeśli nie – cache po prostu się nie zapisze).
 SYSTEM_PROMPT = """Jesteś doświadczonym agentem nieruchomości w Warszawie. Oceniasz zdjęcia jednego mieszkania na wynajem
-dla najemcy, który pracuje zdalnie przy biurku 160×80 cm, chce nowoczesnego i jasnego wnętrza, prysznica zamiast wanny,
+dla najemcy, który pracuje zdalnie przy biurku 160×80 cm, szuka nowoczesnego mieszkania o standardzie apartamentowym
+(„prawie luksus”) i jasnego wnętrza, prysznica zamiast wanny,
 nie lubi meblościanek ani mebli w stylu PRL, a klimatyzacja jest dla niego warunkiem koniecznym.
 
 Na podstawie WYŁĄCZNIE zdjęć oceń:
@@ -30,8 +31,13 @@ Na podstawie WYŁĄCZNIE zdjęć oceń:
   "brak_na_zdjeciach" gdy widać większość pomieszczeń i nigdzie jej nie ma; "nie_wiadomo" gdy zdjęć jest za mało.
   Grzejnik, wentylator ani rekuperator to nie klimatyzacja.
 - ac_evidence: krótko (do 15 słów), na którym zdjęciu i co widać – albo pusty tekst.
-- interior: standard wykończenia i mebli – "designerskie" (wyraźnie nowe, spójny projekt), "dobre" (nowoczesne, zadbane),
-  "przecietne" (czysto, ale zwyczajnie), "do_odswiezenia" (zużyte, stare meble), "zle" (zaniedbane).
+- interior: standard wykończenia i mebli. Oceniaj SUROWO – większość ofert na rynku to "zwykle".
+  "luksusowe": wnętrze jak z katalogu architekta – spójny projekt, drogie materiały (duże płyty, kamień/spiek, fornir, mosiądz/czarna
+    armatura), zabudowa na wymiar, przemyślane oświetlenie (listwy LED, lampy designerskie), nowa łazienka z prysznicem walk-in;
+  "nowoczesne": wyraźnie nowe i ładne, spójne kolory, dobre meble, ale bez wysokiej klasy materiałów i projektu na wymiar;
+  "zwykle": czyste i zadbane, ale typowe – meble z sieciówki bez pomysłu, przypadkowe dodatki, standard deweloperski, łazienka „jakaś”;
+  "do_odswiezenia": zużyte, stare meble, starsza łazienka/kuchnia; "zle": zaniedbane.
+  Jeśli wahasz się między dwiema ocenami – wybierz niższą.
 - brightness: ilość światła dziennego i wielkość okien.
 - wall_unit: czy jest meblościanka / ciężkie meble w stylu PRL.
 - bathroom: co widać w łazience.
@@ -57,7 +63,7 @@ OUTPUT_SCHEMA = {
     "properties": {
         "ac": {"type": "string", "enum": ["widoczna", "brak_na_zdjeciach", "nie_wiadomo"]},
         "ac_evidence": {"type": "string"},
-        "interior": {"type": "string", "enum": ["designerskie", "dobre", "przecietne", "do_odswiezenia", "zle"]},
+        "interior": {"type": "string", "enum": ["luksusowe", "nowoczesne", "zwykle", "do_odswiezenia", "zle"]},
         "brightness": {"type": "string", "enum": ["bardzo_jasne", "jasne", "srednie", "ciemne"]},
         "wall_unit": {"type": "boolean"},
         "bathroom": {"type": "string", "enum": ["prysznic", "wanna", "wanna_i_prysznic", "nie_widac"]},
@@ -178,7 +184,23 @@ def plan(c, candidates, cfg, limit):
             fresh.append((r, "zmienione zdjęcia"))
         elif result is None and status != "refusal" and (attempts if attempts is not None else 1) <= max_retries:
             retry.append((r, "ponowna próba"))
-    return (fresh + retry)[:limit]
+    # nowa (surowsza) skala wnętrz: przelicz wyniki ze starą skalą – tylko czołówka, najlepsi najpierw
+    rescale = []
+    for r in sorted(candidates, key=lambda r: -(r.get("surplus") or 0))[:int(cfg.get("rescale_top", 0))]:
+        p = prev.get(r["id"])
+        if p and p[1] and old_scale(p[1]) and (p[3] or 0) <= int(cfg.get("max_retries", 2)):
+            rescale.append((r, "nowa skala wnętrz"))
+    return (fresh + retry + rescale)[:limit]
+
+
+NEW_INTERIORS = {"luksusowe", "nowoczesne", "zwykle", "do_odswiezenia", "zle"}
+
+
+def old_scale(result_json):
+    try:
+        return json.loads(result_json).get("interior") not in NEW_INTERIORS
+    except (ValueError, AttributeError):
+        return False
 
 
 def save(c, r, model, nimg, res, u, status, reason, urls, attempts):
@@ -427,10 +449,11 @@ def run(c, candidates, fetch, cfg, limit, client=None):
         attempts = 0 if status == "ok" else base_attempts + 1
         if status not in ("ok", "refusal") and attempts > int(cfg.get("max_retries", 2)):
             print(f"    {r['id']}: {reason} – wyczerpany limit prób ({attempts})")
-        if status != "ok" and why == "zmienione zdjęcia" and p is not None and p[4]:
+        if status != "ok" and why in ("zmienione zdjęcia", "nowa skala wnętrz") and p is not None and p[4]:
             # nowa analiza się nie udała – zostaw poprzedni wynik, tylko zapamiętaj nowe zdjęcie
             print(f"    {r['id']}: ponowna analiza nieudana ({reason}) – zostawiam poprzedni wynik")
-            c.execute("UPDATE photo_ai SET first_photo=? WHERE id=?", (r.get("photo"), r["id"]))
+            c.execute("UPDATE photo_ai SET first_photo=?, attempts=? WHERE id=?",
+                      (r.get("photo"), attempts if why == "nowa skala wnętrz" else p[1], r["id"]))
         else:
             save(c, r, model, nimg, res, u, status, reason, urls, attempts)
         n += 1
@@ -469,7 +492,8 @@ def apply(r, res, W):
         q += pv.get("renders_only", -100)
     q += pv.get("red_flag", -100) * min(len(res["red_flags"]), 3)
     r["photo_quality"] = q
-    labels = {"designerskie": "designerskie", "dobre": "dobre", "przecietne": "przeciętne",
+    labels = {"luksusowe": "luksusowe", "nowoczesne": "nowoczesne", "zwykle": "zwykłe",
+              "designerskie": "designerskie", "dobre": "dobre", "przecietne": "przeciętne",
               "do_odswiezenia": "do odświeżenia", "zle": "zaniedbane"}
     r["photo_quality_txt"] = f"Zdjęcia: wnętrze {labels[res['interior']]}, {res['brightness'].replace('_', ' ')}" \
         + (", meblościanka" if res["wall_unit"] else "") \

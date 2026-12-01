@@ -1,0 +1,87 @@
+"""Testy profilu „nowoczesne / prawie luksus” z 01.12: rok budowy, dzielnice, Port Praski, nowa skala wnętrz (bez sieci).
+Uruchom: python -m unittest discover -s tests"""
+import json
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import szczegoly as sz  # noqa: E402
+import zdjecia  # noqa: E402
+
+CFG = json.loads((Path(__file__).resolve().parent.parent / "config.json").read_text(encoding="utf-8"))
+CRIT = CFG["criteria"]
+W = {**sz.DEFAULT_W, **CRIT["value"]}
+
+
+def offer(**kw):
+    r = {"id": "x:1", "district": "Mokotów", "rooms": 2, "area": 38, "total": 3400, "price": 3000, "floor": 3,
+         "floors_total": 6, "no_fee": 1, "deposit": 3000, "year": 2020, "lat": None, "lon": None, "title": ""}
+    r.update(kw)
+    return r
+
+
+def parts(r):
+    return {t: v for v, t in sz.value_model(r, CRIT, W)}
+
+
+class Year(unittest.TestCase):
+    def test_old_building_hidden(self):
+        self.assertFalse(sz.basic_ok(offer(year=2010), CRIT))
+        self.assertIsNone(sz.almost_reasons(offer(year=1975, total=3700), CRIT))
+        self.assertTrue(sz.basic_ok(offer(year=2015), CRIT))
+        self.assertTrue(sz.basic_ok(offer(year=None), CRIT))   # brak roku – nie ukrywamy
+
+    def test_2015_2016_light_penalty(self):
+        self.assertEqual(parts(offer(year=2016))["Budynek z 2016 r. (trochę starszy)"], -150)
+        self.assertGreater(parts(offer(year=2020))["Budynek z 2020 r."], 0)
+
+    def test_unknown_year_unless_modern_photos(self):
+        self.assertEqual(parts(offer(year=None))["Ogłoszenie nie podaje roku budowy"], -300)
+        p = parts(offer(year=None, photo_ai={"interior": "luksusowe"}))
+        self.assertEqual(p["Ogłoszenie nie podaje roku budowy (zdjęcia: nowoczesne wnętrze)"], -50)
+
+
+class Districts(unittest.TestCase):
+    def test_bonus_and_penalty(self):
+        self.assertEqual(parts(offer())["Lubiana dzielnica (Mokotów)"], 300)
+        self.assertEqual(parts(offer(district="Bemowo"))["Mniej lubiana dzielnica (Bemowo)"], -300)
+        self.assertEqual(sz.part_group("Lubiana dzielnica (Mokotów)"), "lokalizacja")
+
+    def test_port_praski(self):
+        p = parts(offer(district="Praga-Północ", lat=52.2490, lon=21.0330, loc_exact=True))
+        self.assertEqual(p["Okolice Portu Praskiego"], 350)
+        p = parts(offer(district="Praga-Północ", lat=52.27, lon=21.06, loc_exact=True))
+        self.assertNotIn("Okolice Portu Praskiego", p)
+        self.assertIn("Okolice Portu Praskiego", parts(offer(district="Praga-Północ", title="Studio – Port Praski")))
+
+
+class InteriorScale(unittest.TestCase):
+    def test_new_scale_values(self):
+        res = {"interior": "luksusowe", "brightness": "jasne", "wall_unit": False, "desk": "tak_w_salonie",
+               "renders_only": False, "red_flags": [], "ac": "nie_wiadomo", "bathroom": "prysznic"}
+        r = offer()
+        zdjecia.apply(r, res, W)
+        self.assertEqual(r["photo_quality"], 950)
+        self.assertIn("luksusowe", r["photo_quality_txt"])
+
+    def test_old_results_rescaled(self):
+        self.assertTrue(zdjecia.old_scale(json.dumps({"interior": "dobre"})))
+        self.assertFalse(zdjecia.old_scale(json.dumps({"interior": "nowoczesne"})))
+
+    def test_rescale_plan_top_only_and_retry_limit(self):
+        import sqlite3
+        c = sqlite3.connect(":memory:")
+        zdjecia.ensure(c)
+        old = json.dumps({"interior": "dobre"})
+        for i, att in [(1, 0), (2, 0), (3, 5)]:
+            c.execute("INSERT INTO photo_ai(id, result, status, attempts) VALUES(?,?,?,?)", (f"x:{i}", old, "ok", att))
+        cands = [{"id": f"x:{i}", "surplus": 1000 - i} for i in (1, 2, 3)]
+        todo = zdjecia.plan(c, cands, {"rescale_top": 1, "max_retries": 2}, 10)
+        self.assertEqual([(r["id"], why) for r, why in todo], [("x:1", "nowa skala wnętrz")])
+        todo = zdjecia.plan(c, cands, {"rescale_top": 3, "max_retries": 2}, 10)
+        self.assertEqual([r["id"] for r, _ in todo], ["x:1", "x:2"])   # x:3 – wyczerpane próby
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -34,7 +34,51 @@
     "confirm_later": [
       "ac"
     ],
-    "value": {}
+    "value": {
+      "year_soft_until": 2017,
+      "year_soft": -150,
+      "year_unknown": -300,
+      "year_unknown_modern": -50,
+      "port_praski": 350,
+      "district_bonus": {
+        "Mokotów": 300,
+        "Wilanów": 300,
+        "Śródmieście": 200,
+        "Wola": 150,
+        "Bemowo": -300,
+        "Bielany": -300,
+        "Ursynów": -300,
+        "Ursus": -300,
+        "Żoliborz": -150,
+        "Praga-Południe": -150
+      },
+      "photo_values": {
+        "interior": {
+          "luksusowe": 900,
+          "nowoczesne": 400,
+          "zwykle": -200,
+          "do_odswiezenia": -500,
+          "zle": -800,
+          "designerskie": 600,
+          "dobre": 300,
+          "przecietne": 0
+        },
+        "brightness": {
+          "bardzo_jasne": 150,
+          "jasne": 50,
+          "srednie": 0,
+          "ciemne": -250
+        },
+        "wall_unit": -300,
+        "desk": {
+          "ciasno": -150,
+          "nie": -400
+        },
+        "renders_only": -100,
+        "red_flag": -100
+      }
+    },
+    "min_year": 2015
   },
   "scraping": {
     "otodom_max_pages": 110,
@@ -86,6 +130,7 @@
     },
     "budget_usd_month": 7.0,
     "budget_usd_run": 1.5,
-    "max_retries": 2
+    "max_retries": 2,
+    "rescale_top": 300
   }
 }
