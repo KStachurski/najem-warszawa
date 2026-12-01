@@ -3,7 +3,7 @@
 Oceny są w sekretnym Gist użytkownika (plik najem-warszawa-statusy.json, klucze „r:<id>”).
 Użycie:
     python kalibracja.py                 # pobiera oceny przez `gh` i pokazuje proponowane wagi
-    python kalibracja.py --plik oceny.json
+    python kalibracja.py --plik oceny.json [--plik oceny2.json …]   # kilka plików (np. z dwóch urządzeń) – łączy, nowsza ocena wygrywa
     python kalibracja.py --zapisz        # zapisuje proponowane mnożniki do config.json (criteria.group_scale)
     python kalibracja.py --sucho         # tylko podsumowanie: ile ocen, które grupy mają ich za mało (nic nie zapisuje)
                                          # (to samo: --dry-run)
@@ -55,11 +55,17 @@ def gh_api(gh, path):
 
 
 def load_ratings(path=None):
-    if path:
-        try:
-            data = json.loads(Path(path).read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as e:
-            sys.exit(f"Nie mogę wczytać pliku z ocenami {path}: {e}")
+    paths = path if isinstance(path, list) else ([path] if path else [])
+    if paths:
+        data = {}
+        for pth in paths:
+            try:
+                d = json.loads(Path(pth).read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as e:
+                sys.exit(f"Nie mogę wczytać pliku z ocenami {pth}: {e}")
+            for k, v in d.items():   # to samo mieszkanie ocenione na dwóch urządzeniach – nowsza ocena
+                if isinstance(v, dict) and (k not in data or (v.get("t") or 0) > (data[k].get("t") or 0)):
+                    data[k] = v
     else:
         gh = find_gh()
         if not gh:
@@ -157,6 +163,49 @@ def concordance(ratings, theta, groups):
     return ok / tot if tot else float("nan")
 
 
+# sekcje z karty oceny → grupy składników modelu, które za nie odpowiadają
+SECTIONS = {"lok": ("Lokalizacja", ["lokalizacja", "okolica", "halas"]), "bud": ("Budynek", ["rok_budowy", "typ_budynku"]),
+            "wne": ("Wnętrze", ["wnetrze", "umeblowanie"]), "kl": ("Kuchnia i łazienka", ["wyposazenie"]),
+            "ukl": ("Układ", ["pokoje", "metraz", "pietro"]), "cena": ("Cena za to, co dostajesz", [])}
+
+
+def section_report(ratings, groups):
+    """Dla każdej sekcji: czy składniki modelu z tej grupy idą w parze z Twoją oceną sekcji (👎 −1 / 😐 0 / 👍 1)."""
+    rows = [v for v in ratings if isinstance(v.get("sec"), dict) and v["sec"]]
+    if not rows:
+        return
+    print(f"\nOceny części ({len(rows)} mieszkań z ocenami sekcji):")
+    print(f"{'sekcja':26} {'ocen':>4}  {'zgodność':>8}   co z tego wynika")
+    for key, (name, gs) in SECTIONS.items():
+        pts = []
+        for v in rows:
+            s = v["sec"].get(key)
+            if s is None:
+                continue
+            x = features(v, groups)
+            # „cena za to, co dostajesz” = wartość wg modelu względem ceny; pozostałe – suma składników ich grup
+            val = sum(x.values()) - v["snap"]["total"] if key == "cena" else sum(x.get(g, 0) for g in gs)
+            pts.append((val, s))
+        if len(pts) < 5:
+            print(f"{name:26} {len(pts):>4}  {'–':>8}   za mało ocen (min. 5)")
+            continue
+        ok = tot = 0
+        for a, sa in pts:
+            for b, sb in pts:
+                if sa > sb:
+                    tot += 1
+                    ok += (a > b) + 0.5 * (a == b)
+        c = ok / tot if tot else float("nan")
+        up = [a for a, s in pts if s > 0]
+        dn = [a for a, s in pts if s < 0]
+        gap = (sum(up) / len(up) - sum(dn) / len(dn)) if up and dn else None
+        msg = ("model dobrze to rozpoznaje" if c >= 0.7 else "model trochę się myli" if c >= 0.55
+               else "model ocenia to inaczej niż Ty – do poprawy")
+        if gap is not None:
+            msg += f" (👍 vs 👎: {gap:+.0f} zł w modelu)"
+        print(f"{name:26} {len(pts):>4}  {c:8.0%}   {msg}")
+
+
 RATING_NAMES = {-1: "nie", 0: "raczej nie", 1: "może", 2: "biorę"}  # przyciski w zakładce „Oceń”
 
 
@@ -191,7 +240,8 @@ def dry_run(ratings, groups):
 
 def main():
     args = sys.argv[1:]
-    ratings = load_ratings(args[args.index("--plik") + 1] if "--plik" in args else None)
+    files = [args[i + 1] for i, a in enumerate(args) if a == "--plik" and i + 1 < len(args)]
+    ratings = load_ratings(files or None)
     dist = collections.Counter(v["r"] for v in ratings)
     print(f"Ocen: {len(ratings)}  (rozkład: " + ", ".join(f"{RATING_NAMES.get(k, k)}: {dist[k]}" for k in sorted(dist)) + ")")
     if len(ratings) < 20:
@@ -213,6 +263,7 @@ def main():
         t = theta[g]
         msg = "bez zmian" if abs(t - 1) < 0.1 else (f"ważniejsze niż zakładałem (×{t:.1f})" if t > 1 else f"mniej ważne (×{t:.1f})")
         print(f"{g:14} {t:8.2f}   {msg}")
+    section_report(ratings, used)
     why = collections.Counter(w for v in ratings for w in v.get("why") or [])
     if why:
         print("\nNajczęstsze powody w Twoich ocenach:", ", ".join(f"{w} ({n})" for w, n in why.most_common(8)))

@@ -76,7 +76,11 @@
           "nie": -400
         },
         "renders_only": -100,
-        "red_flag": -100
+        "red_flag": -100,
+        "layout": {
+          "duzy_salon": 150,
+          "duza_sypialnia_maly_salon": -200
+        }
       },
       "price_weight_under_budget": 0.35,
       "two_rooms": 350,

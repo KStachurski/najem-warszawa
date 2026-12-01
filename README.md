@@ -1,18 +1,49 @@
 # Tracker najmu – Warszawa
 
-Zbiera oferty najmu mieszkań w Warszawie z **Otodom, OLX, Morizon/Gratka, nieruchomosci-online,
-Domiporta, Adresowo** oraz najmu instytucjonalnego (**LifeSpot**, **Vantage Rent**; Heimstaden trafia
-tu przez Otodom). Duplikaty łączy w jedną ofertę, trzyma historię cen w SQLite i publikuje stronę
-(`site/index.html` + `site/data.json`) z mapą, rankingiem i wyjaśnieniami prostym językiem.
+**Osobisty asystent do szukania mieszkania na wynajem w Warszawie.** Zamiast codziennie przeglądać
+kilka portali, dostajesz jedną stronę z listą mieszkań ułożonych od najlepiej pasujących – razem
+z wyjaśnieniem *dlaczego*, mapą i ostrzeżeniami. Strona: <https://kstachurski.github.io/najem-warszawa/>.
+
+## Co robi – w skrócie
+
+1. **Zbiera oferty z całego rynku:** Otodom, OLX, Morizon/Gratka, nieruchomosci-online, Domiporta, Adresowo
+   oraz najem instytucjonalny (LifeSpot, Vantage Rent). To samo mieszkanie wystawione w kilku miejscach
+   (albo przez kilku pośredników) pokazuje jako **jedną** ofertę.
+2. **Czyta ogłoszenia jak człowiek:** wyciąga z opisu łączny koszt (najem + czynsz), rok budowy, garaż i jego
+   cenę, klimatyzację, balkon, kaucję, termin dostępności – także z zapisów typu „Winda: nie” czy
+   „czynsz w cenie”. Gdy czegoś brakuje, pisze to wprost („do potwierdzenia”).
+3. **Ogląda zdjęcia (AI):** ocenia standard wnętrza, epokę budynku (nowy / blok z PRL / kamienica),
+   jasność, proporcje pokoi, czy widać klimatyzację i czy zmieści się biurko.
+4. **Wycenia, ile mieszkanie jest warte *dla Ciebie*:** każda cecha to plus albo minus w zł miesięcznie
+   (np. „budynek z 2024 r. +360 zł”, „prawy brzeg −350 zł”), a na karcie widać, co zaważyło najbardziej.
+5. **Pilnuje ryzyk:** podejrzanie tanie oferty i serie ogłoszeń-wydmuszek, zdjęte ogłoszenia, stare
+   ogłoszenia z minionym terminem, rok budowy niezgodny ze zdjęciami.
+6. **Uczy się Twojego gustu:** w zakładce **„Oceń”** oceniasz mieszkania (ogólnie i – opcjonalnie – po
+   częściach: lokalizacja, budynek, wnętrze, kuchnia i łazienka, układ, cena). Z tych ocen poprawiane są
+   wagi modelu (`kalibracja.py`), tak by ranking coraz lepiej odpowiadał temu, co naprawdę lubisz.
+
+## Jak korzystać ze strony
+
+- **Dla Ciebie** – spełniają wszystkie warunki; **Warte sprawdzenia** – brakuje informacji o jednej cesze;
+  **Tuż obok** – łamią jeden warunek (np. trochę ponad budżet), ale są bardzo dobre.
+- Na karcie: koszt łącznie z czynszem, „wartość dla Ciebie”, najważniejsze plusy i minusy, „do potwierdzenia”.
+- Statusy (zapisane / napisałem / oglądam / odpada) trzymasz w zakładce **Moje**; filtr **tylko nowoczesne**
+  zostawia budynki od 2015 r.
+- **Oceń** – rundy po 30 świeżych propozycji; oceny można pobrać do pliku i wczytać na innym urządzeniu
+  (albo synchronizować przez prywatny Gist na GitHubie).
+- Nic nie jest wysyłane do właścicieli ofert – kontakt zawsze robisz sam.
+
+## Jak to działa technicznie
+
+Python (biblioteka standardowa) zbiera dane i zapisuje je w SQLite (`data/rynek.db`, poza repo); GitHub Actions
+uruchamia skan i publikuje statyczną stronę (`site/index.html` + `site/data.json`) na GitHub Pages.
 
 Pliki: `tracker.py` (Otodom, OLX, analiza, zdrowie źródeł, powiadomienia, strona), `zrodla.py` (pozostałe
 serwisy), `szczegoly.py` (szczegóły ofert, OpenStreetMap, model „wartość dla Ciebie”), `zdjecia.py`
-(ocena zdjęć przez AI), `strona.html` (strona), `config.json` (kryteria i limity), `tests/` (testy).
+(ocena zdjęć przez AI – Claude Haiku, z miesięcznym limitem kosztów), `kalibracja.py` (wagi z Twoich ocen),
+`strona.html` (strona), `config.json` (kryteria, wagi i limity), `tests/` (testy, bez sieci).
 
-Cały stan jest w folderze **`data/`** (nie w repo): `rynek.db` (oferty, historia cen, przebiegi skanów,
-wysłane powiadomienia), cache POI / hałasu / Vantage.
-
-Wymaga Pythona 3 (biblioteka standardowa; `anthropic` + `pillow` tylko do analizy zdjęć).
+Wymaga Pythona 3 (`anthropic` + `pillow` tylko do analizy zdjęć).
 
 ## Uruchamianie
 
@@ -28,10 +59,22 @@ Na macOS, jeśli pojawia się błąd certyfikatu SSL: `SSL_CERT_FILE=/etc/ssl/ce
 Podgląd lokalnie: `python -m http.server -d site 8765` → http://localhost:8765.
 `LIVE_DATA_URL= python3 tracker.py --report` wyłącza porównanie z opublikowaną stroną (patrz niżej).
 
+## Kalibracja z Twoich ocen
+
+```sh
+python3 kalibracja.py --plik oceny.json [--plik oceny-telefon.json]   # pokazuje proponowane wagi, nic nie zapisuje
+python3 kalibracja.py --plik oceny.json --zapisz                      # zapisuje mnożniki do config.json
+```
+
+Pokazuje zgodność kolejności modelu z Twoimi ocenami oraz – dla ocen części – czy model dobrze
+rozpoznaje lokalizację, budynek, wnętrze itd., czy ocenia je inaczej niż Ty.
+
 ## Jak liczone są okazje
 
 - **Koszt** = najem + czynsz administracyjny (gdy go brak – szacunek z mediany zł/m²; łączny koszt
-  podany w opisie ma pierwszeństwo).
+  podany w opisie ma pierwszeństwo; „czynsz w cenie” = bez doliczania).
+- **Wartość dla Ciebie** = suma plusów i minusów cech minus cena. Cena w budżecie liczy się słabiej
+  (`price_weight_under_budget`), bo tańsze nie znaczy lepsze; każda złotówka ponad budżet – w pełni.
 - Mediana zł/m² porównywalnych ofert (dzielnica + metraż), rabat względem niej, a dla ofert
   spełniających warunki – **nadwyżka wartości** w zł/mies. względem typowej oferty (wagi w
   `szczegoly.py` → `DEFAULT_W`, nadpisania w `config.json` → `criteria.value`).
@@ -48,7 +91,8 @@ Podgląd lokalnie: `python -m http.server -d site 8765` → http://localhost:876
 
 ## Automatycznie w chmurze (GitHub Actions)
 
-`.github/workflows/skan.yml`: szybki skan co godzinę (7–23) i pełny ok. 5:40. Baza (`data/`) jest w cache
+`.github/workflows/skan.yml`: szybki skan co godzinę (7–23) i pełny ok. 5:40 – harmonogram GitHuba bywa
+jednak zawodny, więc w praktyce skan uruchamia się też ręcznie (`gh workflow run skan.yml -f mode=quick`). Baza (`data/`) jest w cache
 GitHub Actions, strona na GitHub Pages. Ręcznie: **Actions → Skan rynku → Run workflow**
 (`quick` / `full` / `report` / `details`).
 

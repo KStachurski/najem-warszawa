@@ -44,6 +44,10 @@ Na podstawie WYŁĄCZNIE zdjęć oceń:
   niskie pomieszczenia, żeberkowe grzejniki, ślepa kuchnia, lastryko lub stare płytki na klatce, typowe okna i balkony bloku),
   "kamienica" (wysokie sufity, sztukaterie, stare kamienicowe okna/klatka), "nie_wiadomo" (z tych zdjęć nie da się ocenić).
   Odnowione wnętrze w bloku z PRL to nadal "blok_prl". Jeśli wahasz się – "nie_wiadomo".
+- layout: proporcje pomieszczeń (najemca woli duży salon / część dzienną, a sypialnia może być mała):
+  "duzy_salon" (salon wyraźnie największy, sypialnia mała albo wnęka), "rowne" (pokoje podobnej wielkości),
+  "duza_sypialnia_maly_salon" (sypialnia większa niż część dzienna albo salon to wąski aneks), "kawalerka" (jedno pomieszczenie),
+  "nie_wiadomo". Rzut mieszkania (jeśli jest) jest tu najlepszym źródłem.
 - brightness: ilość światła dziennego i wielkość okien.
 - wall_unit: czy jest meblościanka / ciężkie meble w stylu PRL.
 - bathroom: co widać w łazience.
@@ -71,6 +75,7 @@ OUTPUT_SCHEMA = {
         "ac_evidence": {"type": "string"},
         "interior": {"type": "string", "enum": ["luksusowe", "nowoczesne", "zwykle", "do_odswiezenia", "zle"]},
         "building": {"type": "string", "enum": ["nowy_po_2015", "lata_2000_2014", "blok_prl", "kamienica", "nie_wiadomo"]},
+        "layout": {"type": "string", "enum": ["duzy_salon", "rowne", "duza_sypialnia_maly_salon", "kawalerka", "nie_wiadomo"]},
         "brightness": {"type": "string", "enum": ["bardzo_jasne", "jasne", "srednie", "ciemne"]},
         "wall_unit": {"type": "boolean"},
         "bathroom": {"type": "string", "enum": ["prysznic", "wanna", "wanna_i_prysznic", "nie_widac"]},
@@ -79,7 +84,7 @@ OUTPUT_SCHEMA = {
         "red_flags": {"type": "array", "items": {"type": "string"}},
         "summary": {"type": "string"},
     },
-    "required": ["ac", "ac_evidence", "interior", "building", "brightness", "wall_unit", "bathroom", "desk", "renders_only",
+    "required": ["ac", "ac_evidence", "interior", "building", "layout", "brightness", "wall_unit", "bathroom", "desk", "renders_only",
                  "red_flags", "summary"],
     "additionalProperties": False,
 }
@@ -502,6 +507,7 @@ def apply(r, res, W):
     if res["wall_unit"]:
         q += pv.get("wall_unit", -300)
     q += pv.get("desk", {}).get(res["desk"], 0)
+    q += pv.get("layout", {}).get(res.get("layout"), 0)   # starsze analizy nie mają tego pola
     if res["renders_only"]:
         q += pv.get("renders_only", -100)
     q += pv.get("red_flag", -100) * min(len(res["red_flags"]), 3)
@@ -509,6 +515,7 @@ def apply(r, res, W):
     labels = {"luksusowe": "luksusowe", "nowoczesne": "nowoczesne", "zwykle": "zwykłe",
               "designerskie": "designerskie", "dobre": "dobre", "przecietne": "przeciętne",
               "do_odswiezenia": "do odświeżenia", "zle": "zaniedbane"}
-    r["photo_quality_txt"] = f"Zdjęcia: wnętrze {labels[res['interior']]}, {res['brightness'].replace('_', ' ')}" \
+    lay = {"duzy_salon": ", duży salon", "duza_sypialnia_maly_salon": ", mały salon"}.get(res.get("layout"), "")
+    r["photo_quality_txt"] = f"Zdjęcia: wnętrze {labels[res['interior']]}, {res['brightness'].replace('_', ' ')}{lay}" \
         + (", meblościanka" if res["wall_unit"] else "") \
         + (", biurko: " + res["desk"].replace("_", " ") if res["desk"] not in ("tak_w_salonie", "tak_w_sypialni", "nie_wiadomo") else "")
