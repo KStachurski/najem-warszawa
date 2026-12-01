@@ -47,7 +47,8 @@ Na podstawie WYŁĄCZNIE zdjęć oceń:
 - layout: proporcje pomieszczeń (najemca woli duży salon / część dzienną, a sypialnia może być mała):
   "duzy_salon" (salon wyraźnie największy, sypialnia mała albo wnęka), "rowne" (pokoje podobnej wielkości),
   "duza_sypialnia_maly_salon" (sypialnia większa niż część dzienna albo salon to wąski aneks), "kawalerka" (jedno pomieszczenie),
-  "nie_wiadomo". Rzut mieszkania (jeśli jest) jest tu najlepszym źródłem.
+  "duza_kuchnia" (kuchnia / wyspa zajmuje dużą część niewielkiego mieszkania kosztem salonu), "nie_wiadomo".
+  Rzut mieszkania (jeśli jest) jest tu najlepszym źródłem. Najemca woli zwartą kuchnię, wyspa w małym mieszkaniu to minus.
 - brightness: ilość światła dziennego i wielkość okien.
 - wall_unit: czy jest meblościanka / ciężkie meble w stylu PRL.
 - bathroom: co widać w łazience.
@@ -75,7 +76,7 @@ OUTPUT_SCHEMA = {
         "ac_evidence": {"type": "string"},
         "interior": {"type": "string", "enum": ["luksusowe", "nowoczesne", "zwykle", "do_odswiezenia", "zle"]},
         "building": {"type": "string", "enum": ["nowy_po_2015", "lata_2000_2014", "blok_prl", "kamienica", "nie_wiadomo"]},
-        "layout": {"type": "string", "enum": ["duzy_salon", "rowne", "duza_sypialnia_maly_salon", "kawalerka", "nie_wiadomo"]},
+        "layout": {"type": "string", "enum": ["duzy_salon", "rowne", "duza_sypialnia_maly_salon", "duza_kuchnia", "kawalerka", "nie_wiadomo"]},
         "brightness": {"type": "string", "enum": ["bardzo_jasne", "jasne", "srednie", "ciemne"]},
         "wall_unit": {"type": "boolean"},
         "bathroom": {"type": "string", "enum": ["prysznic", "wanna", "wanna_i_prysznic", "nie_widac"]},
@@ -515,7 +516,7 @@ def apply(r, res, W):
     labels = {"luksusowe": "luksusowe", "nowoczesne": "nowoczesne", "zwykle": "zwykłe",
               "designerskie": "designerskie", "dobre": "dobre", "przecietne": "przeciętne",
               "do_odswiezenia": "do odświeżenia", "zle": "zaniedbane"}
-    lay = {"duzy_salon": ", duży salon", "duza_sypialnia_maly_salon": ", mały salon"}.get(res.get("layout"), "")
+    lay = {"duzy_salon": ", duży salon", "duza_sypialnia_maly_salon": ", mały salon", "duza_kuchnia": ", kuchnia kosztem salonu"}.get(res.get("layout"), "")
     r["photo_quality_txt"] = f"Zdjęcia: wnętrze {labels[res['interior']]}, {res['brightness'].replace('_', ' ')}{lay}" \
         + (", meblościanka" if res["wall_unit"] else "") \
         + (", biurko: " + res["desk"].replace("_", " ") if res["desk"] not in ("tak_w_salonie", "tak_w_sypialni", "nie_wiadomo") else "")

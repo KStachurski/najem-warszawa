@@ -963,11 +963,15 @@ def value_model(r, crit, W):
         add(W["two_rooms"], "Osobna sypialnia (2 pokoje)")
     if r["area"] and r["area"] > 30:
         add(min(r["area"] - 30, 25) * W["per_m2_over_30"], f"{r['area']:.0f} m² – więcej miejsca")
+    if r["rooms"] == 1 and r["area"] and r["area"] < W.get("small_studio_below", 0):
+        add(W.get("small_studio", 0), f"Mała kawalerka ({r['area']:.0f} m²) – ciasno, trudno o osobną strefę do spania")
     f, ft = r.get("floor"), r.get("floors_total")
     if f == 1:
         add(W["floor_1"], "1. piętro")
     elif f is not None and ft and f >= ft and f >= 2:
         add(W["top_floor"], "Ostatnie piętro – nikt nad głową")
+    elif f is not None and 4 <= f < 99 and W.get("floor_step"):
+        add(min(W.get("floor_cap", 200), (f - 3) * W["floor_step"]), f"Wysoko ({f}. piętro)")
     elif f is not None and 6 <= f < 99:
         add(W["floor_high"], f"Wysoko ({f}. piętro)")
     # lokalizacja: brzeg Wisły + odległość od centrum
@@ -978,6 +982,13 @@ def value_model(r, crit, W):
     elif (W.get("district_bonus") or {}).get(r["district"]):
         v = W["district_bonus"][r["district"]]
         add(v, f"{'Lubiana' if v > 0 else 'Mniej lubiana'} dzielnica ({r['district']})")
+    wk = W.get("work")
+    if wk and r.get("lat") and r.get("lon"):
+        kw = dist_m(r["lat"], r["lon"], wk["lat"], wk["lon"]) / 1000
+        if kw <= wk.get("near_km", 3):
+            add(wk.get("near", 0), f"Blisko pracy ({wk.get('name', 'praca')}, ok. {kw:.0f} km)")
+        elif kw <= wk.get("mid_km", 6):
+            add(wk.get("mid", 0), f"Niedaleko pracy ({wk.get('name', 'praca')}, ok. {kw:.0f} km)")
     km = km_to_center(r.get("lat"), r.get("lon"))
     if km is not None and km > W["km_free"]:
         add(max(W["km_cap"], (km - W["km_free"]) * W["per_km"]), f"{km:.0f} km od centrum")
@@ -1033,7 +1044,7 @@ def value_model(r, crit, W):
     if not ff:
         add(W["avail_unknown"], "Brak terminu w ogłoszeniu – zakładam „od zaraz”, zapytaj o styczeń")
     elif mv and ff < mv.get("soft_from", mv["from"]):
-        add(W["avail_now"], "Dostępne od zaraz – zapłacisz już za grudzień, chyba że wynegocjujesz styczeń")
+        add(W["avail_now"], "Dostępne od zaraz – możesz dopłacić za część grudnia, albo wynegocjuj start ok. 1–5 stycznia")
     elif mv and ff < mv["from"]:
         add(W["avail_dec"], f"Dostępne od {_fmt_date(ff)} – kilka dni przed Twoim terminem")
     elif mv and ff > mv["to"]:
@@ -1059,8 +1070,8 @@ def value_model(r, crit, W):
 
 GROUPS = [  # (grupa, wzorzec opisu składnika) – do kalibracji wag z ocen użytkownika
     ("rok_budowy", r"budynek|roku? budowy"), ("typ_budynku", r"apartamentowiec|kamienica|osiedle"),
-    ("instytucjonalny", r"najem instytucjonalny"), ("pokoje", r"sypialnia"), ("metraz", r"m² – więcej"), ("pietro", r"piętro|wysoko"),
-    ("lokalizacja", r"prawy brzeg|km od centrum|dzielnica|portu praskiego"), ("halas", r"ruchliwa"), ("wnetrze", r"zdjęcia:|opis:|meblościanka"),
+    ("instytucjonalny", r"najem instytucjonalny"), ("pokoje", r"sypialnia"), ("metraz", r"m² – więcej|mała kawalerka"), ("pietro", r"piętro|wysoko"),
+    ("lokalizacja", r"prawy brzeg|km od centrum|dzielnica|portu praskiego|pracy"), ("halas", r"ruchliwa"), ("wnetrze", r"zdjęcia:|opis:|meblościanka"),
     ("umeblowanie", r"umeblowane"), ("wyposazenie", r"zmywarka|pralka|prysznic|wanna"),
     ("okolica", r"żabka|siłownia|pieszo"), ("prowizja", r"prowizja"), ("termin", r"dostępne|terminu"),
     ("klima", r"klim"), ("garaz_koszt", r"garaż płatny"), ("oszustwo", r"serii"),

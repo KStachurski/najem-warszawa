@@ -20,7 +20,7 @@
     "move_in": {
       "soft_from": "2026-12-20",
       "from": "2027-01-01",
-      "to": "2027-02-28"
+      "to": "2027-01-10"
     },
     "max_deposit_pln": 4500,
     "excluded_districts": [
@@ -42,7 +42,7 @@
       "port_praski": 450,
       "district_bonus": {
         "Mokotów": 450,
-        "Wilanów": 600,
+        "Wilanów": 300,
         "Śródmieście": 200,
         "Wola": 150,
         "Bemowo": -300,
@@ -56,7 +56,7 @@
       "photo_values": {
         "interior": {
           "luksusowe": 900,
-          "nowoczesne": 500,
+          "nowoczesne": 350,
           "zwykle": -300,
           "do_odswiezenia": -500,
           "zle": -800,
@@ -79,7 +79,8 @@
         "red_flag": -100,
         "layout": {
           "duzy_salon": 150,
-          "duza_sypialnia_maly_salon": -200
+          "duza_sypialnia_maly_salon": -200,
+          "duza_kuchnia": -150
         }
       },
       "price_weight_under_budget": 0.35,
@@ -98,7 +99,21 @@
       "bath": -200,
       "avail_late": -1500,
       "garage_unknown": -250,
-      "balcony_unknown": -200
+      "balcony_unknown": -200,
+      "small_studio_below": 33,
+      "small_studio": -300,
+      "avail_now": -500,
+      "floor_step": 40,
+      "floor_cap": 200,
+      "work": {
+        "name": "Miasteczko Orange",
+        "lat": 52.2105,
+        "lon": 20.96,
+        "near_km": 3,
+        "near": 60,
+        "mid_km": 6,
+        "mid": 30
+      }
     },
     "min_year": 2015,
     "hide_unknown_year": true

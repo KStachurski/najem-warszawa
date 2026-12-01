@@ -524,7 +524,13 @@ let rateSec = {};
 const rated = a => statuses["r:" + a.id] || (a.dupes || []).some(d => d.id && statuses["r:" + d.id]);
 const roundStart = () => +LS.get("rateRound", 0) || 0;
 const roundDone = () => Object.entries(statuses).filter(([k, v]) => k.startsWith("r:") && v.r != null && (v.t || 0) >= roundStart()).length;
+function ratedInvs() {
+  const keys = new Set();
+  for (const a of D.ads) if (rated(a)) keys.add(invKey(a));
+  return keys;
+}
 function nextToRate() {
+  const seenInv = ratedInvs();   // jedno mieszkanie z inwestycji wystarczy – reszta wygląda tak samo
   // świeże propozycje: najlepsze wg bieżącego rankingu najpierw; co 4. ocena – oferta ze środka stawki
   // (żeby kalibracja widziała też przeciętne, a nie tylko czołówkę)
   const tiers = [a => a.match, a => a.near, a => a.almost];
@@ -532,7 +538,7 @@ function nextToRate() {
   const order = [0, 1, 0, 2, 0, 1, 2];  // więcej pełnych dopasowań, ale też „prawie” i „tuż obok”
   for (let k = 0; k < tiers.length * 3; k++) {
     const t = tiers[order[(n + k) % order.length]];
-    const pool = D.ads.filter(a => t(a) && !rated(a) && a.photo && !isSusp(a) && stOf(a) !== "rejected").sort((x, y) => (y.surplus || 0) - (x.surplus || 0));
+    const pool = D.ads.filter(a => t(a) && !rated(a) && !seenInv.has(invKey(a)) && a.photo && !isSusp(a) && stOf(a) !== "rejected").sort((x, y) => (y.surplus || 0) - (x.surplus || 0));
     if (pool.length) return n % 4 === 3 ? pool[Math.floor(pool.length / 2)] : pool[0];
   }
   return null;
@@ -668,6 +674,10 @@ function passFilters(a, ignoreNew) {
 // nowoczesne = budynek 2015+ albo (bez roku) nowy budynek / nowoczesne wnętrze na zdjęciach
 const MODERN_IN = ["luksusowe", "nowoczesne", "designerskie"];
 const isModern = a => (num(a.year) && a.year >= 2015) || (!a.year && (a.photo_ai?.building === "nowy_po_2015" || MODERN_IN.includes(a.photo_ai?.interior)));
+// ta sama inwestycja / budynek: pinezka w promieniu ~70 m (Livero, Reve… – kilka lokali w jednym ogłoszeniu dewelopera)
+const invKey = a => num(a.lat) && num(a.lon) && a.loc_exact !== false ? `g${Math.round(a.lat * 1500)}_${Math.round(a.lon * 1000)}`
+  : a.street ? "s" + String(a.street).toLowerCase().replace(/\s+\d.*$/, "") + "|" + (a.district || "") : "id" + a.id;
+let invOpen = new Set();   // inwestycje rozwinięte przez „pokaż wszystkie”
 const roomKey = a => !a.rooms ? "?" : a.rooms >= 4 ? "4+" : String(a.rooms);
 
 function pool() {
@@ -732,6 +742,15 @@ function render(opts = {}) {
   const key = SORTS[sortKey] || SORTS.fit;
   const order = { viewing: 0, wrote: 1, saved: 2, rejected: 3 };
   r.sort((a, b) => tab === "mine" ? (order[stOf(a) || st(a.id)] - order[stOf(b) || st(b.id)]) || key(a) - key(b) : key(a) - key(b));
+  if (tab !== "mine") {   // ta sama inwestycja: pokazuję najlepszą ofertę, resztę zwiniętą pod „+N”
+    const first = new Map(), out = [];
+    for (const a of r) {
+      const k = invKey(a);
+      if (!first.has(k)) { first.set(k, a); a._same = 0; out.push(a) }
+      else { first.get(k)._same++; if (invOpen.has(k)) { a._same = -1; out.push(a) } }
+    }
+    r = out;
+  }
   curRows = r;
   const all = tab === "mine" ? r.length : c[tab + "All"];
   const hidden = all - r.length;
@@ -930,7 +949,8 @@ function card(a) {
   const riskHtml = risk && risk.level !== "low" ? `<div><button class="riskb ${risk.level}" data-risk="${rid}" aria-expanded="false" aria-controls="${rid}" title="${esc(risk.reasons.join(" "))}">${risk.level === "low" ? "✓" : "⚠"} ${RISK_LABEL[risk.level]}${risk.reasons.length ? " ▾" : ""}</button>
     ${risk.reasons.length ? `<ul class="riskr ${risk.level}" id="${rid}">${risk.reasons.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</div>` : "";
   const sk = spark(a.history);
-  const meta = [sk, also.length && `<span class="dupes">Też na: ${also.join("")}</span>`, a.first_seen && `<span>wykryte ${esc(fmtTs(a.first_seen))}</span>`].filter(Boolean);
+  const meta = [sk, a._same > 0 && `<button class="linkbtn" data-inv="${esc(invKey(a))}">${invOpen.has(invKey(a)) ? "zwiń" : `+${a._same} ${a._same === 1 ? "inna oferta" : "inne oferty"} w tym samym budynku`}</button>`,
+    also.length && `<span class="dupes">Też na: ${also.join("")}</span>`, a.first_seen && `<span>wykryte ${esc(fmtTs(a.first_seen))}</span>`].filter(Boolean);
   const inCmp = compare.includes(a.id);
   const restPros = drv ? (a.pros || []) : (a.pros || []).slice(3), restCons = drv ? (a.cons || []) : (a.cons || []).slice(2);
   return `<article class="card ${s === "rejected" || a.gone ? "dim" : ""} ${nw ? "isnew" : ""}" id="c-${esc(a.id)}" data-id="${esc(a.id)}">
@@ -1279,6 +1299,8 @@ document.addEventListener("click", e => {
   if (t.closest("#btnFilters")) { const f = $("#filters"); const o = f.classList.toggle("open"); $("#btnFilters").setAttribute("aria-expanded", o); return }
   const term_ = t.closest("[data-term]");
   if (term_ && matchMedia("(hover: none)").matches) { showTip(term_); clearTimeout(window._tipT); window._tipT = setTimeout(hideTip, 4000); return }
+  const ib = t.closest("[data-inv]");
+  if (ib) { const k = ib.dataset.inv; invOpen.has(k) ? invOpen.delete(k) : invOpen.add(k); render({ noMap: true }); return }
   const sc = t.closest("[data-sec]");
   if (sc) {
     const k = sc.dataset.sec, v = +sc.dataset.v;
