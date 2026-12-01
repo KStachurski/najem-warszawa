@@ -12,9 +12,9 @@ CREATE TABLE IF NOT EXISTS details(
   id TEXT PRIMARY KEY, fetched TEXT, year INT, balcony INT, garage INT, garage_paid INT, ac INT,
   furnished INT, lift INT, floor INT, lat REAL, lon REAL, exact INT, desc TEXT);
 """
-V = 4  # wersja schematu szczegółów – starsze wpisy są doczytywane ponownie
+V = 5  # wersja schematu szczegółów – starsze wpisy są doczytywane ponownie
 EXTRA_COLS = {"dishwasher": "INT", "washer": "INT", "free_from": "TEXT", "shower": "INT", "bath": "INT",
-              "wallunit": "INT", "bright": "INT", "dark": "INT", "modern": "INT", "deposit": "REAL", "storage": "INT", "admin": "REAL", "building_type": "TEXT", "floors_total": "INT", "closed": "INT", "v": "INT", "district": "TEXT"}
+              "wallunit": "INT", "bright": "INT", "dark": "INT", "modern": "INT", "deposit": "REAL", "storage": "INT", "admin": "REAL", "building_type": "TEXT", "floors_total": "INT", "closed": "INT", "v": "INT", "district": "TEXT", "year_from": "TEXT"}
 MONTHS = {"stycz": 1, "lut": 2, "mar": 3, "kwie": 4, "maj": 5, "czerw": 6, "lip": 7, "sierp": 8, "wrze": 9,
           "paźdz": 10, "pazdz": 10, "listop": 11, "grud": 12}
 TEXT = {
@@ -74,7 +74,27 @@ FEATS = {
 }
 PAID = re.compile(r"(?:dodatkowo\s+płatn|płatn\w*\s+(?:dodatkowo|osobno|oddzielnie)|osobno\s+płatn|za\s+dopłatą|dopłat|"
                   r"\+\s*\d{2,3}\s*zł|za\s+\d{2,3}\s*zł|koszt\w*\s+\d{2,3}\s*zł)", re.I)
-YEAR = re.compile(r"(?:rok\w*\s+budowy|wybudowan\w*|oddan\w*|z\s+(?:roku\s+)?|budyn\w*\s+z|w\s+)\s*(20[0-2]\d)|(20[0-2]\d)\s*(?:r\.|rok|roku)", re.I)
+# stary, luźny wzorzec – łapał też daty („dostępne od 1 grudnia 2026 r.”, „remont w 2025 r.”); zostaje tylko do
+# rozpoznania i wyczyszczenia lat zapisanych nim w bazie (patrz clean_year)
+LOOSE_YEAR = re.compile(r"(?:rok\w*\s+budowy|wybudowan\w*|oddan\w*|z\s+(?:roku\s+)?|budyn\w*\s+z|w\s+)\s*(20[0-2]\d)|(20[0-2]\d)\s*(?:r\.|rok|roku)", re.I)
+YEAR = LOOSE_YEAR  # zgodność wstecz
+# rok budowy tylko w kontekście budynku: „rok budowy: 2015”, „budynek/blok/apartamentowiec/osiedle … z 2019 r.”,
+# „wybudowany / wzniesiony / oddany (do użytku) w 2020”
+BUILD_YEAR = re.compile(
+    r"(?:rok\w*\s+budowy\s*:?|wybudowan\w*|wzniesion\w*|oddan\w*(?:\s+do\s+użytk\w*)?|"
+    r"(?:budyn\w*|blok\w*|apartamentow\w*|kamienic\w*|osiedl\w*|inwestycj\w*)(?:\s+[\w\-ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]+){0,3}?\s+z)"
+    r"\s+(?:w\s+)?(?:roku\s+)?((?:18|19|20)\d\d)(?!\d)", re.I)
+NOT_BUILD = re.compile(r"dostępn|woln[eya]|od\s+\d|remont|odśwież|odnowi", re.I)
+# epoka budynku z opisu, gdy brak roku
+OLD_ERA = [(re.compile(r"wielk\w*\s+płyt|\bprl\b|z\s+lat\s+(?:[5-8]0|pięćdziesiąt|sześćdziesiąt|siedemdziesiąt|osiemdziesiąt)|"
+                       r"lat(?:ach)?\s+[5-8]0\.?(?:\s*-?\s*tych|-tych|\s+xx)", re.I), 1975, "opis: blok z PRL"),
+           (re.compile(r"przedwojenn|w\s+(?:odnowionej\s+|zabytkowej\s+|przedwojennej\s+|klimatycznej\s+)?kamienicy|"
+                       r"kamienica\s+z\s+(?:początku|lat|xix|xx)", re.I), 1930, "opis: kamienica"),
+           (re.compile(r"z\s+lat\s+90|lat(?:ach)?\s+90\.?(?:\s*-?\s*tych|-tych)", re.I), 1995, "opis: lata 90.")]
+# o TYM budynku (liczba pojedyncza): „w wielu nowych inwestycjach” to porównanie, nie dowód
+NEW_ERA = re.compile(r"pierwsz\w+\s+najem|now(?:e|ym)\s+osiedl|now(?:a|ej|ą)\s+inwestycj|now(?:y|ym|ego)\s+(?:budyn\w*|blok\w*|apartamentow\w*)|"
+                     r"nowo\s+wybudowan|świeżo\s+oddan", re.I)
+NOT_NEW = re.compile(r"(?:niż|w\s+wielu|jak\s+w|od|w\s+przeciwieństwie\s+do)\s+(?:\w+\s+){0,2}$", re.I)
 FLOOR = {"ground_floor": 0, "cellar": -1, "garret": 99, "floor_higher_10": 11}
 
 
@@ -103,9 +123,36 @@ def garage_paid(text):
 
 
 def text_year(text):
-    ys = [int(a or b) for a, b in YEAR.findall(text)]
-    ys = [y for y in ys if 2000 <= y <= datetime.now().year + 1]
-    return max(ys) if ys else None
+    """Rok budowy z opisu – tylko gdy liczba stoi przy słowach o budynku (nie daty dostępności ani remontu)."""
+    ys = []
+    for m in BUILD_YEAR.finditer(text or ""):
+        y = int(m.group(1))
+        if NOT_BUILD.search(m.group(0)) or not 1850 <= y <= datetime.now().year + 3:
+            continue
+        ys.append(y)
+    return max(set(ys), key=ys.count) if ys else None
+
+
+def clean_year(year, text):
+    """Rok zapisany w bazie starym, luźnym wzorcem z daty w opisie (np. „dostępne od 1.12.2026 r.”) – popraw.
+    Rok, którego w opisie nie ma (pole „Rok budowy” portalu), zostawiamy."""
+    strict = text_year(text)
+    if year and year >= 2000:
+        loose = {int(a or b) for a, b in LOOSE_YEAR.findall(text or "")}
+        if year in loose and year != strict:
+            return strict
+    return year or strict
+
+
+def era_from_text(text):
+    """(przybliżony rok, opis) z epoki budynku w opisie albo None; „nowy” = (None, 'nowe')."""
+    for pat, y, why in OLD_ERA:
+        if pat.search(text or ""):
+            return y, why
+    for m in NEW_ERA.finditer(text or ""):
+        if not NOT_NEW.search(text[max(0, m.start() - 30):m.start()]):
+            return None, "nowe"
+    return None
 
 
 # ---------------------------------------------------------------- doczytywanie
@@ -155,6 +202,7 @@ def otodom_detail(fetch, url):
     return {
         **ex,
         "year": year,
+        "year_from": "pole" if str(tg.get("Build_year", "")).isdigit() else ("opis" if year else None),
         "balcony": feat("balcony", {"balcony", "terrace", "loggia"}),
         "garage": feat("garage", {"garage"}),
         "garage_paid": garage_paid(text),
@@ -174,6 +222,7 @@ def olx_detail(r):
         "building_type": building_from_text(text), "floors_total": floors_from_text(text),
         "closed": 1 if re.search(CLOSED, text, re.I) else 0,
         "year": text_year(text),
+        "year_from": "opis" if text_year(text) else None,
         "balcony": text_flag("balcony", text),
         "garage": text_flag("garage", text),
         "garage_paid": garage_paid(text),
@@ -219,6 +268,7 @@ def generic_detail(fetch, r):
     return {
         **ex,
         "year": z["year"] or text_year(text),
+        "year_from": "pole" if z["year"] else ("opis" if text_year(text) else None),
         "balcony": text_flag("balcony", text), "garage": text_flag("garage", text), "garage_paid": garage_paid(text),
         "ac": text_flag("ac", text), "furnished": text_flag("furnished", text), "lift": text_flag("lift", text),
         "floor": z["floor"] if z["floor"] is not None else r["floor"],
@@ -400,6 +450,75 @@ def nearest(lat, lon, pts):
     return (round(best), name) if best is not None else (None, None)
 
 
+# ---------------------------------------------------------------- rok budowy: czyszczenie i uzupełnianie
+SAME_BUILDING_M = 30
+
+
+def resolve_years(uniq, details, titles=None):
+    """Poprawia rok w szczegółach (luźny wzorzec łapał daty) i uzupełnia brakujący: z kopii ogłoszenia na innym
+    portalu, z innych ogłoszeń w tym samym budynku (±30 m, dokładne pinezki), z epoki w opisie. Zapisuje year_src."""
+    titles = titles or {}
+    for i, d in details.items():
+        text = f"{titles.get(i, '')} {d.get('desc') or ''}"
+        # „pole” = rok z formularza portalu (pewny); starsze wpisy (bez year_from) – czyścimy z dat w opisie
+        y = d.get("year") if d.get("year_from") == "pole" else clean_year(d.get("year"), text)
+        d["year"], d["year_src"] = y, ("ogłoszenie" if y else None)
+    pts = sorted((d["lat"], d["lon"], d["year"]) for d in details.values()
+                 if d.get("exact") and d.get("lat") and d.get("year"))
+    lats = [p[0] for p in pts]
+    import bisect
+    for r in uniq:
+        d = details.get(r["id"])
+        if not d or d.get("year"):
+            continue
+        ys = [details[x["id"]]["year"] for x in r.get("dupes") or []
+              if x.get("id") in details and details[x["id"]].get("year")]
+        if ys:
+            d["year"], d["year_src"] = max(set(ys), key=ys.count), "kopia ogłoszenia na innym portalu"
+            continue
+        if d.get("exact") and d.get("lat"):
+            dl = SAME_BUILDING_M / 111000
+            lo, hi = bisect.bisect_left(lats, d["lat"] - dl), bisect.bisect_right(lats, d["lat"] + dl)
+            ys = sorted(p[2] for p in pts[lo:hi] if dist_m(d["lat"], d["lon"], p[0], p[1]) <= SAME_BUILDING_M)
+            if ys and ys[-1] - ys[0] <= 3:
+                d["year"], d["year_src"] = ys[len(ys) // 2], "inne ogłoszenia z tego budynku"
+                continue
+        era = era_from_text(f"{r.get('title') or ''} {d.get('desc') or ''}")
+        if era and era[0]:
+            d["year"], d["year_src"] = era[0], era[1]
+        elif era:
+            d["year_src"] = "opis: nowy budynek"
+
+
+PHOTO_ERA = {"blok_prl": (1975, "zdjęcia: blok z PRL"), "kamienica": (1930, "zdjęcia: kamienica"),
+             "lata_2000_2014": (2008, "zdjęcia: budynek z lat 2000–2014")}
+
+
+def apply_photo_era(r):
+    """Epoka budynku ze zdjęć: uzupełnia brakujący rok; przy znanym roku ≥2015 i „bloku z PRL” na zdjęciach – flaga."""
+    b = (r.get("photo_ai") or {}).get("building")
+    if not b:
+        return
+    if r.get("year") is None:
+        if b in PHOTO_ERA:
+            r["year"], r["year_src"] = PHOTO_ERA[b]
+        elif b == "nowy_po_2015":
+            r["year_src"] = "zdjęcia: nowy budynek"
+    elif r["year"] >= 2015 and b in ("blok_prl", "kamienica"):
+        r["year_doubt"] = b
+
+
+def new_building_evidence(r):
+    return r.get("year_src") in ("opis: nowy budynek", "zdjęcia: nowy budynek")
+
+
+def unknown_hidden(r, c):
+    """Brak roku po wszystkich próbach: ukryj, gdy zdjęcia już ocenione (z polem „building”) i nic nie wskazuje na nowy budynek."""
+    if not c.get("hide_unknown_year") or r.get("year") or new_building_evidence(r):
+        return False
+    return bool((r.get("photo_ai") or {}).get("building"))
+
+
 # ---------------------------------------------------------------- dopasowanie do profilu
 def basic_ok(r, c):
     limit = c.get("stretch_total_pln") or c.get("max_total_pln")
@@ -421,7 +540,7 @@ def basic_ok(r, c):
         return False
     if r["district"] in c.get("excluded_districts", []):
         return False
-    if too_old(r, c):
+    if too_old(r, c) or unknown_hidden(r, c):
         return False
     return True
 
@@ -433,7 +552,7 @@ def too_old(r, c):
 
 def almost_reasons(r, c):
     """Co łamie oferta, jeśli łamie co najwyżej jeden warunek (w poluzowanych granicach). None = łamie więcej / za daleko."""
-    if r["district"] in c.get("excluded_districts", []) or too_old(r, c):
+    if r["district"] in c.get("excluded_districts", []) or too_old(r, c) or unknown_hidden(r, c):
         return None
     if r["floor"] is not None and r["floor"] < c.get("min_floor", 0):
         return None
@@ -477,6 +596,7 @@ def apply(r, det, pois, crit):
             r["furnished"] = det["furnished"]
         if det["floor"] is not None:
             r["floor"] = det["floor"]
+        r["year_src"] = det.get("year_src") or ("ogłoszenie" if det["year"] else None)
         lat, lon = det["lat"], det["lon"]
         r["loc_exact"] = bool(det["exact"])
         text = det["desc"] or r["desc"] or ""
@@ -497,6 +617,7 @@ def apply(r, det, pois, crit):
     if r.get("_photo"):
         import zdjecia
         zdjecia.apply(r, r.pop("_photo"), {**DEFAULT_W, **(crit.get("value") or {})})
+    apply_photo_era(r)
     r["zabka_m"] = r["gym_m"] = r["gym_name"] = r["shop_m"] = r["shop_name"] = r["noise_m"] = None
     if lat and lon:
         r["shop_m"], r["shop_name"] = nearest(lat, lon, pois.get("shop", []))
@@ -724,18 +845,25 @@ def value_model(r, crit, W):
     parts = []
     add = lambda v, txt: parts.append((round(v), txt)) if round(v) else None
     y = r.get("year")
-    modern_photos = (r.get("photo_ai") or {}).get("interior") in MODERN_INTERIORS
-    if y and y < W.get("year_soft_until", 0):
-        add(W.get("year_soft", 0), f"Budynek z {y} r. (trochę starszy)")
+    modern_photos = (r.get("photo_ai") or {}).get("interior") in MODERN_INTERIORS or new_building_evidence(r)
+    src = r.get("year_src")
+    approx = src not in (None, "ogłoszenie")
+    sfx = f" ({src})" if y and approx else ""
+    if r.get("year_doubt"):
+        add(W.get("year_doubt", -500), f"Rok budowy {y} wątpliwy – na zdjęciach wygląda na "
+            + ("blok z PRL" if r["year_doubt"] == "blok_prl" else "kamienicę") + ", sprawdź")
+    if y and crit.get("min_year", 0) <= y < W.get("year_soft_until", 0):
+        add(W.get("year_soft", 0), f"Budynek z {y} r. (trochę starszy){sfx}")
     elif y and y >= W["year_from"]:
-        add((y - W["year_from"]) * W["year_per"], f"Budynek z {y} r.")
+        add((y - W["year_from"]) * W["year_per"], f"Budynek z {y} r.{sfx}")
     elif y and y >= 2000:
-        add(W["year_2000s"], f"Budynek z {y} r. (starszy)")
+        add(W["year_2000s"], f"Budynek z {y} r. (starszy){sfx}")
     elif y:
-        add(W["year_old"], f"Stary budynek ({y} r.)")
+        add(W["year_old"], f"Stary budynek ({y} r.){sfx}")
     else:
         add(W.get("year_unknown_modern", W["year_unknown"]) if modern_photos else W["year_unknown"],
-            "Ogłoszenie nie podaje roku budowy" + (" (zdjęcia: nowoczesne wnętrze)" if modern_photos else ""))
+            "Ogłoszenie nie podaje roku budowy" + (f" ({src})" if new_building_evidence(r) else
+                                                   " (zdjęcia: nowoczesne wnętrze)" if modern_photos else ""))
     bt = r.get("building_type")
     if bt == "apartamentowiec":
         add(W["apartamentowiec"], "Apartamentowiec")

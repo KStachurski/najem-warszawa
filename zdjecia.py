@@ -38,6 +38,12 @@ Na podstawie WYŁĄCZNIE zdjęć oceń:
   "zwykle": czyste i zadbane, ale typowe – meble z sieciówki bez pomysłu, przypadkowe dodatki, standard deweloperski, łazienka „jakaś”;
   "do_odswiezenia": zużyte, stare meble, starsza łazienka/kuchnia; "zle": zaniedbane.
   Jeśli wahasz się między dwiema ocenami – wybierz niższą.
+- building: z jakiej epoki jest BUDYNEK – patrz na elewację, klatkę schodową, okna, balustrady balkonów, grzejniki, wysokość
+  i kształt pomieszczeń, drzwi, windę: "nowy_po_2015" (nowoczesna elewacja, duże okna, szklane balustrady, nowa klatka i winda),
+  "lata_2000_2014" (apartamentowiec z lat 2000., starsza „deweloperka”), "blok_prl" (wielka płyta / blok z lat 50–80:
+  niskie pomieszczenia, żeberkowe grzejniki, ślepa kuchnia, lastryko lub stare płytki na klatce, typowe okna i balkony bloku),
+  "kamienica" (wysokie sufity, sztukaterie, stare kamienicowe okna/klatka), "nie_wiadomo" (z tych zdjęć nie da się ocenić).
+  Odnowione wnętrze w bloku z PRL to nadal "blok_prl". Jeśli wahasz się – "nie_wiadomo".
 - brightness: ilość światła dziennego i wielkość okien.
 - wall_unit: czy jest meblościanka / ciężkie meble w stylu PRL.
 - bathroom: co widać w łazience.
@@ -64,6 +70,7 @@ OUTPUT_SCHEMA = {
         "ac": {"type": "string", "enum": ["widoczna", "brak_na_zdjeciach", "nie_wiadomo"]},
         "ac_evidence": {"type": "string"},
         "interior": {"type": "string", "enum": ["luksusowe", "nowoczesne", "zwykle", "do_odswiezenia", "zle"]},
+        "building": {"type": "string", "enum": ["nowy_po_2015", "lata_2000_2014", "blok_prl", "kamienica", "nie_wiadomo"]},
         "brightness": {"type": "string", "enum": ["bardzo_jasne", "jasne", "srednie", "ciemne"]},
         "wall_unit": {"type": "boolean"},
         "bathroom": {"type": "string", "enum": ["prysznic", "wanna", "wanna_i_prysznic", "nie_widac"]},
@@ -72,7 +79,7 @@ OUTPUT_SCHEMA = {
         "red_flags": {"type": "array", "items": {"type": "string"}},
         "summary": {"type": "string"},
     },
-    "required": ["ac", "ac_evidence", "interior", "brightness", "wall_unit", "bathroom", "desk", "renders_only",
+    "required": ["ac", "ac_evidence", "interior", "building", "brightness", "wall_unit", "bathroom", "desk", "renders_only",
                  "red_flags", "summary"],
     "additionalProperties": False,
 }
@@ -185,11 +192,17 @@ def plan(c, candidates, cfg, limit):
         elif result is None and status != "refusal" and (attempts if attempts is not None else 1) <= max_retries:
             retry.append((r, "ponowna próba"))
     # nowa (surowsza) skala wnętrz: przelicz wyniki ze starą skalą – tylko czołówka, najlepsi najpierw
-    rescale = []
-    for r in sorted(candidates, key=lambda r: -(r.get("surplus") or 0))[:int(cfg.get("rescale_top", 0))]:
+    # oferty bez roku budowy najpierw (epoka budynku ze zdjęć decyduje, czy je pokazać), potem czołówka
+    ranked = sorted(candidates, key=lambda r: -(r.get("surplus") or 0))
+    top = int(cfg.get("rescale_top", 0))
+    pick = ([r for r in ranked if not r.get("year")] + ranked[:top]) if top else []
+    rescale, seen = [], set()
+    for r in pick:
         p = prev.get(r["id"])
-        if p and p[1] and old_scale(p[1]) and (p[3] or 0) <= int(cfg.get("max_retries", 2)):
-            rescale.append((r, "nowa skala wnętrz"))
+        if r["id"] in seen or not (p and p[1] and old_scale(p[1])) or (p[3] or 0) > int(cfg.get("max_retries", 2)):
+            continue
+        seen.add(r["id"])
+        rescale.append((r, "nowa skala wnętrz"))
     return (fresh + retry + rescale)[:limit]
 
 
@@ -198,7 +211,8 @@ NEW_INTERIORS = {"luksusowe", "nowoczesne", "zwykle", "do_odswiezenia", "zle"}
 
 def old_scale(result_json):
     try:
-        return json.loads(result_json).get("interior") not in NEW_INTERIORS
+        res = json.loads(result_json)
+        return res.get("interior") not in NEW_INTERIORS or "building" not in res
     except (ValueError, AttributeError):
         return False
 

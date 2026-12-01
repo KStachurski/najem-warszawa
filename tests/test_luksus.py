@@ -67,7 +67,8 @@ class InteriorScale(unittest.TestCase):
 
     def test_old_results_rescaled(self):
         self.assertTrue(zdjecia.old_scale(json.dumps({"interior": "dobre"})))
-        self.assertFalse(zdjecia.old_scale(json.dumps({"interior": "nowoczesne"})))
+        self.assertFalse(zdjecia.old_scale(json.dumps({"interior": "nowoczesne", "building": "nie_wiadomo"})))
+        self.assertTrue(zdjecia.old_scale(json.dumps({"interior": "nowoczesne"})))   # brak epoki budynku
 
     def test_rescale_plan_top_only_and_retry_limit(self):
         import sqlite3
@@ -76,7 +77,7 @@ class InteriorScale(unittest.TestCase):
         old = json.dumps({"interior": "dobre"})
         for i, att in [(1, 0), (2, 0), (3, 5)]:
             c.execute("INSERT INTO photo_ai(id, result, status, attempts) VALUES(?,?,?,?)", (f"x:{i}", old, "ok", att))
-        cands = [{"id": f"x:{i}", "surplus": 1000 - i} for i in (1, 2, 3)]
+        cands = [{"id": f"x:{i}", "surplus": 1000 - i, "year": 2020} for i in (1, 2, 3)]
         todo = zdjecia.plan(c, cands, {"rescale_top": 1, "max_retries": 2}, 10)
         self.assertEqual([(r["id"], why) for r, why in todo], [("x:1", "nowa skala wnętrz")])
         todo = zdjecia.plan(c, cands, {"rescale_top": 3, "max_retries": 2}, 10)

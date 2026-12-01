@@ -405,7 +405,7 @@ def dedup_street(uniq):
                 if abs(q["area"] - keep["area"]) <= 1.5 and abs(q["price"] - keep["price"]) <= 0.03 * keep["price"] \
                         and (not keep["district"] or not q["district"] or keep["district"] == q["district"]
                              or {keep["district"], q["district"]} <= NEIGHBOURS.get(keep["district"], set()) | {keep["district"]}):
-                    keep["dupes"] = keep.get("dupes", []) + [{"source": q["source"], "url": q["url"]}] + q.get("dupes", [])
+                    keep["dupes"] = keep.get("dupes", []) + [{"source": q["source"], "url": q["url"], "id": q["id"]}] + q.get("dupes", [])
                     keep["first_seen"] = min(keep["first_seen"], q["first_seen"])
                     keep["district"] = keep["district"] or q["district"]
                     drop.add(q["id"])
@@ -507,7 +507,7 @@ def analyze(c, with_pois=True):
     for g in split:
         g.sort(key=lambda r: (r["source"] != "otodom", r["first_seen"]))
         best = g[0]
-        best["dupes"] = [{"source": x["source"], "url": x["url"]} for x in g[1:]]
+        best["dupes"] = [{"source": x["source"], "url": x["url"], "id": x["id"]} for x in g[1:]]
         best["first_seen"] = min(x["first_seen"] for x in g)
         uniq.append(best)
 
@@ -543,7 +543,7 @@ def analyze(c, with_pois=True):
                 continue
             if abs(b["lon"] - a["lon"]) < 0.001 and abs((q["area"] or 0) - (r["area"] or 0)) <= 1.5                     and abs(q["price"] - r["price"]) <= 0.08 * r["price"]:
                 keep, lose = (r, q) if (r["source"] == "otodom" or q["source"] != "otodom") else (q, r)
-                keep["dupes"] = keep.get("dupes", []) + [{"source": lose["source"], "url": lose["url"]}] + lose.get("dupes", [])
+                keep["dupes"] = keep.get("dupes", []) + [{"source": lose["source"], "url": lose["url"], "id": lose["id"]}] + lose.get("dupes", [])
                 drop.add(lose["id"])
                 if lose is r:
                     break
@@ -551,6 +551,8 @@ def analyze(c, with_pois=True):
     uniq = dedup_street(uniq)
 
     pin_check(uniq, details)
+    titles = {r["id"]: r["title"] for r in rows}
+    sz.resolve_years(uniq, details, titles)
 
     # łączny koszt podany w opisie („całkowity koszt: 2 584 zł + prąd”) ma pierwszeństwo przed szacunkiem czynszu
     for r in uniq:
