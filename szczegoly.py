@@ -1048,7 +1048,9 @@ def value_model(r, crit, W):
     elif mv and ff < mv["from"]:
         add(W["avail_dec"], f"Dostępne od {_fmt_date(ff)} – kilka dni przed Twoim terminem")
     elif mv and ff > mv["to"]:
-        add(W["avail_late"], f"Dostępne dopiero od {_fmt_date(ff)}")
+        late = (datetime.fromisoformat(ff[:10]) - datetime.fromisoformat(mv["to"])).days
+        pen = max(W["avail_late"], -W["avail_late_per_day"] * late) if W.get("avail_late_per_day") else W["avail_late"]
+        add(pen, f"Dostępne dopiero od {_fmt_date(ff)} – {late} dni po Twoim terminie, dopytaj o wcześniejszy start")
     elif mv:
         add(0, "")
         parts.append((1, f"Dostępne od {_fmt_date(ff)} – pasuje do Twojego terminu"))

@@ -20,7 +20,7 @@
     "move_in": {
       "soft_from": "2026-12-20",
       "from": "2027-01-01",
-      "to": "2027-01-10"
+      "to": "2027-01-05"
     },
     "max_deposit_pln": 4500,
     "excluded_districts": [
@@ -113,7 +113,8 @@
         "near": 60,
         "mid_km": 6,
         "mid": 30
-      }
+      },
+      "avail_late_per_day": 50
     },
     "min_year": 2015,
     "hide_unknown_year": true
