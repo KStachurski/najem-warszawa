@@ -234,6 +234,9 @@ select,input[type=number],input[type=text],input[type=password]{font:inherit;fon
 .parts td{padding:3px 0;border-bottom:1px solid var(--line);color:var(--ink)}
 .parts td.v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;padding-left:12px}
 .parts td.v.p{color:var(--good)}.parts td.v.n{color:var(--warn)}
+.avail{font-size:13.5px;font-weight:600;margin-top:4px}.avail.ok{color:var(--good)}.avail.warn{color:var(--warn)}.avail.bad{color:var(--bad)}
+.contact{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:8px;font-size:13px;color:var(--soft)}
+.contact .note{flex:1 1 220px;min-width:0;border:1px solid var(--line);border-radius:10px;padding:6px 10px;background:var(--card);color:var(--ink);font:inherit;font-size:13.5px}
 .foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:6px}
 .status{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .status button{border:0;background:var(--card);padding:6px 10px;font-size:13px;cursor:pointer;color:var(--soft);white-space:nowrap}
@@ -506,6 +509,31 @@ const GLOSS = {
   "najem instytucjonalny": "Mieszkania wynajmowane przez firmy, które mają całe budynki (np. LifeSpot, Vantage Rent, Resi4Rent). Zwykle nowe, bez prowizji, z jasnymi zasadami i obsługą na miejscu.",
   "wartość dla ciebie": "Ile ta oferta jest dla Ciebie warta, w zł miesięcznie, w porównaniu z typową ofertą spełniającą Twoje warunki. +600 zł znaczy, że według Twoich preferencji to tak, jakby była o 600 zł tańsza od typowej. Wyliczone z Twoich wyborów w wywiadzie.",
 };
+// termin wprowadzenia na tle Twojego terminu (move_in.to, np. 5 stycznia)
+function availBadge(a) {
+  const mv = (D && D.criteria && D.criteria.move_in) || {};
+  if (!mv.to) return "";
+  const dd = s => { const d = new Date(String(s).slice(0, 10) + "T00:00:00"); return isNaN(d) ? null : d };
+  const ff = a.free_from && dd(a.free_from), to = dd(mv.to), now = new Date();
+  const short = d => d.toLocaleDateString("pl-PL", { day: "numeric", month: "short" });
+  if (!ff) return `<div class="avail warn">⏳ Termin nieznany – zapytaj, czy od ${esc(short(to))} jest wolne</div>`;
+  const late = Math.round((ff - to) / 864e5);
+  if (ff <= now) return `<div class="avail ok">✓ Wolne od zaraz – dogadaj start ok. ${esc(short(to))}</div>`;
+  if (late <= 0) return `<div class="avail ok">✓ Wolne od ${esc(short(ff))} – zdążysz przed ${esc(short(to))}</div>`;
+  return `<div class="avail ${late <= 14 ? "warn" : "bad"}">${late <= 14 ? "⏳" : "✕"} Wolne od ${esc(short(ff))} – ${late} dni po Twoim terminie${late <= 14 ? ", zapytaj o wcześniej" : ""}</div>`;
+}
+// klucz statusu: sama oferta albo ten sam lokal zapisany pod innym portalem
+const statusKey = a => statuses[a.id]?.s ? a.id : ((a.dupes || []).map(d => d && d.id).find(id => id && statuses[id]?.s) || a.id);
+function contactLine(a, s) {
+  if (!s || s === "rejected") return "";
+  const v = statuses[statusKey(a)] || {};
+  const days = v.t ? Math.floor((Date.now() - v.t) / 864e5) : null;
+  const ago = days == null ? "" : days === 0 ? "dziś" : days === 1 ? "wczoraj" : `${days} dni temu`;
+  const lbl = { saved: "Zapisane", wrote: "Napisałeś", viewing: "Oglądanie" }[s] || "";
+  const nudge = s === "wrote" && days >= 2 ? ' <b class="neg">– brak odpowiedzi? przypomnij się albo zadzwoń</b>' : "";
+  return `<div class="contact"><span>${lbl} ${ago}${nudge}</span>
+    <input class="note" data-note="${esc(statusKey(a))}" value="${esc(v.note || "")}" placeholder="notatka: telefon, termin oglądania, co ustalone…" aria-label="Notatka do oferty"></div>`;
+}
 const STATUSES = [["saved", "☆ Zapisane"], ["wrote", "✉ Napisałem"], ["viewing", "👁 Oglądam"], ["rejected", "✕ Odpada"]];
 const STATUS_LABEL = Object.fromEntries(STATUSES);
 
@@ -965,6 +993,7 @@ function card(a) {
       ${stated}
       <a class="title" ${url ? `href="${esc(url)}" target="_blank" rel="noopener"` : ""}>${esc(a.title || "Mieszkanie")}</a>
       <div class="facts">${facts.map(f => `<span>${esc(f)}</span>`).join("")}</div>
+      ${a.gone ? "" : availBadge(a)}
       ${loc ? `<div class="loc">📍 ${esc(loc)}${a.lat && !a.loc_exact ? `<span class="apx" title="Ogłoszenie nie podaje dokładnego adresu – pinezka na mapie jest w przybliżonym miejscu">≈ lokalizacja przybliżona</span>` : ""}${a.lat ? ` · <a href="#" data-showmap="${esc(a.id)}">pokaż na mapie</a>` : ""}</div>` : ""}
       ${hl}
       ${riskHtml}
@@ -980,6 +1009,7 @@ function card(a) {
         <tr><td><b>Razem względem typowej oferty</b></td><td class="v"><b>${esc(spTxt)}</b></td></tr></table>` : ""}
         <dl>${dl.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
       </div>
+      ${contactLine(a, s)}
       <div class="foot">
         <div class="status" role="group" aria-label="Status">${STATUSES.map(([k, l]) => `<button data-s="${k}" class="${s === k ? "on" : ""}" aria-pressed="${s === k}">${l}</button>`).join("")}</div>
         ${a.gone ? "" : `<button class="btn sm" data-msg="${esc(a.id)}">✉ Skopiuj wiadomość</button>
@@ -1198,7 +1228,7 @@ function setStatus(id, s) {
   const a = D.ads.find(x => x.id === id);
   const prev = statuses[id];
   const snap = a ? { title: a.title, url: a.url, photo: a.photo, total: a.total, area: a.area, rooms: a.rooms, district: a.district, street: a.street, source: a.source } : prev?.snap;
-  statuses[id] = { s: prev?.s === s ? null : s, t: Date.now(), snap };
+  statuses[id] = { s: prev?.s === s ? null : s, t: Date.now(), snap, ...(prev?.note ? { note: prev.note } : {}) };
   LS.set("statuses", statuses);
   render(); syncPushSoon();
   if (statuses[id].s === "rejected") toast("Odrzucone – oferta znika z listy", "Cofnij", () => {
@@ -1271,7 +1301,8 @@ document.addEventListener("click", e => {
   const tb = t.closest("[data-tab]");
   if (tb) { tab = tb.dataset.tab; LS.set("tab", tab); limit = 40; map && (map._fitted = false); if (tab === "rate" && document.body.classList.contains("mapview")) setView("list"); render(); scrollTo({ top: 0 }); return }
   const sb = t.closest(".status button[data-s]");
-  if (sb && sb.closest(".card")) { setStatus(sb.closest(".card").dataset.id, sb.dataset.s); return }
+  if (sb && sb.closest(".card")) { const cid = sb.closest(".card").dataset.id, ad = D.ads.find(x => x.id === cid);
+    setStatus(ad ? statusKey(ad) : cid, sb.dataset.s); return }
   if (t.closest("#viewFab")) { setView(document.body.classList.contains("mapview") ? "list" : "map"); scrollTo({ top: 0 }); return }
   const tg = t.closest("[data-toggle]");
   if (tg) { const c = tg.closest(".card"); c.classList.toggle("open"); const o = c.classList.contains("open"); tg.setAttribute("aria-expanded", o); tg.textContent = o ? "Zwiń" : "Pokaż wszystkie plusy, minusy i szczegóły"; return }
@@ -1353,6 +1384,14 @@ $("#rateExport").onclick = () => {
   a.download = "oceny.json"; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 };
+document.addEventListener("change", e => {
+  const n = e.target.closest && e.target.closest("[data-note]");
+  if (!n) return;
+  const id = n.dataset.note, v = statuses[id];
+  if (!v) return;
+  statuses[id] = { ...v, note: n.value.slice(0, 500), t: Date.now() };   // nowsze t – synchronizacja przeniesie notatkę
+  LS.set("statuses", statuses); syncPushSoon(); toast("Zapisano notatkę");
+});
 $("#rateImport").onchange = async e => {
   const f = e.target.files[0]; e.target.value = ""; if (!f) return;
   try {
