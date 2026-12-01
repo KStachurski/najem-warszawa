@@ -452,7 +452,12 @@ footer{border-top:1px solid var(--line);padding:16px 0 90px;font-size:12.5px;col
     <span class="sync" id="syncState"></span>
   </div>
   <p style="margin-top:14px">Bez tokenu: pobierz oceny z tej przeglądarki do pliku (do kalibracji: <code>python3 kalibracja.py --plik oceny.json</code>).</p>
-  <button class="btn" id="rateExport">Pobierz oceny (plik)</button>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <button class="btn" id="rateExport">Pobierz oceny (plik)</button>
+    <label class="btn" for="rateImport" style="cursor:pointer">Wczytaj oceny z pliku</label>
+    <input type="file" id="rateImport" accept=".json,application/json" hidden>
+  </div>
+  <p class="sync" style="margin-top:6px">Oceniasz na kilku urządzeniach bez tokenu? Pobierz plik na jednym i wczytaj na drugim – oferty już ocenione nie wrócą.</p>
 </div></dialog>
 
 <dialog id="dlgCmp" class="wide"><div class="dlg">
@@ -493,20 +498,24 @@ const STATUS_LABEL = Object.fromEntries(STATUSES);
 
 let D = null, map = null, layer = null, markers = {};
 let tab = ["fit", "near", "almost", "mine", "rate"].includes(LS.get("tab", "")) ? LS.get("tab") : "fit", limit = 40;
-const RATE_GOAL = 100;
+const RATE_GOAL = 30;  // ocen na rundę; każda runda bierze świeże propozycje z bieżącego rankingu
 const WHY = ["za drogo", "za daleko", "zła okolica", "brzydkie / stare wnętrze", "ciemne", "za małe", "zły układ",
   "stary budynek", "słaba kuchnia / łazienka", "wygląda podejrzanie", "super lokalizacja", "piękne wnętrze", "świetna cena", "trudno powiedzieć"];
 let rateWhy = new Set();
-const rated = id => statuses["r:" + id];
-function hashStr(s) { let h = 2166136261; for (const ch of s) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) } return h >>> 0 }
+// oferta oceniona = ona sama albo to samo mieszkanie z innego portalu (dupes)
+const rated = a => statuses["r:" + a.id] || (a.dupes || []).some(d => d.id && statuses["r:" + d.id]);
+const roundStart = () => +LS.get("rateRound", 0) || 0;
+const roundDone = () => Object.entries(statuses).filter(([k, v]) => k.startsWith("r:") && v.r != null && (v.t || 0) >= roundStart()).length;
 function nextToRate() {
+  // świeże propozycje: najlepsze wg bieżącego rankingu najpierw; co 4. ocena – oferta ze środka stawki
+  // (żeby kalibracja widziała też przeciętne, a nie tylko czołówkę)
   const tiers = [a => a.match, a => a.near, a => a.almost];
-  const n = Object.keys(statuses).filter(k => k.startsWith("r:")).length;
+  const n = roundDone();
   const order = [0, 1, 0, 2, 0, 1, 2];  // więcej pełnych dopasowań, ale też „prawie” i „tuż obok”
   for (let k = 0; k < tiers.length * 3; k++) {
     const t = tiers[order[(n + k) % order.length]];
-    const pool = D.ads.filter(a => t(a) && !rated(a.id) && a.photo).sort((x, y) => hashStr(x.id) - hashStr(y.id));
-    if (pool.length) return pool[0];
+    const pool = D.ads.filter(a => t(a) && !rated(a) && a.photo).sort((x, y) => (y.surplus || 0) - (x.surplus || 0));
+    if (pool.length) return n % 4 === 3 ? pool[Math.floor(pool.length / 2)] : pool[0];
   }
   return null;
 }
@@ -647,7 +656,7 @@ function pool() {
 
 function counts() {
   const mine = Object.values(statuses).filter(v => v.s).length;
-  const c = { mine, rate: Object.keys(statuses).filter(k => k.startsWith("r:") && statuses[k].r != null).length };
+  const c = { mine, rate: roundDone() };
   for (const t of ["fit", "near", "almost"]) {
     const p = tierPool(t);
     c[t] = p.filter(a => passFilters(a)).length;
@@ -666,7 +675,7 @@ const SORTS = {
 function render(opts = {}) {
   const c = counts();
   const TABS = [["fit", "Dla Ciebie", c.fit], ["near", "Warte sprawdzenia", c.near], ["almost", "Tuż obok", c.almost],
-                ["mine", "Moje", c.mine], ["rate", "⭐ Oceń", `${c.rate}/${RATE_GOAL}`]];
+                ["mine", "Moje", c.mine], ["rate", "⭐ Oceń", c.rate >= RATE_GOAL ? "✓" : `${c.rate}/${RATE_GOAL}`]];
   $("#tabs").innerHTML = TABS.map(([k, l, n]) => `<button class="tab" role="tab" aria-selected="${k === tab}" data-tab="${k}">${l}<b>${n}</b>${c[k + "New"] && lastVisit > 0 ? `<span class="nn" title="nowe od ostatniej wizyty">${c[k + "New"]}</span>` : ""}</button>`).join("");
   { const tb = $("#tabs"), on = tb.querySelector('[aria-selected="true"]');  // aktywna zakładka zawsze widoczna na telefonie
     if (on && (on.offsetLeft < tb.scrollLeft || on.offsetLeft + on.offsetWidth > tb.scrollLeft + tb.clientWidth)) tb.scrollLeft = on.offsetLeft - 16 }
@@ -748,7 +757,14 @@ function filtersChanged() { saveF(); limit = 40; if (map) map._fitted = false; r
 
 function renderRate(done) {
   const a = nextToRate();
-  if (!a) { $("#list").innerHTML = '<div class="empty">Oceniłeś wszystko, co jest teraz dostępne. Dziękuję! Nowe oferty dojdą przy kolejnych odświeżeniach.</div>'; drawMap([]); return }
+  const total = Object.values(statuses).filter(v => v && "r" in v && v.r != null).length;
+  if (done >= RATE_GOAL || !a) {
+    $("#list").innerHTML = `<div class="empty">${a ? `<b>Runda skończona – ${done} ocen.</b> Dziękuję!` : "Oceniłeś wszystko, co jest teraz dostępne. Nowe oferty dojdą przy kolejnych odświeżeniach."}
+      <br><br>Razem ${total} ocen w tej przeglądarce. Pobierz je (⟳ Synchronizacja → „Pobierz oceny”) i podeślij – dopracuję model.
+      ${a ? `<br><br><button class="btn pri" id="newRound">Zacznij nową rundę (${RATE_GOAL} świeżych propozycji)</button>` : ""}</div>`;
+    const b = $("#newRound"); if (b) b.onclick = () => { LS.set("rateRound", String(Date.now())); render() };
+    drawMap([]); return
+  }
   const url = safeUrl(a.url), photo = safeUrl(a.photo);
   const facts = [a.area && `${String(a.area).replace(".", ",")} m²`, a.rooms && `${a.rooms} ${a.rooms === 1 ? "pokój" : "pokoje"}`,
     a.floor != null && (a.floor === 0 ? "parter" : `${a.floor}. piętro`), a.year && `budynek ${a.year}`].filter(Boolean);
@@ -756,7 +772,7 @@ function renderRate(done) {
   $("#list").innerHTML = `<div class="rate">
     <a class="ph" ${url ? `href="${esc(url)}" target="_blank" rel="noopener"` : ""} style="${photo ? `background-image:url('${esc(photo)}')` : ""}" aria-label="Zdjęcia oferty (otwiera ogłoszenie)"><div class="tags"><span class="tag">kliknij, by zobaczyć wszystkie zdjęcia ↗</span></div></a>
     <div class="body">
-      <div class="sync">Oceniono ${done} z ${RATE_GOAL}</div><div class="progress"><i style="width:${pct}%"></i></div>
+      <div class="sync">Runda: ${done} z ${RATE_GOAL} · najpierw najlepsze wg bieżącego rankingu</div><div class="progress"><i style="width:${pct}%"></i></div>
       <div class="price">${zl(a.total)} <span class="u">/ mies. ze wszystkim</span></div>
       <div class="title">${esc(a.title || "")}</div>
       <div class="facts">${facts.map(f => `<span>${esc(f)}</span>`).join("")}</div>
@@ -1243,6 +1259,17 @@ $("#rateExport").onclick = () => {
   a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 1)], { type: "application/json" }));
   a.download = "oceny.json"; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
+$("#rateImport").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  try {
+    const data = JSON.parse(await f.text());
+    const only = Object.fromEntries(Object.entries(data || {}).filter(([k, v]) => k.startsWith("r:") && v && typeof v === "object" && "r" in v));
+    const before = Object.keys(statuses).filter(k => k.startsWith("r:")).length;
+    if (merge(only)) { LS.set("statuses", statuses); render(); syncPushSoon() }
+    const added = Object.keys(statuses).filter(k => k.startsWith("r:")).length - before;
+    syncMsg(`Wczytano: ${Object.keys(only).length} ocen w pliku, ${added} nowych w tej przeglądarce.`, "ok");
+  } catch (err) { syncMsg("Nie mogę wczytać pliku: " + err.message, "err") }
 };
 $("#tokDel").onclick = () => { LS.del("ghToken"); LS.del("gistId"); syncMsg("Odłączono. Statusy zostają w tej przeglądarce.") };
 // zamykanie dialogu kliknięciem w tło
