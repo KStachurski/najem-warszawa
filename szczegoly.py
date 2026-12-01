@@ -73,7 +73,9 @@ FEATS = {
     "lift": r"\bwind[aąy]\b",
 }
 PAID = re.compile(r"(?:dodatkowo\s+płatn|płatn\w*\s+(?:dodatkowo|osobno|oddzielnie)|osobno\s+płatn|za\s+dopłatą|dopłat|"
-                  r"\+\s*\d{2,3}\s*zł|za\s+\d{2,3}\s*zł|koszt\w*\s+\d{2,3}\s*zł)", re.I)
+                  r"\+\s*\d{2,3}\s*(?:zł|pln)|za\s+\d{2,3}\s*(?:zł|pln)|koszt\w*\s+\d{2,3}\s*(?:zł|pln))", re.I)
+# kwota za garaż / miejsce postojowe przy jego wzmiance: „miejsce postojowe płatne dodatkowo 300 PLN”, „garaż +250 zł/mies.”
+GARAGE_AMOUNT = re.compile(r"(\d{2,3})(?:[,.]\d{2})?\s*(?:zł|pln|złotych)\b", re.I)
 # stary, luźny wzorzec – łapał też daty („dostępne od 1 grudnia 2026 r.”, „remont w 2025 r.”); zostaje tylko do
 # rozpoznania i wyczyszczenia lat zapisanych nim w bazie (patrz clean_year)
 LOOSE_YEAR = re.compile(r"(?:rok\w*\s+budowy|wybudowan\w*|oddan\w*|z\s+(?:roku\s+)?|budyn\w*\s+z|w\s+)\s*(20[0-2]\d)|(20[0-2]\d)\s*(?:r\.|rok|roku)", re.I)
@@ -115,9 +117,28 @@ def text_flag(key, text):
     return 1 if re.search(pat, text, re.I) else None
 
 
+def garage_price(text):
+    """Miesięczna dopłata za garaż/miejsce podana w opisie (zł) albo None."""
+    for m in re.finditer(FEATS["garage"], text or "", re.I):
+        win = re.split(r"[.!?;]\s|\n", text[m.end(): m.end() + 90])[0]   # tylko to samo zdanie
+        a = GARAGE_AMOUNT.search(win) or GARAGE_AMOUNT.search(text[max(0, m.start() - 40): m.start()])
+        if a and 50 <= int(a.group(1)) <= 800 and not re.search(r"kaucj|jednoraz|sprzeda|kupi", win[:a.start() + 20], re.I):
+            return int(a.group(1))
+    return None
+
+
+MONTHLY = re.compile(r"\d{2,3}(?:[,.]\d{2})?\s*(?:zł|pln|złotych)\s*(?:/\s*(?:mc|mies|m-c)|miesięcz|mies\.|za\s+miesiąc)", re.I)
+INCLUDED = re.compile(r"w\s+cenie|wliczon|w\s+czynsz|gratis|bez\s+dopłat|bezpłatn", re.I)
+
+
 def garage_paid(text):
     for m in re.finditer(FEATS["garage"], text, re.I):
-        if PAID.search(text[max(0, m.start() - 60): m.end() + 90]):
+        win = text[max(0, m.start() - 60): m.end() + 90]
+        if PAID.search(win):
+            return 1
+        after = re.split(r"[.!?;]\s|\n", text[m.end(): m.end() + 90])[0]   # „miejsce w garażu 200 zł miesięcznie”
+        mm = MONTHLY.search(after)
+        if mm and not INCLUDED.search(after[:mm.start()]):
             return 1
     return 0
 
@@ -609,6 +630,11 @@ def apply(r, det, pois, crit):
         r["loc_exact"] = False
     r["detailed"] = det is not None
     txt_all = f"{r.get('agency') or ''} {r['title']} {r.get('desc') or ''} {(det or {}).get('desc') or ''}"
+    # płatny garaż i jego kwota – liczone z zapisanego opisu przy każdej analizie (bez ponownego pobierania)
+    gtext = f"{r.get('desc') or ''} {(det or {}).get('desc') or ''}"
+    if not r.get("garage_paid") and garage_paid(gtext):
+        r["garage_paid"] = 1
+    r["garage_price"] = garage_price(gtext) if r.get("garage_paid") else None
     r["_risk_text"] = text_risk(f"{r['title']} {r.get('desc') or ''} {(det or {}).get('desc') or ''}")
     m = INSTITUTIONAL.search(txt_all)
     r["institutional"] = (m.group(0).strip().title() if m else None) or ("LifeSpot" if r["source"] == "lifespot" else "Vantage Rent" if r["source"] == "vantage" else None)
@@ -777,7 +803,8 @@ def explain(r, crit):
     if r.get("wallunit"):
         cons.append((5, "Meblościanka"))
     if r.get("garage_paid"):
-        cons.append((3, "Garaż płatny osobno – dolicz do kosztu"))
+        cons.append((3, f"Garaż płatny osobno ({r['garage_price']} zł/mies. wg ogłoszenia) – dolicz do kosztu"
+                        if r.get("garage_price") else "Garaż płatny osobno – dolicz do kosztu"))
     if r["district"] in crit.get("disliked_districts", []):
         cons.append((4, f"{r['district']} – mniej lubiana okolica"))
     mv = crit.get("move_in") or {}
@@ -936,7 +963,10 @@ def value_model(r, crit, W):
     if not r["no_fee"] and r.get("agency"):
         add(-r["price"] / W["fee_months"], f"Prowizja biura (ok. {r['price']:.0f} zł jednorazowo, rozłożona na rok)")
     if r.get("garage_paid"):
-        add(-W["garage_cost"], f"Garaż płatny osobno (przyjmuję ok. {W['garage_cost']} zł)")
+        if r.get("garage_price"):
+            add(-r["garage_price"], f"Garaż płatny osobno – {r['garage_price']} zł/mies. (z ogłoszenia)")
+        else:
+            add(-W["garage_cost"], f"Garaż płatny osobno (kwoty brak w ogłoszeniu – przyjmuję ok. {W['garage_cost']} zł)")
     # termin
     mv = crit.get("move_in") or {}
     ff = r.get("free_from")
