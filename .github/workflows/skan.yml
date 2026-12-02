@@ -50,7 +50,7 @@ jobs:
 
       - name: Testy (informacyjnie – nie blokują skanu)
         continue-on-error: true
-        run: python -m unittest discover -s tests
+        run: python -m unittest discover -b -s tests   # -b: wydruki testów (udawane błędy API) tylko przy niezaliczonym teście
 
       - name: Biblioteki (analiza zdjęć)
         run: pip install --quiet anthropic pillow
