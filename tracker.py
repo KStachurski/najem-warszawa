@@ -532,6 +532,8 @@ def analyze(c, with_pois=True):
     details = {d["id"]: dict(d) for d in c.execute("SELECT * FROM details")}
     zdjecia.ensure(c)
     photo_res = {p["id"]: json.loads(p["result"]) for p in c.execute("SELECT id, result FROM photo_ai WHERE result IS NOT NULL")}
+    gal = zdjecia.gallery(c)
+    ai2 = zdjecia.second_opinions(c)
     anchors = [(d["lat"], d["lon"], r["district"]) for r in uniq if (d := details.get(r["id"])) and d["exact"] and d["lat"] and r["district"]]
     for r in uniq:
         d = details.get(r["id"])
@@ -638,6 +640,10 @@ def analyze(c, with_pois=True):
         r["score"] = round(score, 1)
         r["deal"] = CFG["deal"]["min_discount_pct"] <= r["discount"] and not r["suspect"]
         r["_photo"] = photo_res.get(r["id"])
+        r["photo_ai2"] = ai2.get(r["id"])
+        if r["_photo"] and r["photo_ai2"]:   # druga, dokładniejsza opinia ma pierwszeństwo co do wnętrza i gustu
+            r["_photo"] = {**r["_photo"], **{k: r["photo_ai2"][k] for k in ("interior", "taste", "layout") if k in r["photo_ai2"]}}
+        r["photos"] = gal.get(r["id"]) or next((gal[d["id"]] for d in r.get("dupes") or [] if d.get("id") in gal), None)
         sz.apply(r, details.get(r["id"]), pois, crit)
     # seria tanich ofert „od osoby prywatnej” dodanych w krótkim czasie = typowy schemat oszustwa
     scam_batch(uniq)
@@ -925,7 +931,7 @@ UI_FIELDS = ["id", "source", "url", "title", "price", "admin", "admin_est", "tot
              "subdistrict", "street", "agency", "photo", "first_seen", "created", "discount", "fair_total", "price_drop",
              "is_new", "no_fee", "suspect", "match", "near", "fit", "pros", "cons", "missing", "year", "lat", "lon",
              "loc_exact", "zabka_m", "gym_m", "shop_m", "free_from", "deposit", "dupes", "over_budget", "garage",
-             "surplus", "worth", "parts", "to_confirm", "noise_m", "photo_ai", "scam_batch", "almost", "almost_why", "institutional", "building_type", "floors_total", "closed",
+             "surplus", "worth", "parts", "to_confirm", "noise_m", "photo_ai", "photos", "photo_ai2", "scam_batch", "almost", "almost_why", "institutional", "building_type", "floors_total", "closed",
              "garage_paid", "ac", "balcony", "furnished", "dishwasher", "washer", "lift", "history", "total_stated", "detailed",
              "highlights", "risk"]
 SOURCE_NAMES = {"otodom": "Otodom", "olx": "OLX", "morizon": "Morizon/Gratka", "nieruchomosci-online": "Nieruchomości-online",
@@ -1019,6 +1025,19 @@ def main():
         # zdjęcia: także „prawie” (są na liście, a bez zdjęć nie wiemy nic o wnętrzu ani epoce budynku)
         zdjecia.run(c, [r for r in uniq if r["basic_ok"] or r.get("almost")], fetch, pc,
                     pc.get("per_run_quick", 80) if quick else pc.get("per_run_full", 700))
+        # galeria zdjęć na stronie (bez kosztu AI – same adresy zdjęć z ogłoszeń)
+        try:
+            u2, _ = analyze(c)
+            zdjecia.fill_gallery(c, [r for r in u2 if r["basic_ok"] or r.get("almost")], fetch,
+                                 minutes=pc.get("gallery_minutes", 8))
+        except Exception as e:
+            print(f"  ! galeria: {type(e).__name__}: {e}")
+        # druga opinia mocniejszego modelu dla czołówki (wymaga galerii)
+        try:
+            u3, _ = analyze(c)
+            zdjecia.run_second(c, [r for r in u3 if r["match"] or r["near"]], pc)
+        except Exception as e:
+            print(f"  ! druga opinia: {type(e).__name__}: {e}")
         # czy linki do czołówki jeszcze działają (zdjęte ogłoszenie => pokaż kopię z innego portalu albo ukryj)
         try:
             check_alive(c, analyze(c)[0])

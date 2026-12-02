@@ -163,8 +163,25 @@ select,input[type=number],input[type=text],input[type=password]{font:inherit;fon
 .card.dim{opacity:.6}
 .card.isnew{border-left:4px solid var(--blue)}
 .ph{position:relative;background:var(--ph);min-height:210px;display:block;overflow:hidden}
-.ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .4s}
-.card:hover .ph img{transform:scale(1.03)}
+/* galeria: pasek zdjęć przewijany palcem (scroll-snap), strzałki na desktopie, licznik */
+.gstrip{position:absolute;inset:0;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+.gstrip::-webkit-scrollbar{display:none}
+.gstrip img{flex:0 0 100%;width:100%;height:100%;object-fit:cover;scroll-snap-align:center;scroll-snap-stop:always;display:block;cursor:zoom-in;background:var(--ph)}
+.gnav{position:absolute;top:50%;transform:translateY(-50%);z-index:3;border:0;width:36px;height:36px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;font-size:22px;line-height:1;cursor:pointer;display:grid;place-items:center;opacity:0;transition:opacity .15s}
+.gnav.prev{left:8px}.gnav.next{right:8px}
+.gal:hover .gnav,.gnav:focus-visible{opacity:1}
+@media (hover:none){.gal .gnav{display:none}}
+.gcnt{position:absolute;left:10px;bottom:10px;z-index:2;font-size:11.5px;font-weight:600;padding:2px 7px;border-radius:6px;background:rgba(0,0,0,.6);color:#fff;font-variant-numeric:tabular-nums;pointer-events:none}
+.gal .tags{pointer-events:none}
+dialog.lb{max-width:none;max-height:none;width:100vw;height:100vh;height:100dvh;margin:0;border-radius:0;background:#000;color:#fff;overflow:hidden}
+dialog.lb::backdrop{background:#000}
+.lb .gal{position:absolute;inset:0;background:#000}
+.lb .gstrip img{object-fit:contain;cursor:default;background:#000}
+.lb .gnav{opacity:1;width:46px;height:46px;font-size:26px}
+@media (hover:none){.lb .gal .gnav{display:none}}
+.lb .gcnt{left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));font-size:13px}
+.lbx{position:absolute;z-index:5;top:calc(10px + env(safe-area-inset-top));right:10px;width:46px;height:46px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:28px;line-height:1;cursor:pointer}
+.lbo{position:absolute;z-index:5;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));color:#fff;font-size:12.5px;background:rgba(0,0,0,.6);padding:3px 9px;border-radius:8px;text-decoration:none}
 .ph .tags{position:absolute;left:10px;top:10px;right:10px;display:flex;gap:6px;flex-wrap:wrap;z-index:2}
 .tag{font-size:12px;font-weight:600;padding:3px 8px;border-radius:7px;background:rgba(255,255,255,.95);color:#17191c;box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .tag.new{background:#1d4ed8;color:#fff}.tag.top{background:#0f766e;color:#fff}
@@ -277,6 +294,43 @@ select,input[type=number],input[type=text],input[type=password]{font:inherit;fon
 .chips2{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .chips2 button{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:5px 11px;font-size:13px;cursor:pointer;color:var(--soft)}
 .chips2 button.on{background:var(--ink);color:var(--on-ink);border-color:var(--ink)}
+
+/* ---------- strefy na mapie */
+#zoneBtn{position:absolute;z-index:600;top:10px;right:10px;box-shadow:var(--shadow)}
+#zonePanel{position:absolute;z-index:600;top:56px;right:10px;width:min(290px,calc(100% - 20px));background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow-lg);padding:10px 12px;font-size:13.5px;display:none}
+#zonePanel.on{display:block}
+#zonePanel .zr{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;flex-wrap:wrap}
+#zonePanel .seg button{padding:6px 8px;font-size:12.5px}
+body.zonemode #map.leaflet-container{cursor:crosshair}
+
+/* ---------- plan oglądań, checklista */
+.plan{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:10px 14px}
+.plan .h{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--faint);margin-bottom:2px}
+.plan a{display:flex;gap:10px;align-items:baseline;padding:6px 0;border-top:1px solid var(--line);text-decoration:none;color:var(--ink);font-size:14px}
+.plan a:first-of-type{border-top:0}
+.plan a b{flex:none;font-variant-numeric:tabular-nums;color:var(--good)}
+.plan a span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plan a small{flex:none;margin-left:auto;color:var(--faint)}
+.plan a.past{opacity:.5}.plan a.past b{color:var(--faint)}
+.contact .when{display:inline-flex;align-items:center;gap:6px}
+.contact .when input{font:inherit;font-size:13.5px;padding:5px 8px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);max-width:100%}
+.chk{flex-basis:100%;border:1px solid var(--line);border-radius:12px;padding:6px 10px;background:var(--card2)}
+.chk summary{cursor:pointer;font-weight:600;color:var(--ink);font-size:13.5px}
+.chk .cl{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:0 12px;margin-top:4px}
+.chk label{display:flex;gap:8px;align-items:center;padding:4px 0;color:var(--ink);font-size:13.5px;cursor:pointer}
+.chk input{width:18px;height:18px;margin:0;accent-color:var(--brand);flex:none}
+.visit{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px;padding-top:6px;border-top:1px solid var(--line);color:var(--ink)}
+.visit button{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:4px 11px;cursor:pointer;font-size:17px;filter:grayscale(.6);opacity:.75}
+.visit button.on{filter:none;opacity:1;border-color:var(--brand);background:var(--brand-soft)}
+#msgTxt{width:100%;min-height:300px;margin:8px 0 10px;font:inherit;font-size:14px;line-height:1.5;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card2);color:var(--ink);resize:vertical}
+.ai2{background:var(--card2);border:1px solid var(--line)}
+.ai2 b{color:var(--ink)}
+.ai2 .vd{display:inline-block;font-size:12px;font-weight:700;border-radius:7px;padding:0 7px;margin-right:4px}
+.vd.swietne{background:var(--good-soft);color:var(--good)}.vd.dobre{background:var(--brand-soft);color:var(--brand)}
+.vd.srednie{background:var(--warn-soft);color:var(--warn)}.vd.slabe{background:var(--bad-soft);color:var(--bad)}
+.cth{display:flex;gap:4px}
+.cth img{width:calc((100% - 8px) / 3);height:64px;object-fit:cover;border-radius:8px;cursor:zoom-in;background:var(--ph)}
+table.cmp .avail{margin:0;font-size:12.5px}
 
 /* ---------- porównanie */
 #cmpTray{position:fixed;z-index:850;left:50%;bottom:16px;transform:translateX(-50%);display:none;align-items:center;gap:10px;background:var(--ink);color:var(--on-ink);border-radius:999px;padding:7px 8px 7px 16px;box-shadow:var(--shadow-lg);font-size:14px;max-width:calc(100vw - 24px)}
@@ -419,6 +473,8 @@ footer{border-top:1px solid var(--line);padding:16px 0 90px;font-size:12.5px;col
   <div class="layout">
     <section class="list" id="list" aria-label="Lista ofert"></section>
     <div id="mapbox"><div id="map" aria-label="Mapa ofert"></div>
+      <button class="btn sm" id="zoneBtn" aria-pressed="false" title="Zaznacz okolice, które lubisz albo nie">◎ Strefy</button>
+      <div id="zonePanel" role="region" aria-label="Edycja stref"></div>
       <div class="legend" aria-hidden="true"><span><i style="background:#047857"></i>bardzo warte</span><span><i style="background:#4d7c0f"></i>warte</span><span><i style="background:#b45309"></i>poniżej typowej</span><span><i style="background:#6b7280"></i>słabe</span><span><i class="ap"></i>≈ lokalizacja przybliżona</span></div>
     </div>
   </div>
@@ -480,6 +536,27 @@ footer{border-top:1px solid var(--line);padding:16px 0 90px;font-size:12.5px;col
   <div class="cmpwrap" id="cmpBody"></div>
 </div></dialog>
 
+<dialog id="dlgMsg"><div class="dlg">
+  <button class="x" data-close aria-label="Zamknij">×</button>
+  <h2>Wiadomość do właściciela</h2>
+  <p class="sync" id="msgFor"></p>
+  <label class="sr" for="msgTxt">Treść wiadomości</label>
+  <textarea id="msgTxt" spellcheck="false"></textarea>
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    <button class="btn pri" id="msgCopy">Kopiuj</button>
+    <button class="btn" data-close>Zamknij</button>
+    <span class="sync" id="msgState" role="status"></span>
+    <a class="open-ad" id="msgOpen" target="_blank" rel="noopener" hidden>Otwórz ogłoszenie ↗</a>
+  </div>
+  <p class="sync" style="margin-top:8px">Nic nie wysyłam – skopiuj i wklej w serwisie. Możesz poprawić tekst przed skopiowaniem.</p>
+</div></dialog>
+
+<dialog id="dlgLb" class="lb" aria-label="Zdjęcia oferty">
+  <div class="gal" id="lbGal"></div>
+  <button class="lbx" data-close aria-label="Zamknij">×</button>
+  <a class="lbo" id="lbOpen" target="_blank" rel="noopener" hidden>otwórz ogłoszenie ↗</a>
+</dialog>
+
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.js"></script>
 <script>
@@ -524,15 +601,132 @@ function availBadge(a) {
 }
 // klucz statusu: sama oferta albo ten sam lokal zapisany pod innym portalem
 const statusKey = a => statuses[a.id]?.s ? a.id : ((a.dupes || []).map(d => d && d.id).find(id => id && statuses[id]?.s) || a.id);
+// dni po Twoim terminie (≤0 = zdążysz); null = termin nieznany
+function lateDays(a) {
+  const to = mvTo(); if (!to || !a.free_from) return null;
+  const ff = new Date(String(a.free_from).slice(0, 10) + "T00:00:00"); if (isNaN(ff)) return null;
+  return Math.max(0, Math.round((ff - to) / 864e5));
+}
+const mvTo = () => { const s = D && D.criteria && D.criteria.move_in && D.criteria.move_in.to; const d = s ? new Date(String(s).slice(0, 10) + "T00:00:00") : null; return d && !isNaN(d) ? d : null };
+const plDate = (d, y) => d.toLocaleDateString("pl-PL", { day: "numeric", month: "long", ...(y ? { year: "numeric" } : {}) });
+
+// ---------------------------------------------------------------- galeria zdjęć
+// a.photos (do ~12 adresów https), a dla starych danych sam a.photo
+function photosOf(a) {
+  const src = a && Array.isArray(a.photos) && a.photos.length ? a.photos : [a && a.photo];
+  return [...new Set(src.map(safeUrl).filter(Boolean))].slice(0, 24);
+}
+const galNav = n => n > 1 ? `<button class="gnav prev" data-gnav="-1" aria-label="Poprzednie zdjęcie">‹</button><button class="gnav next" data-gnav="1" aria-label="Następne zdjęcie">›</button>` : "";
+function gallery(a, over) {
+  const ps = photosOf(a), n = ps.length;
+  return `<div class="ph gal" data-gal="${esc(a.id)}">
+    ${n ? `<div class="gstrip">${ps.map((u, i) => `<img src="${esc(u)}" alt="Zdjęcie ${i + 1} z ${n}" ${i ? 'loading="lazy"' : ""} decoding="async" data-lb onerror="galErr(this)">`).join("")}</div>` : '<span class="noimg">brak zdjęcia</span>'}
+    ${galNav(n)}<span class="gcnt" ${n > 1 ? "" : "hidden"}>1/${n}</span>${over || ""}</div>`;
+}
+const galIdx = s => s && s.clientWidth ? Math.round(s.scrollLeft / s.clientWidth) : 0;
+function galUpdate(g) {
+  if (!g) return;
+  const s = g.querySelector(".gstrip"), n = s ? s.children.length : 0, c = g.querySelector(".gcnt");
+  if (c) { c.textContent = `${Math.min(galIdx(s) + 1, Math.max(n, 1))}/${n}`; c.hidden = n < 2 }
+  g.querySelectorAll(".gnav").forEach(b => b.hidden = n < 2);
+  if (!n && !g.querySelector(".noimg")) g.insertAdjacentHTML("afterbegin", '<span class="noimg">brak zdjęcia</span>');
+}
+// zdjęcie, które się nie wczytało, znika z paska (także w powiększeniu)
+function galErr(img) { const g = img.closest(".gal"); img.remove(); galUpdate(g) }
+function galGo(g, dir) {
+  const s = g && g.querySelector(".gstrip"); if (!s || !s.children.length) return;
+  const n = s.children.length, j = (galIdx(s) + dir + n) % n, x = j * s.clientWidth;
+  s.scrollTo({ left: x, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  clearTimeout(s._go);   // gdy płynne przewijanie nie ruszy (karta w tle, stare przeglądarki) – przeskok bez animacji
+  s._go = setTimeout(() => { if (Math.abs(s.scrollLeft - x) > 4) s.scrollLeft = x; galUpdate(g) }, 700);
+}
+function openLb(srcs, idx, url) {
+  srcs = (srcs || []).map(safeUrl).filter(Boolean); if (!srcs.length) return;
+  idx = Math.max(0, Math.min(srcs.length - 1, idx | 0));
+  const g = $("#lbGal");
+  g.innerHTML = `<div class="gstrip">${srcs.map((u, i) => `<img src="${esc(u)}" alt="Zdjęcie ${i + 1} z ${srcs.length}" decoding="async" ${Math.abs(i - idx) > 1 ? 'loading="lazy"' : ""} onerror="galErr(this)">`).join("")}</div>${galNav(srcs.length)}<span class="gcnt"></span>`;
+  const o = $("#lbOpen"), u = safeUrl(url); o.hidden = !u; if (u) o.href = u; else o.removeAttribute("href");
+  $("#dlgLb").showModal();
+  const s = g.querySelector(".gstrip"); s.scrollLeft = idx * s.clientWidth; galUpdate(g);
+}
+document.addEventListener("scroll", e => {
+  const s = e.target;
+  if (s && s.classList && s.classList.contains("gstrip")) galUpdate(s.closest(".gal"));
+}, true);
+$("#dlgLb").addEventListener("close", () => { $("#lbGal").innerHTML = "" });
+
+// ---------------------------------------------------------------- strefy (lubię / nie lubię okolicy) → korekta wartości
+const ZONE_R = [200, 400, 700], ZONE_V = [150, 300, 500];
+function getZones() {
+  const z = statuses.zones;
+  return z && typeof z === "object" && Array.isArray(z.zones) ? z.zones.filter(q => q && num(q.lat) && num(q.lon) && num(q.r) && num(q.v))
+    .map(q => ({ lat: q.lat, lon: q.lon, r: Math.min(3000, Math.max(50, q.r)), v: Math.min(2000, Math.max(-2000, q.v)) })) : [];
+}
+const distM = (la1, lo1, la2, lo2) => { const dy = (la2 - la1) * 110540, dx = (lo2 - lo1) * 111320 * Math.cos((la1 + la2) / 2 * Math.PI / 180); return Math.sqrt(dx * dx + dy * dy) };
+let zcT = null, zc = new Map();
+function zoneAdj(a) {
+  if (!a || !num(a.lat) || !num(a.lon)) return 0;
+  const t = statuses.zones && statuses.zones.t;
+  if (t !== zcT) { zcT = t; zc = new Map() }
+  if (zc.has(a.id)) return zc.get(a.id);
+  let s = 0;
+  for (const z of getZones()) if (distM(a.lat, a.lon, z.lat, z.lon) <= z.r) s += z.v;
+  zc.set(a.id, s); return s;
+}
+// wartość dla Ciebie po uwzględnieniu Twoich stref (a.surplus zostaje nietknięte)
+const effS = a => num(a.surplus) ? a.surplus + zoneAdj(a) : (a.surplus ?? null);
+function zoneLabel(a, z) {
+  const loc = [a.district, a.subdistrict && a.subdistrict !== a.district ? a.subdistrict : null].filter(Boolean).join("-");
+  return `Twoja strefa (${z > 0 ? "+" : "−"})${loc ? ": " + loc : ""}`;
+}
+function partsOf(a) {
+  const p = Array.isArray(a.parts) ? a.parts.filter(x => Array.isArray(x) && num(x[0])) : [], z = zoneAdj(a);
+  return z ? [...p, [z, zoneLabel(a, z)]] : p;
+}
+
+// ---------------------------------------------------------------- garaż, koszt, AI
+function garageInfo(a) {
+  if (num(a.garage_price)) return { v: a.garage_price, known: true };
+  const txt = [...(Array.isArray(a.parts) ? a.parts : []).map(p => Array.isArray(p) ? String(p[1] || "") : ""), ...(Array.isArray(a.cons) ? a.cons : [])].join(" | ");
+  const m = /Garaż płatny osobno\s*[–-]\s*(\d[\d\s]*?)\s*zł/.exec(txt);
+  if (m) return { v: +m[1].replace(/\s/g, ""), known: true };
+  const m2 = /Garaż płatny osobno[^|]*?ok\.\s*(\d[\d\s]*?)\s*zł/.exec(txt);
+  return { v: m2 ? +m2[1].replace(/\s/g, "") || 250 : 250, known: false };
+}
+const effCost = a => num(a.total) ? a.total + (a.garage_paid ? garageInfo(a).v : 0) : null;
+const VERDICT = { swietne: "świetne", dobre: "dobre", srednie: "średnie", slabe: "słabe" }, VERDICT_RANK = { swietne: 3, dobre: 2, srednie: 1, slabe: 0 };
+function ai2Box(a) {
+  const p = a && a.photo_ai2;
+  if (!p || typeof p !== "object" || (!VERDICT[p.verdict] && !p.why)) return "";
+  const bits = [p.interior && `wnętrze: ${p.interior}`, p.building && `budynek: ${p.building}`, p.layout && `układ: ${p.layout}`].filter(x => typeof x === "string").map(x => x.replace(/_/g, " "));
+  return `<div class="ai ai2"><b>🔎 Druga opinia ze zdjęć${p.model ? ` <span class="sync">(${esc(p.model)})</span>` : ""}:</b> ${VERDICT[p.verdict] ? `<span class="vd ${esc(p.verdict)}">${esc(VERDICT[p.verdict])}</span>` : ""}${esc(p.why || "")}${bits.length ? `<div class="aim">${bits.map(b => `<span>${esc(b)}</span>`).join("")}</div>` : ""}</div>`;
+}
+
+// ---------------------------------------------------------------- oglądanie: termin + checklista + wrażenie
+const CHECK = [["halas", "hałas przy zamkniętych oknach"], ["woda", "ciśnienie i ciepła woda"], ["klima", "klimatyzacja działa"],
+  ["okna", "okna szczelne / bez wilgoci"], ["plesn", "zapach / pleśń"], ["net", "zasięg i internet"], ["garaz", "garaż – wjazd i miejsce"],
+  ["piwnica", "piwnica/komórka"], ["sasiedzi", "sąsiedztwo / klatka"], ["agd", "stan AGD"]];
+const chkDone = v => v && v.check && typeof v.check === "object" ? CHECK.filter(([k]) => v.check[k]).length : 0;
+let chkOpen = new Set();
+const fmtWhen = w => { const d = new Date(w); return isNaN(d) ? "" : d.toLocaleString("pl-PL", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) };
+function checklist(a, key, v) {
+  const n = chkDone(v);
+  return `<details class="chk" data-chkbox="${esc(key)}" ${chkOpen.has(key) ? "open" : ""}><summary>Checklista oglądania <span class="sync" data-chkn>(${n}/${CHECK.length})</span></summary>
+    <div class="cl">${CHECK.map(([k, l]) => `<label><input type="checkbox" data-chk="${esc(key)}" data-ck="${k}" ${v.check && v.check[k] ? "checked" : ""}> ${esc(l)}</label>`).join("")}</div>
+    <div class="visit" role="group" aria-label="Wrażenie po oglądaniu"><span>Po oglądaniu:</span>${[[1, "👍", "dobrze"], [0, "😐", "tak sobie"], [-1, "👎", "źle"]].map(([x, e, l]) =>
+      `<button data-visit="${esc(key)}" data-vid="${esc(a.id)}" data-v="${x}" class="${v.visit === x ? "on" : ""}" aria-pressed="${v.visit === x}" aria-label="Po oglądaniu: ${l}">${e}</button>`).join("")}</div></details>`;
+}
 function contactLine(a, s) {
   if (!s || s === "rejected") return "";
-  const v = statuses[statusKey(a)] || {};
+  const key = statusKey(a), v = statuses[key] || {};
   const days = v.t ? Math.floor((Date.now() - v.t) / 864e5) : null;
   const ago = days == null ? "" : days === 0 ? "dziś" : days === 1 ? "wczoraj" : `${days} dni temu`;
   const lbl = { saved: "Zapisane", wrote: "Napisałeś", viewing: "Oglądanie" }[s] || "";
   const nudge = s === "wrote" && days >= 2 ? ' <b class="neg">– brak odpowiedzi? przypomnij się albo zadzwoń</b>' : "";
-  return `<div class="contact"><span>${lbl} ${ago}${nudge}</span>
-    <input class="note" data-note="${esc(statusKey(a))}" value="${esc(v.note || "")}" placeholder="notatka: telefon, termin oglądania, co ustalone…" aria-label="Notatka do oferty"></div>`;
+  const when = s === "viewing" ? `<label class="when">Termin: <input type="datetime-local" data-when="${esc(key)}" value="${esc(typeof v.when === "string" ? v.when.slice(0, 16) : "")}" aria-label="Data i godzina oglądania"></label>` : "";
+  const chk = s === "viewing" || (tab === "mine" && (chkDone(v) || v.visit != null)) ? checklist(a, key, v) : "";
+  return `<div class="contact"><span>${s === "viewing" ? "Oglądanie" : `${lbl} ${ago}`}${nudge}</span>${when}
+    <input class="note" data-note="${esc(key)}" value="${esc(v.note || "")}" placeholder="notatka: telefon, termin oglądania, co ustalone…" aria-label="Notatka do oferty">${chk}</div>`;
 }
 const STATUSES = [["saved", "☆ Zapisane"], ["wrote", "✉ Napisałem"], ["viewing", "👁 Oglądam"], ["rejected", "✕ Odpada"]];
 const STATUS_LABEL = Object.fromEntries(STATUSES);
@@ -551,7 +745,7 @@ let rateSec = {};
 // oferta oceniona = ona sama albo to samo mieszkanie z innego portalu (dupes)
 const rated = a => statuses["r:" + a.id] || (a.dupes || []).some(d => d.id && statuses["r:" + d.id]);
 const roundStart = () => +LS.get("rateRound", 0) || 0;
-const roundDone = () => Object.entries(statuses).filter(([k, v]) => k.startsWith("r:") && v.r != null && (v.t || 0) >= roundStart()).length;
+const roundDone = () => Object.entries(statuses).filter(([k, v]) => k.startsWith("r:") && v && v.r != null && !v.visited && (v.t || 0) >= roundStart()).length;
 function ratedInvs() {
   const keys = new Set();
   for (const a of D.ads) if (rated(a)) keys.add(invKey(a));
@@ -566,7 +760,7 @@ function nextToRate() {
   const order = [0, 1, 0, 2, 0, 1, 2];  // więcej pełnych dopasowań, ale też „prawie” i „tuż obok”
   for (let k = 0; k < tiers.length * 3; k++) {
     const t = tiers[order[(n + k) % order.length]];
-    const pool = D.ads.filter(a => t(a) && !rated(a) && !seenInv.has(invKey(a)) && a.photo && !isSusp(a) && stOf(a) !== "rejected").sort((x, y) => (y.surplus || 0) - (x.surplus || 0));
+    const pool = D.ads.filter(a => t(a) && !rated(a) && !seenInv.has(invKey(a)) && photosOf(a).length && !isSusp(a) && stOf(a) !== "rejected").sort((x, y) => (effS(y) || 0) - (effS(x) || 0));
     if (pool.length) return n % 4 === 3 ? pool[Math.floor(pool.length / 2)] : pool[0];
   }
   return null;
@@ -726,7 +920,7 @@ function pool() {
 }
 
 function counts() {
-  const mine = Object.values(statuses).filter(v => v.s).length;
+  const mine = Object.values(statuses).filter(v => v && v.s).length;
   const c = { mine, rate: roundDone() };
   for (const t of ["fit", "near", "almost"]) {
     const p = tierPool(t);
@@ -739,7 +933,7 @@ function counts() {
 const activeFilters = () => [num(F.pmin) || num(F.pmax), F.rooms.length, F.dist.length, F.noFee, F.garage, F.modern, F.suspect, $("#onlyNew").checked].filter(Boolean).length;
 
 const SORTS = {
-  fit: a => -(a.surplus ?? -1e9), new: a => -(Date.parse(a.created || a.first_seen) || 0), cheap: a => a.total || 1e9,
+  fit: a => -(effS(a) ?? -1e9), new: a => -(Date.parse(a.created || a.first_seen) || 0), cheap: a => a.total || 1e9,
   big: a => -(a.area || 0), ppm: a => ppm(a) ?? 1e9,
 };
 
@@ -756,7 +950,7 @@ function render(opts = {}) {
     near: "Ogłoszenie nie wspomina o garażu albo balkonie. Warto zapytać właściciela.",
     mine: "Oferty, którym nadałeś status. Kolejność: oglądam → napisałem → zapisane → odpada.",
     almost: "Łamią dokładnie jeden Twój warunek (np. trochę ponad budżet, brak balkonu, 28 m²). Pokazuję, czego brakuje – może warto.",
-    rate: "Oceń, czy chciałbyś tam mieszkać. Z Twoich ocen policzę, ile naprawdę warte są dla Ciebie poszczególne cechy. Kliknij zdjęcie, żeby zobaczyć całe ogłoszenie.",
+    rate: "Oceń, czy chciałbyś tam mieszkać. Z Twoich ocen policzę, ile naprawdę warte są dla Ciebie poszczególne cechy. Przesuwaj zdjęcia palcem (albo ←/→), dotknij, żeby powiększyć.",
   };
   $("#hint").textContent = hints[tab];
   renderNewbar(c);
@@ -769,7 +963,9 @@ function render(opts = {}) {
   let r = pool();
   const key = SORTS[sortKey] || SORTS.fit;
   const order = { viewing: 0, wrote: 1, saved: 2, rejected: 3 };
-  r.sort((a, b) => tab === "mine" ? (order[stOf(a) || st(a.id)] - order[stOf(b) || st(b.id)]) || key(a) - key(b) : key(a) - key(b));
+  const whenOf = a => { const w = (statuses[statusKey(a)] || {}).when; const t = typeof w === "string" ? Date.parse(w) : NaN; return isFinite(t) ? t : null };
+  const whenCmp = (a, b) => { const x = whenOf(a), y = whenOf(b); return x == null && y == null ? 0 : x == null ? 1 : y == null ? -1 : x - y };
+  r.sort((a, b) => tab === "mine" ? (order[stOf(a) || st(a.id)] - order[stOf(b) || st(b.id)]) || ((stOf(a) || st(a.id)) === "viewing" ? whenCmp(a, b) : 0) || key(a) - key(b) : key(a) - key(b));
   if (tab !== "mine") {   // ta sama inwestycja: pokazuję najlepszą ofertę, resztę zwiniętą pod „+N”
     const first = new Map(), out = [];
     for (const a of r) {
@@ -790,7 +986,14 @@ function render(opts = {}) {
     list.innerHTML = `<div class="empty">${tab === "mine" ? "Nie masz jeszcze zapisanych ofert. Kliknij „☆ Zapisane” przy ofercie, która Ci się podoba." :
       hidden > 0 ? `Filtry ukrywają wszystkie oferty w tym widoku. <button class="linkbtn" data-reset>Wyczyść filtry</button>` : "Brak ofert w tym widoku. Nowe pojawiają się co godzinę."}</div>`;
   } else {
-    list.innerHTML = r.slice(0, limit).map(card).join("") + (r.length > limit ? `<div class="pager"><button class="btn" id="more">Pokaż kolejne (${r.length - limit})</button></div>` : "");
+    let plan = "";
+    if (tab === "mine") {   // plan oglądań: najbliższe terminy na górze, minione wyszarzone
+      const vs = r.filter(a => (stOf(a) || st(a.id)) === "viewing"), now = Date.now();
+      if (vs.length) plan = `<div class="plan"><div class="h">Plan oglądań</div>${vs.map(a => {
+        const w = whenOf(a), v = statuses[statusKey(a)] || {};
+        return `<a href="#" data-goto="${esc(a.id)}" class="${w != null && w < now ? "past" : ""}"><b>${w != null ? esc(fmtWhen(w)) : "termin ?"}</b><span>${esc([a.district, a.title || "Mieszkanie"].filter(Boolean).join(" · "))}</span><small>✓ ${chkDone(v)}/${CHECK.length}${v.visit === 1 ? " 👍" : v.visit === 0 ? " 😐" : v.visit === -1 ? " 👎" : ""}</small></a>` }).join("")}</div>`;
+    }
+    list.innerHTML = plan + r.slice(0, limit).map(card).join("") + (r.length > limit ? `<div class="pager"><button class="btn" id="more">Pokaż kolejne (${r.length - limit})</button></div>` : "");
   }
   if (!opts.noMap) drawMap(r);
 }
@@ -835,8 +1038,11 @@ function distSummary() {
 }
 function filtersChanged() { saveF(); limit = 40; if (map) map._fitted = false; render() }
 
+let rateCurId = null;   // oferta na ekranie oceniania zostaje ta sama przy odświeżeniu widoku (np. po zmianie stref)
 function renderRate(done) {
-  const a = nextToRate();
+  let a = rateCurId && D.ads.find(x => x.id === rateCurId && !rated(x) && stOf(x) !== "rejected");
+  if (!a) a = nextToRate();
+  rateCurId = a ? a.id : null;
   const total = Object.values(statuses).filter(v => v && "r" in v && v.r != null).length;
   if (done >= RATE_GOAL || !a) {
     $("#list").innerHTML = `<div class="empty">${a ? `<b>Runda skończona – ${done} ocen.</b> Dziękuję!` : "Oceniłeś wszystko, co jest teraz dostępne. Nowe oferty dojdą przy kolejnych odświeżeniach."}
@@ -845,21 +1051,23 @@ function renderRate(done) {
     const b = $("#newRound"); if (b) b.onclick = () => { LS.set("rateRound", String(Date.now())); render() };
     drawMap([]); return
   }
-  const url = safeUrl(a.url), photo = safeUrl(a.photo);
+  const url = safeUrl(a.url), zAdj = zoneAdj(a), inCmp = compare.includes(a.id);
   const facts = [a.area && `${String(a.area).replace(".", ",")} m²`, a.rooms && `${a.rooms} ${a.rooms === 1 ? "pokój" : "pokoje"}`,
     a.floor != null && (a.floor === 0 ? "parter" : `${a.floor}. piętro`), a.year && `budynek ${a.year}`].filter(Boolean);
   const pct = Math.min(100, Math.round(done / RATE_GOAL * 100));
   $("#list").innerHTML = `<div class="rate">
-    <a class="ph" ${url ? `href="${esc(url)}" target="_blank" rel="noopener"` : ""} style="${photo ? `background-image:${esc(cssUrl(photo))}` : ""}" aria-label="Zdjęcia oferty (otwiera ogłoszenie)"><div class="tags"><span class="tag">kliknij, by zobaczyć wszystkie zdjęcia ↗</span></div></a>
+    ${gallery(a)}
     <div class="body">
       <div class="sync">Runda: ${done} z ${RATE_GOAL} · najpierw najlepsze wg bieżącego rankingu</div><div class="progress"><i style="width:${pct}%"></i></div>
       <div class="price">${zl(a.total)} <span class="u">/ mies. ze wszystkim</span></div>
       <div class="title">${esc(a.title || "")}</div>
       <div class="facts">${facts.map(f => `<span>${esc(f)}</span>`).join("")}</div>
       <div class="loc">📍 ${esc([a.district, a.street].filter(Boolean).join(" · "))}</div>
+      ${availBadge(a)}
       ${a.almost_why ? `<div class="almost">Łamie warunek: ${esc(a.almost_why.join(", "))}</div>` : ""}
       ${a.photo_ai && a.photo_ai.summary ? `<div class="ai"><b>📷 Ze zdjęć:</b> ${esc(a.photo_ai.summary)}</div>` : ""}
-      <div class="why">${(a.pros || []).slice(0, 3).map(x => `<div class="p">${esc(x.replace(/ \(\+\d+ zł\)/, ""))}</div>`).join("")}${(a.cons || []).slice(0, 3).map(x => `<div class="c">${esc(x.replace(/ \(-\d+ zł\)/, ""))}</div>`).join("")}</div>
+      ${ai2Box(a)}
+      <div class="why">${zAdj ? `<div class="${zAdj > 0 ? "p" : "c"}">${esc(zoneLabel(a, zAdj))} ${esc(signed(zAdj))}</div>` : ""}${(a.pros || []).slice(0, 3).map(x => `<div class="p">${esc(x.replace(/ \(\+\d+ zł\)/, ""))}</div>`).join("")}${(a.cons || []).slice(0, 3).map(x => `<div class="c">${esc(x.replace(/ \(-\d+ zł\)/, ""))}</div>`).join("")}</div>
       <div class="secs"><div class="sech">Oceń części <span>(opcjonalnie – kliknij tylko to, co masz zdanie)</span></div>
         ${SECTIONS.map(([k, l, h]) => `<div class="sec"><div class="sl">${esc(l)}${h ? `<small>${esc(h)}</small>` : ""}</div><div class="sv" role="group" aria-label="${esc(l)}">${[[-1, "👎"], [0, "😐"], [1, "👍"]].map(([v, e]) =>
           `<button data-sec="${k}" data-v="${v}" class="${rateSec[k] === v ? "on" : ""}" aria-pressed="${rateSec[k] === v}" aria-label="${esc(l)}: ${v > 0 ? "dobrze" : v < 0 ? "źle" : "tak sobie"}">${e}</button>`).join("")}</div></div>`).join("")}
@@ -872,25 +1080,30 @@ function renderRate(done) {
         <button data-rate="0" data-id="${esc(a.id)}">😐 Raczej nie<small>klawisz 3</small></button>
         <button data-rate="-1" data-id="${esc(a.id)}">✕ Nie<small>klawisz 4</small></button>
       </div>
-      <div style="display:flex;justify-content:space-between;margin-top:10px;gap:10px;flex-wrap:wrap"><button class="more" data-rate="skip" data-id="${esc(a.id)}">Pomiń (nie umiem ocenić)</button>
-      ${url ? `<a class="open-ad" href="${esc(url)}" target="_blank" rel="noopener">Otwórz ogłoszenie ↗</a>` : ""}</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:10px;flex-wrap:wrap"><button class="more" data-rate="skip" data-id="${esc(a.id)}">Pomiń (nie umiem ocenić)</button>
+      <button class="btn sm" data-cmp="${esc(a.id)}" aria-pressed="${inCmp}">⇄ ${inCmp ? "W porównaniu" : "Porównaj"}</button>
+      ${url ? `<a class="sync" href="${esc(url)}" target="_blank" rel="noopener">otwórz ogłoszenie ↗</a>` : ""}</div>
       ${(a.dupes || []).filter(d => safeUrl(d.url)).length ? `<div class="sync" style="margin-top:6px">Też na: ${a.dupes.filter(d => safeUrl(d.url)).map(d => `<a href="${esc(safeUrl(d.url))}" target="_blank" rel="noopener">${esc(d.source)} ↗</a>`).join(" · ")}</div>` : ""}
     </div></div>`;
   if (map) map._fitted = false;   // mapa ma pokazać każdą kolejną ofertę
   drawMap([a]);
 }
-function rate(id, val) {
-  const a = D.ads.find(x => x.id === id);
-  statuses["r:" + id] = { r: val === "skip" ? null : +val, why: [...rateWhy], sec: { ...rateSec }, t: Date.now(),
-    snap: a ? { total: a.total, area: a.area, rooms: a.rooms, year: a.year, district: a.district, source: a.source, title: a.title, url: a.url,
+function rateSnap(a) {
+  return a ? { total: a.total, area: a.area, rooms: a.rooms, year: a.year, district: a.district, source: a.source, title: a.title, url: a.url,
                 surplus: a.surplus, parts: a.parts, tier: a.match ? "match" : a.near ? "near" : "almost", almost_why: a.almost_why,
                 // do uczenia AI zdjęć Twojego gustu (po ~30 ocenach sekcji): co AI widziało i które zdjęcie
                 photo: a.photo, ai: a.photo_ai ? { interior: a.photo_ai.interior, building: a.photo_ai.building,
-                layout: a.photo_ai.layout, brightness: a.photo_ai.brightness, summary: a.photo_ai.summary } : null } : null };
-  rateWhy = new Set(); rateSec = {};
+                layout: a.photo_ai.layout, brightness: a.photo_ai.brightness, summary: a.photo_ai.summary } : null,
+                ai2: a.photo_ai2 && typeof a.photo_ai2 === "object" ? { interior: a.photo_ai2.interior, building: a.photo_ai2.building,
+                layout: a.photo_ai2.layout, verdict: a.photo_ai2.verdict, model: a.photo_ai2.model } : null, zone: zoneAdj(a) || 0 } : null;
+}
+function rate(id, val) {
+  const a = D.ads.find(x => x.id === id);
+  statuses["r:" + id] = { r: val === "skip" ? null : +val, why: [...rateWhy], sec: { ...rateSec }, t: Date.now(), snap: rateSnap(a) };
+  rateWhy = new Set(); rateSec = {}; rateCurId = null;
   LS.set("statuses", statuses);
   render(); syncPushSoon();
-  if (val !== "skip") toast("Zapisano ocenę", "Cofnij", () => { delete statuses["r:" + id]; LS.set("statuses", statuses); render(); syncPushSoon() });
+  if (val !== "skip") toast("Zapisano ocenę", "Cofnij", () => { delete statuses["r:" + id]; rateCurId = id; LS.set("statuses", statuses); render(); syncPushSoon() });
 }
 
 // ---------------------------------------------------------------- elementy karty
@@ -900,12 +1113,12 @@ function valColor(v) {
   return v >= 700 ? "#047857" : v >= 0 ? "#4d7c0f" : v >= -500 ? "#b45309" : "#6b7280";
 }
 function drivers(a) {
-  const all = (a.parts || []).filter(p => Array.isArray(p) && num(p[0]) && p[1] && Math.abs(p[0]) > 1);
+  const all = partsOf(a).filter(p => p[1] && Math.abs(p[0]) > 1);
   // 2 największe plusy i 2 największe minusy – żeby jeden duży minus nie zasłonił, za co oferta jest ceniona
   const ps = [...all.filter(p => p[0] > 0).sort((x, y) => y[0] - x[0]).slice(0, 2), ...all.filter(p => p[0] < 0).sort((x, y) => x[0] - y[0]).slice(0, 2)];
   if (!ps.length) return "";
   const mx = Math.max(...ps.map(p => Math.abs(p[0])));
-  const head = num(a.surplus) && a.surplus >= 0 ? "Dlaczego jest wysoko" : "Co najbardziej waży na ocenie";
+  const head = num(effS(a)) && effS(a) >= 0 ? "Dlaczego jest wysoko" : "Co najbardziej waży na ocenie";
   return `<div class="drv"><div class="h">${head}</div>${ps.map(([v, t]) => `<div class="r"><span title="${esc(t)}">${esc(t)}</span><span class="bar"><i class="${v > 0 ? "pos" : "neg"}" style="width:${Math.max(6, Math.round(Math.abs(v) / mx * 100))}%"></i></span><span class="v ${v > 0 ? "pos" : "neg"}">${v > 0 ? "+" : "−"}${Math.abs(Math.round(v))} zł</span></div>`).join("")}</div>`;
 }
 function toConfirm(a) {
@@ -940,7 +1153,7 @@ function aiBox(p) {
 }
 
 function card(a) {
-  const url = safeUrl(a.url), photo = safeUrl(a.photo);
+  const url = safeUrl(a.url);
   const s = stOf(a);
   const pm = ppm(a);
   const facts = [a.area && `${String(a.area).replace(".", ",")} m²`, a.rooms && `${a.rooms} ${a.rooms === 1 ? "pokój" : "pokoje"}`,
@@ -963,11 +1176,11 @@ function card(a) {
   const also = (a.dupes || []).map(d => d && safeUrl(d.url) ? `<a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(D.sources[d.source] || d.source)} ↗</a>` : "").filter(Boolean);
   const risk = a.gone ? null : riskOf(a);
   const nw = isNew(a) && !a.gone;
-  const tags = [nw && '<span class="tag new">Nowe</span>', a.match && a.surplus >= 500 && '<span class="tag top">Top</span>',
+  const sp = effS(a);
+  const tags = [nw && '<span class="tag new">Nowe</span>', a.match && sp >= 500 && '<span class="tag top">Top</span>',
     risk && risk.level === "high" && '<span class="tag risk">⚠ Podejrzane</span>',
     a.almost_why && `<span class="tag conf">${esc(a.almost_why.join(", "))}</span>`,
     a.price_drop > 0 && `<span class="tag">Taniej o ${zl(a.price_drop)}</span>`, a.institutional && `<span class="tag">${term("najem instytucjonalny")}: ${esc(a.institutional)}</span>`].filter(Boolean).join("");
-  const sp = a.surplus ?? null;
   const spTxt = sp == null ? "" : signed(sp);
   const stated = num(a.total_stated) ? `<div class="stated">Łączny koszt z ogłoszenia: <b>${zl(a.total_stated)}</b>${num(a.total) && Math.abs(a.total_stated - a.total) >= 50 ? ` <span class="${a.total_stated > a.total ? "neg" : "pos"}">(${a.total_stated > a.total ? "o " + zl(a.total_stated - a.total) + " więcej" : "o " + zl(a.total - a.total_stated) + " mniej"} niż moje wyliczenie)</span>` : ""}</div>` : "";
   const hl = Array.isArray(a.highlights) && a.highlights.length ? `<ul class="hl">${a.highlights.filter(x => typeof x === "string").slice(0, 5).map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
@@ -982,9 +1195,7 @@ function card(a) {
   const inCmp = compare.includes(a.id);
   const restPros = drv ? (a.pros || []) : (a.pros || []).slice(3), restCons = drv ? (a.cons || []) : (a.cons || []).slice(2);
   return `<article class="card ${s === "rejected" || a.gone ? "dim" : ""} ${nw ? "isnew" : ""}" id="c-${esc(a.id)}" data-id="${esc(a.id)}">
-    <a class="ph" ${url ? `href="${esc(url)}" target="_blank" rel="noopener"` : ""} aria-label="Zdjęcie oferty${url ? " – otwiera ogłoszenie" : ""}">
-      ${photo ? `<img src="${esc(photo)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : '<span class="noimg">brak zdjęcia</span>'}<div class="tags">${tags}</div>
-      ${a.source ? `<span class="src">${esc(D.sources[a.source] || a.source)}</span>` : ""}</a>
+    ${gallery(a, `<div class="tags">${tags}</div>${a.source ? `<span class="src">${esc(D.sources[a.source] || a.source)}</span>` : ""}`)}
     <div class="body">
       <div class="row1">
         <div class="price">${zl(a.total)}<span class="u">/mies. ${term("ze wszystkim")}</span>${breakdown ? `<small>${breakdown}</small>` : ""}</div>
@@ -1000,12 +1211,13 @@ function card(a) {
       ${drv}${fallbackWhy}
       ${toConfirm(a)}
       ${aiBox(a.photo_ai)}
+      ${ai2Box(a)}
       ${meta.length ? `<div class="meta">${meta.join("")}</div>` : ""}
       <button class="more" data-toggle aria-expanded="false">Pokaż wszystkie plusy, minusy i szczegóły</button>
       <div class="extra">
         <div class="why">${restPros.map(x => `<div class="p">${esc(x)}</div>`).join("")}${restCons.map(x => `<div class="c">${esc(x)}</div>`).join("")}</div>
-        ${(a.parts || []).length ? `<div style="margin-top:10px;color:var(--ink);font-weight:600">Skąd ta wartość</div>
-        <table class="parts">${a.parts.filter(p => p[1] && Math.abs(p[0]) > 1).map(([v, t]) => `<tr><td>${esc(t)}</td><td class="v ${v > 0 ? "p" : "n"}">${v > 0 ? "+" : "−"}${Math.abs(v)} zł</td></tr>`).join("")}
+        ${partsOf(a).length ? `<div style="margin-top:10px;color:var(--ink);font-weight:600">Skąd ta wartość</div>
+        <table class="parts">${partsOf(a).filter(p => p[1] && Math.abs(p[0]) > 1).map(([v, t]) => `<tr><td>${esc(t)}</td><td class="v ${v > 0 ? "p" : "n"}">${v > 0 ? "+" : "−"}${Math.abs(v)} zł</td></tr>`).join("")}
         <tr><td><b>Razem względem typowej oferty</b></td><td class="v"><b>${esc(spTxt)}</b></td></tr></table>` : ""}
         <dl>${dl.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
       </div>
@@ -1021,28 +1233,46 @@ function card(a) {
 
 // ---------------------------------------------------------------- wiadomość do właściciela
 function message(a) {
-  const q = [];
-  const mv = D.criteria.move_in || {};
-  q.push(mv.from ? `Szukam mieszkania od stycznia/lutego (najchętniej od ${mv.from.split("-").reverse().join(".")}). Czy start najmu od tego terminu jest możliwy?` : "Od kiedy mieszkanie jest dostępne?");
-  if (!a.district) q.push("W jakiej dzielnicy i przy jakiej ulicy jest mieszkanie?");
-  if (a.ac == null) q.push("Czy w mieszkaniu jest klimatyzacja? W ilu pomieszczeniach?");
-  if (a.garage == null) q.push("Czy w cenie jest miejsce w garażu / hali garażowej?");
-  else if (a.garage_paid) q.push("Ile kosztuje miejsce w garażu i czy jest dostępne od razu?");
+  const to = mvTo(), toTxt = to ? plDate(to, true) : null, q = [];
+  const ff = a.free_from ? new Date(String(a.free_from).slice(0, 10) + "T00:00:00") : null;
+  if (!ff || isNaN(ff)) q.push(toTxt ? `Od kiedy mieszkanie jest dostępne? Czy możliwe byłoby rozpoczęcie najmu ok. ${toTxt}?` : "Od kiedy mieszkanie jest dostępne?");
+  else if (to && ff > to) q.push(`W ogłoszeniu jest termin od ${plDate(ff, true)} – czy możliwe byłoby wcześniejsze rozpoczęcie najmu, ok. ${toTxt}?`);
+  else if (to && ff <= new Date()) q.push(`Mieszkanie jest dostępne od zaraz – czy umowa mogłaby zacząć się ok. ${toTxt}?`);
+  if (!a.district) q.push("W jakiej dzielnicy i przy jakiej ulicy znajduje się mieszkanie?");
+  if (a.ac == null) q.push(a.photo_ai && a.photo_ai.ac === "widoczna" ? "Czy klimatyzacja widoczna na zdjęciach jest sprawna i w których pomieszczeniach działa?" : "Czy w mieszkaniu jest klimatyzacja?");
+  if (a.garage == null) q.push("Czy do mieszkania przysługuje miejsce w garażu / hali garażowej? Czy jest wliczone w cenę, a jeśli nie – ile kosztuje?");
+  else if (a.garage_paid && !garageInfo(a).known) q.push("Ile kosztuje miejsce w garażu?");
   if (a.balcony == null) q.push("Czy mieszkanie ma balkon lub loggię?");
-  if (a.admin_est != null) q.push("Jaki jest czynsz administracyjny i co obejmuje (woda, ogrzewanie, śmieci)? Jakie są przybliżone koszty mediów?");
-  if (!a.deposit) q.push("Jaka jest kaucja?");
-  q.push("Jaki rodzaj umowy Państwo proponują (np. najem okazjonalny) i na jaki okres?");
-  q.push("Pracuję zdalnie – czy jest światłowód / jaki internet jest dostępny w budynku?");
-  q.push("Kiedy byłoby możliwe obejrzenie mieszkania?");
-  return `Dzień dobry,
-
-piszę w sprawie ogłoszenia: ${a.title || "mieszkanie"} (${a.url}).
-
-Jestem zainteresowany wynajmem. Mam kilka pytań:
-${q.map((x, i) => `${i + 1}. ${x}`).join(String.fromCharCode(10))}
-
-Pozdrawiam`;
+  if (a.admin_est != null) q.push("Jaka jest wysokość czynszu administracyjnego i co obejmuje? Jakie są orientacyjne miesięczne koszty mediów (prąd, ogrzewanie, woda)?");
+  if (!num(a.deposit) || !a.deposit) q.push("Jaka jest wysokość kaucji?");
+  if (!a.year) q.push("W którym roku został wybudowany budynek?");
+  q.push("Kiedy byłoby możliwe obejrzenie mieszkania? Proszę o propozycję terminu – jestem elastyczny.");
+  const where = [a.street, a.district].filter(Boolean).join(", ");
+  const cost = num(a.price) ? `${zl(a.price)} najmu${num(a.admin) ? ` + ${zl(a.admin)} czynszu` : ""}` : num(a.total) ? `${zl(a.total)} / mies.` : "";
+  const url = safeUrl(a.url);
+  return [
+    "Dzień dobry,", "",
+    `piszę w sprawie ogłoszenia: ${a.title ? `„${String(a.title).trim()}”` : "mieszkanie na wynajem"}${where ? ` (${where})` : ""}${cost ? `, ${cost}` : ""}.${url ? "\n" + url : ""}`, "",
+    `Jestem zainteresowany wynajmem tego mieszkania${toTxt ? ` – szukam od ok. ${toTxt}` : ""}. Mam kilka pytań:`,
+    ...q.map(x => "– " + x), "",
+    "Z góry dziękuję za odpowiedź.", "Pozdrawiam serdecznie",
+  ].join("\n");
 }
+function openMsg(a) {
+  $("#msgTxt").value = message(a);
+  $("#msgFor").textContent = [a.title, a.district].filter(Boolean).join(" · ");
+  $("#msgState").textContent = "";
+  const o = $("#msgOpen"), u = safeUrl(a.url); o.hidden = !u; if (u) o.href = u; else o.removeAttribute("href");
+  $("#dlgMsg").showModal();
+}
+$("#msgCopy").onclick = async () => {
+  const ta = $("#msgTxt"), txt = ta.value;
+  let ok = false;
+  try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(txt); ok = true } } catch {}
+  if (!ok) { try { ta.focus(); ta.select(); ta.setSelectionRange(0, txt.length); ok = document.execCommand("copy") } catch {} }
+  $("#msgState").textContent = ok ? "✓ Skopiowano – wklej w serwisie" : "Nie mogę skopiować automatycznie – zaznacz tekst i skopiuj ręcznie";
+  $("#msgState").className = "sync " + (ok ? "ok" : "err");
+};
 
 // ---------------------------------------------------------------- mapa
 function initMap() {
@@ -1059,6 +1289,14 @@ function initMap() {
       },
     }).addTo(map);
   } else layer = L.layerGroup().addTo(map);
+  zoneLayer = L.layerGroup().addTo(map);
+  map.on("click", e => {   // tryb stref: dotknięcie mapy dodaje strefę
+    if (!zoneMode) return;
+    const Z = getZones();
+    if (Z.length >= 40) { toast("Maksymalnie 40 stref"); return }
+    Z.push({ lat: +e.latlng.lat.toFixed(5), lon: +e.latlng.lng.toFixed(5), r: 400, v: 300 });
+    zoneSel = Z.length - 1; saveZones(Z);
+  });
   map.on("popupopen", e => { const id = e.popup && e.popup._source && e.popup._source.options.adId; if (id) highlightCard(id) });
   if (window.ResizeObserver) new ResizeObserver(() => { map.invalidateSize(); fitMap() }).observe($("#mapbox"));
 }
@@ -1070,7 +1308,7 @@ function fitMap() {
 }
 const shortPrice = t => num(t) ? (Math.round(t / 100) / 10).toLocaleString("pl-PL") + " tys." : "?";
 function popupHtml(a) {
-  const photo = safeUrl(a.photo), url = safeUrl(a.url), sp = a.surplus;
+  const photo = photosOf(a)[0], url = safeUrl(a.url), sp = effS(a);
   return `<div class="pop">${photo ? `<div class="pimg" style="background-image:${esc(cssUrl(photo))}"></div>` : ""}<div class="pb">
     ${num(sp) ? `<span class="pv" style="background:${valColor(sp)};color:#fff">${esc(signed(sp))}</span>` : ""}
     <div class="pp">${esc(zl(a.total))}<span style="font-weight:400;font-size:12px;color:var(--soft)"> /mies.</span></div>
@@ -1081,13 +1319,13 @@ function popupHtml(a) {
 function drawMap(rows) {
   if (!map) return;
   map.invalidateSize();
-  layer.clearLayers(); markers = {};
+  layer.clearLayers(); markers = {}; drawZones();
   const pts = [], ms = [];
   for (const a of rows.slice(0, 400)) {
     if (!a.lat || !a.lon) continue;
     const s = stOf(a);
-    const icon = L.divIcon({ className: "pinwrap", iconSize: [0, 0], html: `<div class="pin ${a.loc_exact ? "" : "ap"} ${s ? "st-" + s : ""}" style="--c:${valColor(a.surplus)}">${a.loc_exact ? "" : "≈ "}${esc(shortPrice(a.total))}</div>` });
-    const m = L.marker([a.lat, a.lon], { icon, adId: a.id, surplus: a.surplus, title: `${zl(a.total)} – ${a.title || ""}`.slice(0, 90), riseOnHover: true });
+    const icon = L.divIcon({ className: "pinwrap", iconSize: [0, 0], html: `<div class="pin ${a.loc_exact ? "" : "ap"} ${s ? "st-" + s : ""}" style="--c:${valColor(effS(a))}">${a.loc_exact ? "" : "≈ "}${esc(shortPrice(a.total))}</div>` });
+    const m = L.marker([a.lat, a.lon], { icon, adId: a.id, surplus: effS(a), title: `${zl(a.total)} – ${a.title || ""}`.slice(0, 90), riseOnHover: true });
     m.bindPopup(popupHtml(a), { maxWidth: 260, minWidth: 250, autoPanPadding: [20, 20] });
     ms.push(m); markers[a.id] = m; pts.push([a.lat, a.lon]);
   }
@@ -1131,6 +1369,50 @@ function setView(v) {
   if (map) setTimeout(() => { map.invalidateSize(); fitMap() }, 30);
 }
 
+// ---------------------------------------------------------------- strefy na mapie
+let zoneMode = false, zoneSel = -1, zoneLayer = null;
+function saveZones(Z) {
+  statuses.zones = { zones: Z.slice(0, 40), t: Date.now() }; zcT = null;
+  LS.set("statuses", statuses); syncPushSoon();
+  render(); renderZonePanel();
+}
+function drawZones() {
+  if (!zoneLayer) return;
+  zoneLayer.clearLayers();
+  getZones().forEach((z, i) => {
+    const c = z.v > 0 ? "#15803d" : "#b91c1c", sel = zoneMode && i === zoneSel;
+    L.circle([z.lat, z.lon], { radius: z.r, color: c, fillColor: c, fillOpacity: sel ? .3 : .16, weight: sel ? 3 : 1.5, dashArray: sel ? null : "4 4",
+      interactive: zoneMode, bubblingMouseEvents: false })
+      .on("click", ev => { if (!zoneMode) return; ev.originalEvent && L.DomEvent.stop(ev.originalEvent); zoneSel = i; drawZones(); renderZonePanel() })
+      .addTo(zoneLayer);
+  });
+}
+function renderZonePanel() {
+  const p = $("#zonePanel"), b = $("#zoneBtn");
+  b.setAttribute("aria-pressed", zoneMode); document.body.classList.toggle("zonemode", zoneMode);
+  p.classList.toggle("on", zoneMode);
+  if (!zoneMode) { p.innerHTML = ""; return }
+  const Z = getZones(), z = Z[zoneSel];
+  p.innerHTML = !z ? `<b>Twoje strefy</b><div class="sync" style="margin-top:4px">Dotknij mapy, żeby dodać strefę. Oferty w zielonej zyskują, w czerwonej tracą na „wartości dla Ciebie”.${Z.length ? ` Masz ${Z.length} – dotknij koła, żeby je zmienić.` : ""}</div>
+      <div class="zr"><span></span><button class="btn sm" data-zone="exit">Zakończ</button></div>`
+    : `<b>Strefa ${zoneSel + 1} z ${Z.length}</b> <span class="sync">${esc(signed(z.v))} / mies.</span>
+      <div class="zr"><div class="seg">${[[1, "lubię (+)"], [-1, "nie lubię (−)"]].map(([v, l]) => `<button data-zone="sign" data-v="${v}" aria-pressed="${Math.sign(z.v) === v}">${l}</button>`).join("")}</div></div>
+      <div class="zr"><span>Promień</span><div class="seg">${ZONE_R.map(r => `<button data-zone="r" data-v="${r}" aria-pressed="${z.r === r}">${r} m</button>`).join("")}</div></div>
+      <div class="zr"><span>Siła</span><div class="seg">${ZONE_V.map(v => `<button data-zone="v" data-v="${v}" aria-pressed="${Math.abs(z.v) === v}">${z.v < 0 ? "−" : "+"}${v} zł</button>`).join("")}</div></div>
+      <div class="zr"><button class="linkbtn" data-zone="del" style="color:var(--bad)">Usuń strefę</button><button class="btn sm" data-zone="ok">OK</button></div>`;
+}
+function zoneAction(act, val) {
+  if (act === "exit") { zoneMode = false; zoneSel = -1; drawZones(); renderZonePanel(); return }
+  if (act === "ok") { zoneSel = -1; drawZones(); renderZonePanel(); return }
+  const Z = getZones(), z = Z[zoneSel]; if (!z) return;
+  if (act === "del") { const old = Z.splice(zoneSel, 1)[0]; zoneSel = -1; saveZones(Z);
+    toast("Usunięto strefę", "Cofnij", () => { const Y = getZones(); Y.push(old); saveZones(Y) }); return }
+  if (act === "sign") z.v = Math.abs(z.v) * (+val < 0 ? -1 : 1);
+  else if (act === "r") z.r = +val;
+  else if (act === "v") z.v = Math.sign(z.v || 1) * +val;
+  saveZones(Z);
+}
+
 // ---------------------------------------------------------------- porównanie
 function toggleCompare(id) {
   const i = compare.indexOf(id);
@@ -1140,6 +1422,7 @@ function toggleCompare(id) {
   LS.set("compare", compare);
   document.querySelectorAll(`[data-cmp]`).forEach(b => { const on = compare.includes(b.dataset.cmp); b.setAttribute("aria-pressed", on); b.textContent = "⇄ " + (on ? "W porównaniu" : "Porównaj") });
   renderTray();
+  if (tab === "rate" && compare.includes(id)) toast(`Dodano do porównania (${compare.length}/3)`, compare.length >= 2 ? "Porównaj" : null, () => { renderCompare(); $("#dlgCmp").showModal() });
   if ($("#dlgCmp").open) { compare.length ? renderCompare() : $("#dlgCmp").close() }
 }
 function renderTray() {
@@ -1149,7 +1432,7 @@ function renderTray() {
   t.classList.toggle("on", on); document.body.classList.toggle("has-cmp", on);
   if (!on) return;
   $("#cmpTxt").textContent = `Porównanie: ${ads.length}/3`;
-  $("#cmpThumbs").innerHTML = ads.map(a => `<i style="${safeUrl(a.photo) ? `background-image:${esc(cssUrl(a.photo))}` : ""}"></i>`).join("");
+  $("#cmpThumbs").innerHTML = ads.map(a => { const ph = photosOf(a)[0]; return `<i style="${ph ? `background-image:${esc(cssUrl(ph))}` : ""}"></i>` }).join("");
   $("#cmpOpen").disabled = ads.length < 2;
   $("#cmpOpen").textContent = ads.length < 2 ? "Wybierz jeszcze 1" : "Porównaj";
 }
@@ -1159,11 +1442,14 @@ function renderCompare() {
   const topParts = (a, pos) => (a.parts || []).filter(p => num(p[0]) && (pos ? p[0] > 0 : p[0] < 0)).sort((x, y) => Math.abs(y[0]) - Math.abs(x[0])).slice(0, 3);
   // [etykieta, wartość do wyświetlenia (html), liczba do porównania, kierunek: 1 = więcej lepiej, -1 = mniej lepiej]
   const rows = [
-    ["", a => `${safeUrl(a.photo) ? `<span class="cimg" style="background-image:${esc(cssUrl(a.photo))}"></span>` : ""}<div style="margin-top:6px;font-weight:600">${esc((a.title || "Mieszkanie").slice(0, 80))}</div><button class="linkbtn" data-cmp="${esc(a.id)}">usuń z porównania</button>`],
+    ["", a => { const ps = photosOf(a).slice(0, 3); return `${ps.length ? `<div class="cth">${ps.map((u, i) => `<img src="${esc(u)}" alt="Zdjęcie ${i + 1}" loading="lazy" data-lbid="${esc(a.id)}" data-i="${i}" onerror="this.remove()">`).join("")}</div>` : ""}<div style="margin-top:6px;font-weight:600">${esc((a.title || "Mieszkanie").slice(0, 80))}</div><button class="linkbtn" data-cmp="${esc(a.id)}">usuń z porównania</button>` }],
+    ["Miesięcznie z garażem", a => { const c = effCost(a); if (c == null) return "–"; const g = a.garage_paid ? garageInfo(a) : null;
+      return `<b>${zl(c)}</b>${g ? `<br><small class="sync">w tym garaż ${g.known ? "" : "ok. "}${zl(g.v)}</small>` : a.garage === 1 ? `<br><small class="sync">garaż w cenie</small>` : ""}` }, a => effCost(a), -1],
     ["Ze wszystkim / mies.", a => `<b>${zl(a.total)}</b>`, a => a.total, -1],
+    [mvTo() ? `Termin vs ${plDate(mvTo())}` : "Termin", a => availBadge(a) || esc(a.free_from || "?"), a => lateDays(a), -1],
     ["Najem + czynsz", a => `${zl(a.price)} + ${a.admin_est != null ? "ok. " + zl(a.admin_est) : zl(a.admin)}`],
     ...(ads.some(a => num(a.total_stated)) ? [["Łączny koszt z ogłoszenia", a => num(a.total_stated) ? zl(a.total_stated) : "–", a => a.total_stated, -1]] : []),
-    ["Wartość dla Ciebie", a => num(a.surplus) ? signed(a.surplus) : "–", a => a.surplus, 1],
+    ["Wartość dla Ciebie", a => { const v = effS(a), z = zoneAdj(a); return num(v) ? signed(v) + (z ? `<br><small class="sync">w tym strefa ${esc(signed(z))}</small>` : "") : "–" }, a => effS(a), 1],
     ["Metraż", a => a.area ? `${String(a.area).replace(".", ",")} m²` : "–", a => a.area, 1],
     ["zł za m²", a => ppm(a) ? `${Math.round(ppm(a))} zł` : "–", a => ppm(a), -1],
     ["Pokoje", a => esc(a.rooms ?? "–"), a => a.rooms, 1],
@@ -1181,6 +1467,14 @@ function renderCompare() {
     ["Największe minusy", a => { const p = topParts(a, false); return p.length ? `<ul>${p.map(x => `<li>${esc(x[1])} <span class="neg">−${Math.abs(Math.round(x[0]))}</span></li>`).join("")}</ul>` : "–" }],
     ["Do potwierdzenia", a => esc([...(a.to_confirm || []), ...(a.missing || [])].join(", ") || "–")],
     ...(ads.some(a => a.photo_ai && a.photo_ai.summary) ? [["Ze zdjęć", a => esc(a.photo_ai && a.photo_ai.summary || "–")]] : []),
+    ["Ocena AI", a => { const p = a.photo_ai2 && typeof a.photo_ai2 === "object" ? a.photo_ai2 : null;
+      if (p && VERDICT[p.verdict]) return `<span class="vd ${esc(p.verdict)}" style="font-weight:700;border-radius:7px;padding:0 7px">${esc(VERDICT[p.verdict])}</span>${p.why ? `<br><small>${esc(p.why)}</small>` : ""}`;
+      const i = a.photo_ai && a.photo_ai.interior; return typeof i === "string" && i ? `wnętrze: ${esc(i.replace(/_/g, " "))}` : "–" },
+      a => a.photo_ai2 && VERDICT_RANK[a.photo_ai2.verdict], 1],
+    ["Twoje notatki", a => { const v = statuses[statusKey(a)] || {}; return v.note ? esc(v.note) : "–" }],
+    ["Oglądanie", a => { const v = statuses[statusKey(a)] || {}; return v.when ? esc(fmtWhen(v.when)) : stOf(a) === "viewing" ? "termin ?" : "–" }],
+    ["Checklista", a => `${chkDone(statuses[statusKey(a)])}/${CHECK.length}`, a => (stOf(a) === "viewing" || chkDone(statuses[statusKey(a)])) ? chkDone(statuses[statusKey(a)]) : null, 1],
+    ["Po oglądaniu", a => { const x = (statuses[statusKey(a)] || {}).visit; return x === 1 ? "👍 dobrze" : x === 0 ? "😐 tak sobie" : x === -1 ? "👎 źle" : "–" }, a => (statuses[statusKey(a)] || {}).visit, 1],
     ["", a => safeUrl(a.url) ? `<a href="${esc(a.url)}" target="_blank" rel="noopener">Otwórz w ${esc(D.sources[a.source] || a.source)} ↗</a>` : ""],
   ];
   const body = rows.map(([lab, f, val, dir]) => {
@@ -1228,7 +1522,7 @@ function setStatus(id, s) {
   const a = D.ads.find(x => x.id === id);
   const prev = statuses[id];
   const snap = a ? { title: a.title, url: a.url, photo: a.photo, total: a.total, area: a.area, rooms: a.rooms, district: a.district, street: a.street, source: a.source } : prev?.snap;
-  statuses[id] = { s: prev?.s === s ? null : s, t: Date.now(), snap, ...(prev?.note ? { note: prev.note } : {}) };
+  statuses[id] = { ...(prev || {}), s: prev?.s === s ? null : s, t: Date.now(), snap };   // notatka, termin, checklista zostają
   LS.set("statuses", statuses);
   render(); syncPushSoon();
   if (statuses[id].s === "rejected") toast("Odrzucone – oferta znika z listy", "Cofnij", () => {
@@ -1298,6 +1592,21 @@ document.addEventListener("click", e => {
   if (!D) return;
   const dd = $("#ddDist");
   if (dd.open && !t.closest("#ddDist")) dd.open = false;
+  const gn = t.closest("[data-gnav]");
+  if (gn) { e.preventDefault(); galGo(gn.closest(".gal"), +gn.dataset.gnav); return }
+  const li = t.closest("img[data-lb]");
+  if (li && li.closest(".gal")) {   // dotknięcie zdjęcia: powiększenie na cały ekran
+    const g = li.closest(".gal"), imgs = [...g.querySelectorAll(".gstrip img")];
+    const ad = D.ads.find(x => x.id === g.dataset.gal) || curRows.find(x => x.id === g.dataset.gal);
+    openLb(imgs.map(i => i.getAttribute("src")), imgs.indexOf(li), ad && ad.url); return;
+  }
+  const lt = t.closest("[data-lbid]");
+  if (lt) { const ad = D.ads.find(x => x.id === lt.dataset.lbid); if (ad) openLb(photosOf(ad), +lt.dataset.i || 0, ad.url); return }
+  if (t.closest("#zoneBtn")) { zoneMode = !zoneMode; zoneSel = -1; drawZones(); renderZonePanel(); if (zoneMode) toast("Dotknij mapy, żeby dodać strefę"); return }
+  const zb = t.closest("[data-zone]");
+  if (zb) { zoneAction(zb.dataset.zone, zb.dataset.v); return }
+  const vb = t.closest("[data-visit]");
+  if (vb) { setVisit(vb.dataset.visit, vb.dataset.vid, +vb.dataset.v); return }
   const tb = t.closest("[data-tab]");
   if (tb) { tab = tb.dataset.tab; LS.set("tab", tab); limit = 40; map && (map._fitted = false); if (tab === "rate" && document.body.classList.contains("mapview")) setView("list"); render(); scrollTo({ top: 0 }); return }
   const sb = t.closest(".status button[data-s]");
@@ -1344,13 +1653,46 @@ document.addEventListener("click", e => {
   const rb = t.closest("[data-rate]");
   if (rb) { rate(rb.dataset.id, rb.dataset.rate); scrollTo({ top: 0 }); return }
   const mb = t.closest("[data-msg]");
-  if (mb) {
-    const a = D.ads.find(x => x.id === mb.dataset.msg); if (!a) return;
-    const txt = message(a);
-    const done = () => { mb.textContent = "✓ Skopiowano – wklej w serwisie"; setTimeout(() => mb.textContent = "✉ Skopiuj wiadomość", 2500) };
-    (navigator.clipboard ? navigator.clipboard.writeText(txt).then(done) : Promise.reject()).catch(() => { prompt("Skopiuj wiadomość:", txt) });
+  if (mb) { const a = D.ads.find(x => x.id === mb.dataset.msg); if (a) openMsg(a); return }
+});
+// wrażenie po oglądaniu: zapisuję też jako ocenę (do kalibracji modelu)
+function setVisit(key, aid, x) {
+  const v = statuses[key]; if (!v || ![-1, 0, 1].includes(x)) return;
+  const now = Date.now(), a = D.ads.find(q => q.id === aid);
+  statuses[key] = { ...v, visit: x, t: now };
+  statuses["r:" + aid] = { r: x === 1 ? 2 : x === 0 ? 0 : -1, why: ["po oglądaniu"], sec: {}, visited: true, t: now, snap: a ? rateSnap(a) : (v.snap || null) };
+  LS.set("statuses", statuses); render({ noMap: true }); syncPushSoon();
+  toast("Zapisano wrażenie po oglądaniu");
+}
+document.addEventListener("change", e => {
+  const w = e.target.closest && e.target.closest("[data-when]");
+  if (w) {
+    const id = w.dataset.when, v = statuses[id]; if (!v) return;
+    statuses[id] = { ...v, when: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(w.value) ? w.value.slice(0, 16) : null, t: Date.now() };
+    LS.set("statuses", statuses); syncPushSoon(); toast(w.value ? "Zapisano termin oglądania" : "Usunięto termin");
+    if (tab === "mine") render({ noMap: true });
     return;
   }
+  const c = e.target.closest && e.target.closest("[data-chk]");
+  if (c) {
+    const id = c.dataset.chk, v = statuses[id]; if (!v) return;
+    const check = { ...(v.check && typeof v.check === "object" ? v.check : {}) };
+    if (c.checked) check[c.dataset.ck] = true; else delete check[c.dataset.ck];
+    statuses[id] = { ...v, check, t: Date.now() };
+    LS.set("statuses", statuses); syncPushSoon();
+    const box = c.closest(".chk"), n = box && box.querySelector("[data-chkn]"); if (n) n.textContent = `(${chkDone(statuses[id])}/${CHECK.length})`;
+  }
+});
+document.addEventListener("toggle", e => { const d = e.target; if (d && d.dataset && d.dataset.chkbox) d.open ? chkOpen.add(d.dataset.chkbox) : chkOpen.delete(d.dataset.chkbox) }, true);
+// ←/→: zdjęcia w powiększeniu i na ekranie oceniania (1–4 dalej oceniają)
+document.addEventListener("keydown", e => {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+  if (e.target.closest && e.target.closest("input,textarea,select,[contenteditable]")) return;
+  const dir = e.key === "ArrowLeft" ? -1 : 1;
+  if ($("#dlgLb").open) { e.preventDefault(); galGo($("#lbGal"), dir); return }
+  if (tab !== "rate" || document.querySelector("dialog[open]")) return;
+  const g = document.querySelector(".rate .gal"); if (g) { e.preventDefault(); galGo(g, dir) }
 });
 // podświetlanie pinezki przy najechaniu na kartę
 document.addEventListener("mouseover", e => { const c = e.target.closest && e.target.closest(".card"); if (c && c !== hovered) { hovered && pinHighlight(hovered.dataset.id, false); hovered = c; pinHighlight(c.dataset.id, true) } });
@@ -1378,7 +1720,7 @@ $("#btnHelp").onclick = () => $("#dlgHelp").showModal();
 $("#btnSync").onclick = () => { $("#tok").value = ""; syncMsg(LS.get("ghToken", null) ? "To urządzenie jest połączone." : "Nie połączono.", LS.get("ghToken", null) ? "ok" : ""); $("#dlgSync").showModal() };
 $("#tokSave").onclick = async () => { const v = $("#tok").value.trim(); if (!v) return; LS.set("ghToken", v); LS.del("gistId"); syncMsg("Łączę…"); await syncPull(); await syncPush() };
 $("#rateExport").onclick = () => {
-  const out = Object.fromEntries(Object.entries(statuses).filter(([k]) => k.startsWith("r:")));
+  const out = Object.fromEntries(Object.entries(statuses).filter(([k]) => k.startsWith("r:") || k === "zones"));
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 1)], { type: "application/json" }));
   a.download = "oceny.json"; document.body.appendChild(a); a.click(); a.remove();
@@ -1396,11 +1738,11 @@ $("#rateImport").onchange = async e => {
   const f = e.target.files[0]; e.target.value = ""; if (!f) return;
   try {
     const data = JSON.parse(await f.text());
-    const only = Object.fromEntries(Object.entries(data || {}).filter(([k, v]) => k.startsWith("r:") && v && typeof v === "object" && "r" in v));
+    const only = Object.fromEntries(Object.entries(data || {}).filter(([k, v]) => v && typeof v === "object" && ((k.startsWith("r:") && "r" in v) || (k === "zones" && Array.isArray(v.zones)))));
     const before = Object.keys(statuses).filter(k => k.startsWith("r:")).length;
     if (merge(only)) { LS.set("statuses", statuses); render(); syncPushSoon() }
     const added = Object.keys(statuses).filter(k => k.startsWith("r:")).length - before;
-    syncMsg(`Wczytano: ${Object.keys(only).length} ocen w pliku, ${added} nowych w tej przeglądarce.`, "ok");
+    syncMsg(`Wczytano: ${Object.keys(only).filter(k => k !== "zones").length} ocen w pliku, ${added} nowych w tej przeglądarce${only.zones ? " (+ strefy)" : ""}.`, "ok");
   } catch (err) { syncMsg("Nie mogę wczytać pliku: " + err.message, "err") }
 };
 $("#tokDel").onclick = () => { LS.del("ghToken"); LS.del("gistId"); syncMsg("Odłączono. Statusy zostają w tej przeglądarce.") };

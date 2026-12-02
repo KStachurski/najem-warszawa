@@ -81,7 +81,8 @@
           "duzy_salon": 150,
           "duza_sypialnia_maly_salon": -200,
           "duza_kuchnia": -150
-        }
+        },
+        "taste_per_point": 80
       },
       "price_weight_under_budget": 0.35,
       "two_rooms": 350,
@@ -95,7 +96,7 @@
       "year_per": 40,
       "per_km": -70,
       "km_cap": -600,
-      "noise_near": -250,
+      "noise_near": -400,
       "bath": -200,
       "avail_late": -1500,
       "garage_unknown": -250,
@@ -114,7 +115,10 @@
         "mid_km": 6,
         "mid": 30
       },
-      "avail_late_per_day": 50
+      "avail_late_per_day": 50,
+      "noise_mid": -150,
+      "noise_near_m": 100,
+      "noise_mid_m": 200
     },
     "min_year": 2015,
     "hide_unknown_year": true
@@ -170,6 +174,71 @@
     "budget_usd_month": 7.0,
     "budget_usd_run": 1.5,
     "max_retries": 2,
-    "rescale_top": 300
+    "rescale_top": 300,
+    "taste": {
+      "enabled": true,
+      "examples": [
+        {
+          "ok": true,
+          "opis": "Jasne mieszkanie z drewnianą podłogą, kuchnią z porządnym blatem i łazienką z samym prysznicem."
+        },
+        {
+          "ok": true,
+          "opis": "Nowa kuchnia i prysznic walk-in, duże okna, balkon z widokiem na zieleń, jasno i spójnie."
+        },
+        {
+          "ok": true,
+          "opis": "Spójne wnętrze w stylu loft: betonowy sufit, dobre meble, prysznic."
+        },
+        {
+          "ok": true,
+          "opis": "Aneks kuchenny z marmurową ścianą, nowoczesne i jasne 31 m²."
+        },
+        {
+          "ok": true,
+          "opis": "Zadbane wnętrze z ciepłym oświetleniem i ładnymi, dobrze dobranymi meblami."
+        },
+        {
+          "ok": true,
+          "opis": "Biała kuchnia ze złotymi uchwytami i lastrykową podłogą, jasno."
+        },
+        {
+          "ok": false,
+          "opis": "Typowo deweloperskie: czyste i jasne, ale bez charakteru; wanna zamiast prysznica."
+        },
+        {
+          "ok": false,
+          "opis": "Białe fronty kuchni, małe pomieszczenia, nijakie wykończenie."
+        },
+        {
+          "ok": false,
+          "opis": "Jasna kuchnia i szafa przesuwna z lustrem, nic poza tym."
+        },
+        {
+          "ok": false,
+          "opis": "Nowe studio z białą kuchnią i czarnym blatem, nieumeblowane i puste."
+        },
+        {
+          "ok": false,
+          "opis": "Ciemne akcenty, ale klasyczne meble i sofa niepasujące do reszty wnętrza."
+        },
+        {
+          "ok": false,
+          "opis": "Kuchnia w bordowych frontach, łazienka z zielonymi płytkami – dziwne kolory."
+        }
+      ]
+    },
+    "second": {
+      "enabled": true,
+      "model": "claude-sonnet-5-5",
+      "top": 40,
+      "budget_usd_run": 0.6,
+      "redo_days": 21,
+      "price_per_mtok": {
+        "in": 2.0,
+        "out": 10.0
+      },
+      "effort": "low"
+    }
   }
 }

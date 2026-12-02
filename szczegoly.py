@@ -994,9 +994,9 @@ def value_model(r, crit, W):
         add(max(W["km_cap"], (km - W["km_free"]) * W["per_km"]), f"{km:.0f} km od centrum")
     nm = r.get("noise_m")
     if nm is not None and r.get("loc_exact"):
-        if nm <= 50:
+        if nm <= W.get("noise_near_m", 50):
             add(W["noise_near"], f"Ruchliwa ulica / tory / tramwaj ok. {nm} m od budynku")
-        elif nm <= 100:
+        elif nm <= W.get("noise_mid_m", 100):
             add(W["noise_mid"], f"Ruchliwa ulica / tory ok. {nm} m od budynku")
     # wnętrze (z opisu; po analizie zdjęć – z zdjęć)
     if r.get("photo_quality") is not None:

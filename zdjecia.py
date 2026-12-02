@@ -15,7 +15,9 @@ CREATE TABLE IF NOT EXISTS photo_ai(
 CREATE TABLE IF NOT EXISTS photo_spend(
   ts TEXT, id TEXT, model TEXT, tokens_in INT, tokens_out INT, cache_write INT, cache_read INT, usd REAL);
 CREATE INDEX IF NOT EXISTS photo_spend_ts ON photo_spend(ts);
+CREATE TABLE IF NOT EXISTS gallery(id TEXT PRIMARY KEY, urls TEXT, fetched TEXT);
 """
+GALLERY_MAX = 12   # zdjęć w galerii na stronie (AI ogląda pierwsze max_images)
 # kolumny dopisane później (stare bazy dostają je przez ALTER TABLE)
 EXTRA_COLS = {"status": "TEXT", "reason": "TEXT", "attempts": "INT", "first_photo": "TEXT", "photos_key": "TEXT"}
 
@@ -69,6 +71,25 @@ Oceń zdjęcia powyżej ({n} szt.)."""
 # zgodność wstecz (stary pojedynczy prompt)
 PROMPT = SYSTEM_PROMPT
 
+# gust najemcy – z wywiadu i ocen „Wnętrze” (config.json → photos.taste); dopisywany do instrukcji
+TASTE_DEFAULT = """GUST NAJEMCY (pole taste 1–10 = jak bardzo to wnętrze trafi w JEGO gust, nie ogólny standard):
+Lubi: jasne ciepłe drewno (parkiet, dąb), ciemną elegancję (grafit, czerń, mosiądz, kamień/spiek), hotelowy minimalizm
+(gładkie fronty, zabudowa na wymiar, nic zbędnego), ciepłe przemyślane oświetlenie, materiały z charakterem (marmur, lastryko,
+beton architektoniczny), prysznic walk-in, spójny projekt „jak od architekta”.
+Nie lubi: „deweloperki” bez charakteru (białe ściany + białe fronty + szare panele, pusto, przypadkowe meble), dziwnych kolorów
+i dodatków (bordowe/zielone fronty, krzykliwe płytki, ozdóbki), starych łazienek i kuchni, wanny, ciemnych wnętrz z małymi
+oknami, szaf lustrzanych i tanich mebli z sieciówki, kuchni/wyspy zabierającej salon w małym mieszkaniu.
+Skala: 9–10 = zachwyci go, 7–8 = podoba się, 5–6 = poprawne, ale bez wyrazu, 3–4 = nie w jego guście, 1–2 = odrzuci.
+Typowe nowe mieszkanie z białą kuchnią i szarymi panelami to najwyżej 5. taste_why: do 15 słów, konkretnie (co widać)."""
+
+
+def system_prompt(cfg=None):
+    t = ((cfg or {}).get("taste") or {})
+    if not t.get("enabled"):
+        return SYSTEM_PROMPT
+    ex = "\n".join(f"- {'PODOBAŁO SIĘ' if e.get('ok') else 'NIE PODOBAŁO SIĘ'}: {e['opis']}" for e in t.get("examples") or [])
+    return SYSTEM_PROMPT + "\n\n" + (t.get("text") or TASTE_DEFAULT) + (f"\nPrzykłady jego ocen (opisy wnętrz):\n{ex}" if ex else "")
+
 OUTPUT_SCHEMA = {
     "type": "object",
     "properties": {
@@ -76,6 +97,8 @@ OUTPUT_SCHEMA = {
         "ac_evidence": {"type": "string"},
         "interior": {"type": "string", "enum": ["luksusowe", "nowoczesne", "zwykle", "do_odswiezenia", "zle"]},
         "building": {"type": "string", "enum": ["nowy_po_2015", "lata_2000_2014", "blok_prl", "kamienica", "nie_wiadomo"]},
+        "taste": {"type": "integer", "minimum": 1, "maximum": 10},
+        "taste_why": {"type": "string"},
         "layout": {"type": "string", "enum": ["duzy_salon", "rowne", "duza_sypialnia_maly_salon", "duza_kuchnia", "kawalerka", "nie_wiadomo"]},
         "brightness": {"type": "string", "enum": ["bardzo_jasne", "jasne", "srednie", "ciemne"]},
         "wall_unit": {"type": "boolean"},
@@ -85,7 +108,7 @@ OUTPUT_SCHEMA = {
         "red_flags": {"type": "array", "items": {"type": "string"}},
         "summary": {"type": "string"},
     },
-    "required": ["ac", "ac_evidence", "interior", "building", "layout", "brightness", "wall_unit", "bathroom", "desk", "renders_only",
+    "required": ["ac", "ac_evidence", "interior", "taste", "taste_why", "building", "layout", "brightness", "wall_unit", "bathroom", "desk", "renders_only",
                  "red_flags", "summary"],
     "additionalProperties": False,
 }
@@ -212,13 +235,14 @@ def plan(c, candidates, cfg, limit):
     return (fresh + retry + rescale)[:limit]
 
 
+TASTE_ON = False   # ustawiane w run() z config.photos.taste.enabled
 NEW_INTERIORS = {"luksusowe", "nowoczesne", "zwykle", "do_odswiezenia", "zle"}
 
 
 def old_scale(result_json):
     try:
         res = json.loads(result_json)
-        return res.get("interior") not in NEW_INTERIORS or "building" not in res
+        return res.get("interior") not in NEW_INTERIORS or "building" not in res or (TASTE_ON and "taste" not in res)
     except (ValueError, AttributeError):
         return False
 
@@ -271,6 +295,42 @@ def image_urls(fetch, r, limit):
         urls = [u for u in found if not ICONS.search(u)]
     urls = list(dict.fromkeys(urls))
     return urls[:limit]
+
+
+def save_gallery(c, id_, urls):
+    if urls:
+        c.execute("INSERT OR REPLACE INTO gallery(id, urls, fetched) VALUES(?,?,?)",
+                  (id_, json.dumps(urls[:GALLERY_MAX]), _now()))
+
+
+def gallery(c):
+    """id -> lista adresów zdjęć (galeria na stronie)."""
+    ensure(c)
+    return {i: json.loads(u) for i, u in c.execute("SELECT id, urls FROM gallery") if u}
+
+
+def fill_gallery(c, rows, fetch, minutes=8, max_age_days=5, delay=0.6):
+    """Adresy zdjęć do galerii dla ofert na liście (bez AI – samo pobranie strony ogłoszenia). Najlepsze najpierw."""
+    ensure(c)
+    old = (datetime.now(timezone.utc) - timedelta(days=max_age_days)).isoformat(timespec="seconds")
+    have = {i for (i,) in c.execute("SELECT id FROM gallery WHERE fetched >= ?", (old,))}
+    todo = [r for r in sorted(rows, key=lambda r: -(r.get("surplus") or 0)) if r["id"] not in have and r.get("url")]
+    t0, n = time.time(), 0
+    for r in todo:
+        if time.time() - t0 > minutes * 60:
+            break
+        try:
+            urls = image_urls(fetch, r, GALLERY_MAX)
+        except Exception as e:   # zmiana układu strony itp. – galeria to dodatek, nie przerywamy skanu
+            print(f"  ! galeria {r['id']}: {type(e).__name__}: {e}")
+            continue
+        if urls:
+            save_gallery(c, r["id"], urls); n += 1
+        if n % 25 == 0:
+            c.commit()
+        time.sleep(delay)
+    c.commit()
+    print(f"Galeria: zapisano zdjęcia {n} ofert (do zrobienia było {len(todo)})")
 
 
 def fetch_bytes(url):
@@ -351,7 +411,7 @@ def _request(client, model, cfg, content, retry):
     kw = dict(
         model=model,
         max_tokens=int(cfg.get("max_tokens_retry", MAX_TOKENS_RETRY) if retry else cfg.get("max_tokens", MAX_TOKENS)),
-        system=[{"type": "text", "text": SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}}],
+        system=[{"type": "text", "text": system_prompt(cfg), "cache_control": {"type": "ephemeral"}}],
         output_config={"effort": cfg.get("effort", "low"),
                        "format": {"type": "json_schema", "schema": OUTPUT_SCHEMA}},
         messages=[{"role": "user", "content": content}],
@@ -400,6 +460,8 @@ def analyze_one(client, model, r, urls, cfg=None, images=None):
 def run(c, candidates, fetch, cfg, limit, client=None):
     """Analizuje zdjęcia kandydatów (najlepsi wg rankingu najpierw) w granicach budżetu."""
     ensure(c)
+    global TASTE_ON
+    TASTE_ON = bool((cfg.get("taste") or {}).get("enabled"))
     if not cfg.get("enabled"):
         return
     try:
@@ -439,7 +501,9 @@ def run(c, candidates, fetch, cfg, limit, client=None):
         base_attempts = 0 if (p is None or why == "zmienione zdjęcia") else (p[1] if p[1] is not None else 1)
         urls, u = [], dict(ZERO)
         try:
-            urls = image_urls(fetch, r, cfg.get("max_images", 8))
+            all_urls = image_urls(fetch, r, max(GALLERY_MAX, cfg.get("max_images", 8)))
+            save_gallery(c, r["id"], all_urls)
+            urls = all_urls[:cfg.get("max_images", 8)]
             if why == "zmienione zdjęcia" and p is not None and urls and p[2] == photos_key(urls):
                 # adres miniatury się zmienił, ale zestaw zdjęć ten sam – nie płacimy drugi raz
                 c.execute("UPDATE photo_ai SET first_photo=? WHERE id=?", (r.get("photo"), r["id"]))
@@ -509,6 +573,8 @@ def apply(r, res, W):
         q += pv.get("wall_unit", -300)
     q += pv.get("desk", {}).get(res["desk"], 0)
     q += pv.get("layout", {}).get(res.get("layout"), 0)   # starsze analizy nie mają tego pola
+    if isinstance(res.get("taste"), int):   # gust najemcy 1–10 (5,5 = neutralnie)
+        q += round((res["taste"] - 5.5) * pv.get("taste_per_point", 0))
     if res["renders_only"]:
         q += pv.get("renders_only", -100)
     q += pv.get("red_flag", -100) * min(len(res["red_flags"]), 3)
@@ -517,6 +583,109 @@ def apply(r, res, W):
               "designerskie": "designerskie", "dobre": "dobre", "przecietne": "przeciętne",
               "do_odswiezenia": "do odświeżenia", "zle": "zaniedbane"}
     lay = {"duzy_salon": ", duży salon", "duza_sypialnia_maly_salon": ", mały salon", "duza_kuchnia": ", kuchnia kosztem salonu"}.get(res.get("layout"), "")
-    r["photo_quality_txt"] = f"Zdjęcia: wnętrze {labels[res['interior']]}, {res['brightness'].replace('_', ' ')}{lay}" \
+    tst = f", w Twoim guście {res['taste']}/10" if isinstance(res.get("taste"), int) else ""
+    r["photo_quality_txt"] = f"Zdjęcia: wnętrze {labels[res['interior']]}{tst}, {res['brightness'].replace('_', ' ')}{lay}" \
         + (", meblościanka" if res["wall_unit"] else "") \
         + (", biurko: " + res["desk"].replace("_", " ") if res["desk"] not in ("tak_w_salonie", "tak_w_sypialni", "nie_wiadomo") else "")
+
+
+# ---------------------------------------------------------------- druga opinia mocniejszego modelu (czołówka)
+SECOND_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "interior": {"type": "string", "enum": ["luksusowe", "nowoczesne", "zwykle", "do_odswiezenia", "zle"]},
+        "taste": {"type": "integer", "minimum": 1, "maximum": 10},
+        "building": {"type": "string", "enum": ["nowy_po_2015", "lata_2000_2014", "blok_prl", "kamienica", "nie_wiadomo"]},
+        "layout": {"type": "string", "enum": ["duzy_salon", "rowne", "duza_sypialnia_maly_salon", "duza_kuchnia", "kawalerka", "nie_wiadomo"]},
+        "verdict": {"type": "string", "enum": ["swietne", "dobre", "srednie", "slabe"]},
+        "why": {"type": "string"},
+    },
+    "required": ["interior", "taste", "building", "layout", "verdict", "why"],
+    "additionalProperties": False,
+}
+SECOND_TEXT = """Ogłoszenie: {title}
+Metraż: {area} m², pokoje: {rooms}. Na zdjęciach ({n} szt.) oceń mieszkanie jako DRUGA, dokładniejsza opinia:
+interior, taste (gust najemcy 1–10), building, layout jak w instrukcji; verdict = czy warto jechać obejrzeć
+(swietne / dobre / srednie / slabe); why = 1–2 zdania po polsku: co przesądza (konkretnie, co widać)."""
+
+
+def ensure2(c):
+    c.execute("CREATE TABLE IF NOT EXISTS photo_ai2(id TEXT PRIMARY KEY, analyzed TEXT, model TEXT, result TEXT)")
+
+
+def second_opinions(c):
+    ensure2(c)
+    out = {}
+    for i, m, res in c.execute("SELECT id, model, result FROM photo_ai2 WHERE result IS NOT NULL"):
+        try:
+            out[i] = {**json.loads(res), "model": m}
+        except ValueError:
+            pass
+    return out
+
+
+def run_second(c, rows, cfg, client=None, getter=None):
+    """Mocniejszy model (np. Sonnet) dla czołówki: najlepsze wg rankingu bez drugiej opinii (albo starszej niż N dni).
+    Budżet: ten sam miesięczny limit co zdjęcia + osobny limit na uruchomienie. Zwraca liczbę ocenionych ofert."""
+    sc = cfg.get("second") or {}
+    if not sc.get("enabled"):
+        return 0
+    ensure(c); ensure2(c)
+    try:
+        import anthropic  # noqa: F401
+    except ImportError:
+        return 0
+    if client is None and not os.environ.get("ANTHROPIC_API_KEY"):
+        print("Druga opinia: brak ANTHROPIC_API_KEY – pomijam")
+        return 0
+    model = sc.get("model", "claude-sonnet-5-5")
+    pcfg = {**cfg, "price_per_mtok": sc.get("price_per_mtok") or {"in": 2.0, "out": 10.0}}
+    budget_month = float(cfg.get("budget_usd_month", 7.0))
+    budget_run = float(sc.get("budget_usd_run", 0.6))
+    redo = (datetime.now(timezone.utc) - timedelta(days=float(sc.get("redo_days", 21)))).isoformat(timespec="seconds")
+    done = {i for (i,) in c.execute("SELECT id FROM photo_ai2 WHERE analyzed >= ?", (redo,))}
+    gal = gallery(c)
+    top = sorted(rows, key=lambda r: -(r.get("surplus") or 0))[:int(sc.get("top", 40))]
+    todo = [r for r in top if r["id"] not in done and gal.get(r["id"])]
+    if not todo:
+        return 0
+    client = client or __import__("anthropic").Anthropic()
+    spent_month, spent_run, n = month_spend(c), 0.0, 0
+    est = float(sc.get("est_usd_offer", 0.03))
+    print(f"Druga opinia ({model}): do {len(todo)} ofert z czołówki (budżet: miesiąc {spent_month:.3f}/{budget_month:.2f} $, uruchomienie {budget_run:.2f} $)")
+    for r in todo:
+        if spent_month + est > budget_month or spent_run + est > budget_run:
+            print("Druga opinia: STOP – limit budżetu; reszta w kolejnym uruchomieniu")
+            break
+        images = prepare_images(gal[r["id"]][:int(cfg.get("max_images", 8))], cfg, getter) if getter else \
+            prepare_images(gal[r["id"]][:int(cfg.get("max_images", 8))], cfg)
+        if not images:
+            continue
+        text = SECOND_TEXT.format(title=r.get("title"), area=r.get("area"), rooms=r.get("rooms"), n=len(images))
+        kw = dict(model=model, max_tokens=int(sc.get("max_tokens", 4000)),
+                  system=[{"type": "text", "text": system_prompt({**cfg, "taste": {**(cfg.get("taste") or {}), "enabled": True}}),
+                           "cache_control": {"type": "ephemeral"}}],
+                  output_config={"effort": sc.get("effort", "low"), "format": {"type": "json_schema", "schema": SECOND_SCHEMA}},
+                  thinking={"type": "between_tools"},   # Sonnet 5.5: wyłączenie myślenia przy effort ≤ high
+                  messages=[{"role": "user", "content": images + [{"type": "text", "text": text}]}])
+        try:
+            resp = client.messages.create(**kw)
+        except Exception as e:
+            print(f"  ! druga opinia {r['id']}: {type(e).__name__}: {str(e)[:120]}")
+            if getattr(e, "status_code", None) in (401, 403, 404):
+                break
+            continue
+        u = _usage(resp)
+        usd = record_spend(c, r["id"], model, u, pcfg)
+        spent_run += usd; spent_month += usd; n += 1
+        est = max(spent_run / n * 1.3, 0.005)
+        out = next((b.text for b in resp.content if getattr(b, "type", None) == "text"), None)
+        try:
+            res = json.loads(out) if out and resp.stop_reason != "refusal" else None
+        except ValueError:
+            res = None
+        c.execute("INSERT OR REPLACE INTO photo_ai2(id, analyzed, model, result) VALUES(?,?,?,?)",
+                  (r["id"], _now(), model, json.dumps(res, ensure_ascii=False) if res else None))
+        c.commit()
+    print(f"Druga opinia: oceniono {n} ofert, koszt ok. {spent_run:.3f} $ (w tym miesiącu ok. {spent_month:.3f} $ z {budget_month:.2f} $)")
+    return n

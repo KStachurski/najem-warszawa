@@ -254,3 +254,52 @@ class TestImages(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SecondOpinionAndTaste(unittest.TestCase):
+    """Druga opinia mocniejszego modelu (czołówka) i gust najemcy – bez sieci."""
+
+    def setUp(self):
+        self._orig = zdjecia.prepare_images
+        zdjecia.prepare_images = lambda urls, cfg, getter=None: [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": "x"}}]
+        self.c = sqlite3.connect(":memory:")
+        zdjecia.ensure(self.c)
+        zdjecia.save_gallery(self.c, "otodom:1", ["https://a/1.jpg", "https://a/2.jpg"])
+        os.environ.setdefault("ANTHROPIC_API_KEY", "test")
+
+    def tearDown(self):
+        zdjecia.prepare_images = self._orig
+
+    def cfg(self, **kw):
+        return {"budget_usd_month": 7.0, "second": {"enabled": True, "top": 5, "budget_usd_run": 0.6, **kw}}
+
+    def test_second_opinion_saved_with_sonnet_prices(self):
+        res = {"interior": "nowoczesne", "taste": 8, "building": "nowy_po_2015", "layout": "duzy_salon",
+               "verdict": "dobre", "why": "Ciepłe drewno, spójny projekt."}
+        cl = FakeClient([resp(text=json.dumps(res), tin=6000, tout=400)])
+        n = zdjecia.run_second(self.c, [{"id": "otodom:1", "surplus": 900, "title": "t", "area": 40, "rooms": 2}], self.cfg(), client=cl)
+        self.assertEqual(n, 1)
+        self.assertEqual(zdjecia.second_opinions(self.c)["otodom:1"]["taste"], 8)
+        usd = self.c.execute("SELECT usd FROM photo_spend").fetchone()[0]
+        self.assertAlmostEqual(usd, (6000 * 2.0 + 400 * 10.0) / 1e6, places=6)   # ceny Sonneta, nie Haiku
+        self.assertEqual(cl.calls[0]["thinking"], {"type": "between_tools"})
+        self.assertIn("GUST NAJEMCY", cl.calls[0]["system"][0]["text"])
+
+    def test_disabled_or_no_gallery_does_nothing(self):
+        cl = FakeClient([])
+        self.assertEqual(zdjecia.run_second(self.c, [{"id": "otodom:1", "surplus": 1}], {"second": {"enabled": False}}, client=cl), 0)
+        self.assertEqual(zdjecia.run_second(self.c, [{"id": "x:2", "surplus": 1}], self.cfg(), client=cl), 0)
+
+    def test_taste_value(self):
+        W = {"photo_values": {"interior": {"nowoczesne": 350}, "taste_per_point": 80}}
+        base = {**GOOD, "interior": "nowoczesne"}
+        a, b = {}, {}
+        zdjecia.apply(a, {**base, "taste": 9}, W)
+        zdjecia.apply(b, {**base, "taste": 3}, W)
+        self.assertEqual(a["photo_quality"] - b["photo_quality"], 6 * 80)
+        self.assertIn("w Twoim guście 9/10", a["photo_quality_txt"])
+
+    def test_taste_prompt_only_when_enabled(self):
+        self.assertNotIn("GUST NAJEMCY", zdjecia.system_prompt({}))
+        p = zdjecia.system_prompt({"taste": {"enabled": True, "examples": [{"ok": False, "opis": "białe fronty, szare panele"}]}})
+        self.assertIn("NIE PODOBAŁO SIĘ: białe fronty", p)
