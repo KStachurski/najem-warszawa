@@ -97,7 +97,7 @@ OUTPUT_SCHEMA = {
         "ac_evidence": {"type": "string"},
         "interior": {"type": "string", "enum": ["luksusowe", "nowoczesne", "zwykle", "do_odswiezenia", "zle"]},
         "building": {"type": "string", "enum": ["nowy_po_2015", "lata_2000_2014", "blok_prl", "kamienica", "nie_wiadomo"]},
-        "taste": {"type": "integer", "minimum": 1, "maximum": 10},
+        "taste": {"type": "integer"},
         "taste_why": {"type": "string"},
         "layout": {"type": "string", "enum": ["duzy_salon", "rowne", "duza_sypialnia_maly_salon", "duza_kuchnia", "kawalerka", "nie_wiadomo"]},
         "brightness": {"type": "string", "enum": ["bardzo_jasne", "jasne", "srednie", "ciemne"]},
@@ -315,17 +315,21 @@ def fill_gallery(c, rows, fetch, minutes=8, max_age_days=5, delay=0.6):
     old = (datetime.now(timezone.utc) - timedelta(days=max_age_days)).isoformat(timespec="seconds")
     have = {i for (i,) in c.execute("SELECT id FROM gallery WHERE fetched >= ?", (old,))}
     todo = [r for r in sorted(rows, key=lambda r: -(r.get("surplus") or 0)) if r["id"] not in have and r.get("url")]
-    t0, n = time.time(), 0
+    t0, n, fails = time.time(), 0, {}
     for r in todo:
         if time.time() - t0 > minutes * 60:
             break
+        if fails.get(r["source"], 0) >= 3:   # serwis blokuje / nie odpowiada – nie marnuj czasu na kolejne jego oferty
+            continue
         try:
             urls = image_urls(fetch, r, GALLERY_MAX)
         except Exception as e:   # zmiana układu strony itp. – galeria to dodatek, nie przerywamy skanu
             print(f"  ! galeria {r['id']}: {type(e).__name__}: {e}")
             continue
         if urls:
-            save_gallery(c, r["id"], urls); n += 1
+            save_gallery(c, r["id"], urls); n += 1; fails[r["source"]] = 0
+        else:
+            fails[r["source"]] = fails.get(r["source"], 0) + 1
         if n % 25 == 0:
             c.commit()
         time.sleep(delay)
@@ -573,7 +577,8 @@ def apply(r, res, W):
         q += pv.get("wall_unit", -300)
     q += pv.get("desk", {}).get(res["desk"], 0)
     q += pv.get("layout", {}).get(res.get("layout"), 0)   # starsze analizy nie mają tego pola
-    if isinstance(res.get("taste"), int):   # gust najemcy 1–10 (5,5 = neutralnie)
+    if isinstance(res.get("taste"), int):   # gust najemcy 1–10 (5,5 = neutralnie); schemat nie wymusza zakresu
+        res["taste"] = max(1, min(10, res["taste"]))
         q += round((res["taste"] - 5.5) * pv.get("taste_per_point", 0))
     if res["renders_only"]:
         q += pv.get("renders_only", -100)
@@ -594,7 +599,7 @@ SECOND_SCHEMA = {
     "type": "object",
     "properties": {
         "interior": {"type": "string", "enum": ["luksusowe", "nowoczesne", "zwykle", "do_odswiezenia", "zle"]},
-        "taste": {"type": "integer", "minimum": 1, "maximum": 10},
+        "taste": {"type": "integer"},
         "building": {"type": "string", "enum": ["nowy_po_2015", "lata_2000_2014", "blok_prl", "kamienica", "nie_wiadomo"]},
         "layout": {"type": "string", "enum": ["duzy_salon", "rowne", "duza_sypialnia_maly_salon", "duza_kuchnia", "kawalerka", "nie_wiadomo"]},
         "verdict": {"type": "string", "enum": ["swietne", "dobre", "srednie", "slabe"]},
