@@ -282,6 +282,20 @@ dialog.lb::backdrop{background:#000}
 .rbtns [data-rate="0"]{background:var(--warn-soft);color:var(--warn)}
 .rbtns [data-rate="-1"]{background:var(--bad-soft);color:var(--bad)}
 .rbtns small{display:block;font-weight:400;font-size:11.5px;opacity:.75}
+.finhead{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:0 0 10px;font-size:14px;color:var(--soft)}
+.fincard{background:var(--card);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);overflow:hidden;overflow:clip;max-width:760px;touch-action:pan-y;position:relative;user-select:none}
+.fincard.lean-yes{box-shadow:0 0 0 3px var(--good)}.fincard.lean-no{box-shadow:0 0 0 3px var(--bad)}
+.fincard .ph{aspect-ratio:4/3}
+.finbody{padding:12px 16px 4px}
+.finrow1{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.findl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:10px 0;font-size:14px}
+.findl dt{color:var(--faint)}.findl dd{margin:0}.findl small{color:var(--faint)}
+.finbtns{position:sticky;bottom:0;display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line);z-index:5}
+.fb{border:1px solid var(--line);border-radius:16px;padding:10px 4px;font-size:24px;font-weight:700;cursor:pointer;background:var(--card)}
+.fb small{display:block;font-size:12px;font-weight:600;opacity:.8}
+.fb.no{color:var(--bad);background:var(--bad-soft)}.fb.yes{color:var(--good);background:var(--good-soft)}.fb.msg{color:var(--brand);background:var(--brand-soft)}
+.finpool{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:12px}
+.finchip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:5px 11px;font-size:13px;cursor:pointer;color:var(--ink)}
 .secs{margin-top:12px;border:1px solid var(--line);border-radius:14px;padding:8px 10px}
 .sech{font-weight:600;margin-bottom:4px}.sech span{font-weight:400;color:var(--faint);font-size:12.5px}
 .sec{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid var(--line)}
@@ -732,7 +746,7 @@ const STATUSES = [["saved", "☆ Zapisane"], ["wrote", "✉ Napisałem"], ["view
 const STATUS_LABEL = Object.fromEntries(STATUSES);
 
 let D = null, map = null, layer = null, markers = {};
-let tab = ["fit", "near", "almost", "mine", "rate"].includes(LS.get("tab", "")) ? LS.get("tab") : "fit", limit = 40;
+let tab = ["fin", "fit", "near", "almost", "mine", "rate"].includes(LS.get("tab", "")) ? LS.get("tab") : "fit", limit = 40;
 const RATE_GOAL = 30;  // ocen na rundę; każda runda bierze świeże propozycje z bieżącego rankingu
 const WHY = ["za drogo", "za daleko", "zła okolica", "brzydkie / stare wnętrze", "ciemne", "za małe", "zły układ",
   "stary budynek", "za mały salon", "słaba kuchnia / łazienka", "wygląda podejrzanie", "super lokalizacja", "piękne wnętrze", "świetna cena", "trudno powiedzieć"];
@@ -939,13 +953,14 @@ const SORTS = {
 
 function render(opts = {}) {
   const c = counts();
-  const TABS = [["fit", "Dla Ciebie", c.fit], ["near", "Warte sprawdzenia", c.near], ["almost", "Tuż obok", c.almost],
+  const TABS = [["fin", "🔥 Finaliści", finCount()], ["fit", "Dla Ciebie", c.fit], ["near", "Warte sprawdzenia", c.near], ["almost", "Tuż obok", c.almost],
                 ["mine", "Moje", c.mine], ["rate", "⭐ Oceń", c.rate >= RATE_GOAL ? "✓" : `${c.rate}/${RATE_GOAL}`]];
   $("#tabs").innerHTML = TABS.map(([k, l, n]) => `<button class="tab" role="tab" aria-selected="${k === tab}" data-tab="${k}">${l}<b>${n}</b>${c[k + "New"] && lastVisit > 0 ? `<span class="nn" title="nowe od ostatniej wizyty">${c[k + "New"]}</span>` : ""}</button>`).join("");
   { const tb = $("#tabs"), on = tb.querySelector('[aria-selected="true"]');  // aktywna zakładka zawsze widoczna na telefonie
     if (on && (on.offsetLeft < tb.scrollLeft || on.offsetLeft + on.offsetWidth > tb.scrollLeft + tb.clientWidth)) tb.scrollLeft = on.offsetLeft - 16 }
-  document.body.classList.toggle("tab-rate", tab === "rate");
+  document.body.classList.toggle("tab-rate", tab === "rate" || tab === "fin");
   const hints = {
+    fin: "Turniej: przesuń w prawo = chcę, w lewo = odpada, ✉ = piszę teraz. Każda runda bierze tylko te, które chcesz – pula się zawęża do kilku konkretów.",
     fit: "Spełniają Twoje warunki. Na górze te, które są dla Ciebie warte najwięcej w stosunku do ceny.",
     near: "Ogłoszenie nie wspomina o garażu albo balkonie. Warto zapytać właściciela.",
     mine: "Oferty, którym nadałeś status. Kolejność: oglądam → napisałem → zapisane → odpada.",
@@ -954,12 +969,13 @@ function render(opts = {}) {
   };
   $("#hint").textContent = hints[tab];
   renderNewbar(c);
-  $("#toolbar").hidden = tab === "rate";
-  $("#filters").style.display = tab === "mine" ? "none" : "";  // w „Moje” filtry nie obowiązują
+  $("#toolbar").hidden = tab === "rate" || tab === "fin";
+  $("#filters").style.display = tab === "mine" || tab === "fin" ? "none" : "";  // w „Moje” filtry nie obowiązują
   $("#btnFilters").style.visibility = tab === "mine" ? "hidden" : "";
   updateFilterUi(c);
   renderTray();
   if (tab === "rate") { renderRate(c.rate); return }
+  if (tab === "fin") { renderFin(); return }
   let r = pool();
   const key = SORTS[sortKey] || SORTS.fit;
   const order = { viewing: 0, wrote: 1, saved: 2, rejected: 3 };
@@ -1002,7 +1018,7 @@ let curRows = [];
 function renderNewbar(c) {
   const el = $("#newbar");
   const n = (c.fitNew || 0) + (c.nearNew || 0) + (c.almostNew || 0);
-  if (!lastVisit || !n || tab === "rate" || tab === "mine") { el.innerHTML = ""; return }
+  if (!lastVisit || !n || tab === "rate" || tab === "fin" || tab === "mine") { el.innerHTML = ""; return }
   const on = $("#onlyNew").checked;
   el.innerHTML = `<div class="newbar"><span>✨ Od ostatniej wizyty (${esc(fmtTs(lastVisit))}) doszło <b>${n}</b> ${n === 1 ? "nowa oferta" : n < 5 ? "nowe oferty" : "nowych ofert"}${c[tab + "New"] ? ` – w tej zakładce ${c[tab + "New"]}` : ""}.</span>
     ${c[tab + "New"] || on ? `<button class="btn sm" data-onlynew>${on ? "Pokaż wszystkie" : "Pokaż tylko nowe"}</button>` : ""}</div>`;
@@ -1011,7 +1027,7 @@ function renderNewbar(c) {
 function updateFilterUi(c) {
   const n = activeFilters();
   const fc = $("#fcount"); fc.hidden = !n; fc.textContent = n;
-  const susp = tab === "mine" || tab === "rate" ? 0 : tierPool(tab).filter(isSusp).length;
+  const susp = tab === "mine" || tab === "rate" || tab === "fin" ? 0 : tierPool(tab).filter(isSusp).length;
   $("#suspN").textContent = susp ? `(${susp})` : "";
   $("#newN").textContent = c && c[tab + "New"] ? `(${c[tab + "New"]})` : "";
   $("#fReset").hidden = !n;
@@ -1039,6 +1055,140 @@ function distSummary() {
 function filtersChanged() { saveF(); limit = 40; if (map) map._fitted = false; render() }
 
 let rateCurId = null;   // oferta na ekranie oceniania zostaje ta sama przy odświeżeniu widoku (np. po zmianie stref)
+// ---------------------------------------------------------------- 🔥 Finaliści: turniej w stylu Tindera
+// statuses.fin = {round, lv: {id: poziom}, t}; poziom k = przeszło rundę k (→ chcę), −k = odpadło w rundzie k
+const finState = () => { const f = statuses.fin; return f && typeof f === "object" && f.lv ? f : { round: 1, lv: {}, t: 0 } };
+function finSave(f) { f.t = Date.now(); statuses.fin = f; LS.set("statuses", statuses); syncPushSoon() }
+const finLv = (f, a) => f.lv[a.id] ?? 0;
+function finCandidates() {   // runda 1: wszystko sensowne, najlepsze najpierw
+  return D.ads.filter(a => (a.match || a.near || a.almost) && stOf(a) !== "rejected" && !isSusp(a) &&
+    !((statuses["r:" + a.id] || {}).r === -1)).sort((x, y) => (effS(y) ?? -1e9) - (effS(x) ?? -1e9));
+}
+function finDeck(f) {
+  const k = f.round;
+  const base = k === 1 ? finCandidates() : D.ads.filter(a => (f.lv[a.id] ?? 0) >= k - 1 && (f.lv[a.id] ?? 0) > 0).sort((x, y) => (effS(y) ?? -1e9) - (effS(x) ?? -1e9));
+  return { left: base.filter(a => finLv(f, a) === k - 1), pool: base.filter(a => finLv(f, a) >= k), all: base };
+}
+function finCount() { if (!D) return ""; const f = finState(), d = finDeck(f); return d.left.length ? `R${f.round}: ${d.left.length}` : `${d.pool.length} ♥` }
+let finHist = [];   // do „Cofnij”
+function finDecide(id, dir) {
+  const a = D.ads.find(x => x.id === id); if (!a) return;
+  const f = finState(), key = statusKey(a), prev = { lv: f.lv[id], st: statuses[key] ? { ...statuses[key] } : null };
+  finHist.push({ id, key, prev, round: f.round });
+  if (dir === "left") {
+    f.lv[id] = -f.round;
+    if (f.round === 1) setStatusQuiet(key, a, "rejected");
+  } else {
+    f.lv[id] = f.round;
+    const cur = statuses[key]?.s;
+    if (dir === "up") setStatusQuiet(key, a, "wrote");
+    else if (!cur || cur === "rejected") setStatusQuiet(key, a, "saved");
+  }
+  finSave(f);
+  if (dir === "up") openMsg(a);
+  toast(dir === "left" ? "Odpada" : dir === "up" ? "Na liście – wiadomość gotowa do skopiowania" : "♥ Do następnej rundy", "Cofnij", finUndo);
+  render();
+}
+function setStatusQuiet(key, a, s) {
+  const prev = statuses[key] || {};
+  statuses[key] = { ...prev, s, t: Date.now(), snap: prev.snap || { title: a.title, url: a.url, photo: a.photo, total: a.total, area: a.area, rooms: a.rooms, district: a.district, street: a.street, source: a.source } };
+}
+function finUndo() {
+  const h = finHist.pop(); if (!h) return;
+  const f = finState();
+  if (h.prev.lv == null) delete f.lv[h.id]; else f.lv[h.id] = h.prev.lv;
+  if (h.prev.st) statuses[h.key] = { ...h.prev.st, t: Date.now() }; else if (statuses[h.key]) statuses[h.key] = { ...statuses[h.key], s: null, t: Date.now() };
+  finSave(f); render();
+}
+function finFacts(a) {
+  const g = garageInfo(a), cost = effCost(a);
+  const rows = [
+    ["Koszt miesięcznie", `<b>${zl(cost)}</b>${a.garage_paid ? ` <small>(w tym garaż ${g.known ? "" : "ok. "}${zl(g.v)})</small>` : ""}`],
+    ["Najem + czynsz", a.admin_est != null ? `${zl(a.price)} + ok. ${zl(a.admin_est)} <small>(czynsz szacowany)</small>` : `${zl(a.price)} + ${zl(a.admin || 0)}`],
+    ["Kaucja", a.deposit ? zl(a.deposit) : "do zapytania"],
+    ["Metraż / pokoje", `${esc(String(a.area || "?").replace(".", ","))} m² · ${esc(a.rooms || "?")} ${a.rooms === 1 ? "pokój" : "pokoje"}`],
+    ["Piętro", a.floor == null ? "?" : a.floor === 0 ? "parter" : esc(`${a.floor}${a.floors_total ? " z " + a.floors_total : ""}`)],
+    ["Budynek", a.year ? esc(a.year) : "rok nieznany"],
+    ["Garaż", a.garage === 1 ? (a.garage_paid ? `tak, płatny ${g.known ? zl(g.v) : "(kwota do zapytania)"}` : "tak, w cenie") : a.garage === 0 ? "brak" : "do zapytania"],
+    ["Klimatyzacja", a.ac === 1 ? "tak" : a.ac === 0 ? "nie" : a.photo_ai && a.photo_ai.ac === "brak_na_zdjeciach" ? "nie widać na zdjęciach – zapytaj" : "do zapytania"],
+    ["Balkon", a.balcony === 1 ? "tak" : a.balcony === 0 ? "nie" : "do zapytania"],
+    ["Prowizja", a.agency && !noFee(a) ? `możliwa (${esc(a.agency)})` : "bez prowizji"],
+    ["Wystawione", a.first_seen ? esc(fmtTs(a.first_seen)) : "?"],
+  ];
+  return `<dl class="findl">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
+}
+function renderFin() {
+  const f = finState(), d = finDeck(f), a = d.left[0];
+  const head = `<div class="finhead"><b>Runda ${f.round}</b> · do przejrzenia ${d.left.length} · w puli ♥ ${d.pool.length}
+    ${finHist.length ? '<button class="linkbtn" data-finundo>↶ Cofnij</button>' : ""}
+    ${f.round > 1 || Object.keys(f.lv).length ? '<button class="linkbtn" data-finreset>zacznij od nowa</button>' : ""}</div>`;
+  if (!a) {
+    const pool = d.pool;
+    $("#list").innerHTML = head + `<div class="empty">${pool.length ? `<b>Runda ${f.round} skończona.</b> W puli zostało <b>${pool.length}</b> ${pool.length === 1 ? "mieszkanie" : "mieszkań"}.
+      <div class="finpool">${pool.slice(0, 30).map(x => `<button class="finchip" data-goto="${esc(x.id)}">${esc((x.title || "").slice(0, 40))} · ${zl(effCost(x))}</button>`).join("")}</div>
+      ${pool.length > 1 ? `<br><button class="btn pri" data-finnext>Runda ${f.round + 1}: przejrzyj ${pool.length} jeszcze raz i odsiej</button>` : ""}
+      ${pool.length >= 2 && pool.length <= 3 ? `<br><br><button class="btn" data-fincmp>⇄ Porównaj finalistów</button>` : ""}`
+      : "Nic nie zostało w puli. Zacznij od nowa albo poczekaj na nowe oferty po odświeżeniu."}</div>`;
+    drawMap(pool); return;
+  }
+  const url = safeUrl(a.url), risk = riskOf(a), s = stOf(a);
+  const also = (a.dupes || []).filter(x => x && safeUrl(x.url)).map(x => `<a href="${esc(safeUrl(x.url))}" target="_blank" rel="noopener">${esc(D.sources[x.source] || x.source)} ↗</a>`);
+  const loc = [a.district, a.subdistrict && a.subdistrict !== a.district ? a.subdistrict : null, a.street].filter(Boolean).join(" · ");
+  const sp = effS(a);
+  $("#list").innerHTML = head + `<article class="fincard" data-fin="${esc(a.id)}">
+    ${gallery(a)}
+    <div class="finbody">
+      <div class="finrow1"><div class="price">${zl(effCost(a))}<span class="u">/mies. realnie</span></div>
+        ${sp != null ? `<div class="score"><b class="${sp < 0 ? "neg" : ""}">${signed(sp)}</b><small>wartość dla Ciebie</small></div>` : ""}</div>
+      <a class="title" ${url ? `href="${esc(url)}" target="_blank" rel="noopener"` : ""}>${esc(a.title || "Mieszkanie")}</a>
+      ${availBadge(a)}
+      ${loc ? `<div class="loc">📍 ${esc(loc)}${a.lat ? ` · <a href="#" data-showmap="${esc(a.id)}">mapa</a>` : ""}</div>` : ""}
+      ${s && s !== "rejected" ? `<div class="sync">Status: ${esc({ saved: "zapisane", wrote: "napisałeś", viewing: "oglądasz" }[s] || s)}</div>` : ""}
+      ${risk && risk.level !== "low" ? `<div class="riskr ${risk.level}" style="display:block"><b>⚠ ${RISK_LABEL[risk.level]}:</b> ${risk.reasons.map(esc).join("; ")}</div>` : ""}
+      ${ai2Box(a)}
+      ${aiBox(a.photo_ai)}
+      ${drivers(a)}
+      ${toConfirm(a)}
+      ${finFacts(a)}
+      ${Array.isArray(a.highlights) && a.highlights.length ? `<ul class="hl">${a.highlights.filter(x => typeof x === "string").slice(0, 6).map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+      <div class="meta">${url ? `<a class="open-ad" href="${esc(url)}" target="_blank" rel="noopener">Ogłoszenie ↗</a>` : ""}${also.length ? ` <span class="dupes">Też na: ${also.join(" · ")}</span>` : ""}</div>
+    </div>
+    <div class="finbtns">
+      <button class="fb no" data-fin-dir="left" aria-label="Odpada (strzałka w lewo)">✕<small>odpada</small></button>
+      <button class="fb msg" data-fin-dir="up" aria-label="Piszę teraz (strzałka w górę)">✉<small>piszę teraz</small></button>
+      <button class="fb yes" data-fin-dir="right" aria-label="Chcę (strzałka w prawo)">♥<small>chcę</small></button>
+    </div></article>`;
+  if (map) map._fitted = false;
+  drawMap([a]);
+}
+// przesuwanie karty palcem / myszą (poza paskiem zdjęć – tam przesuwasz zdjęcia)
+(() => {
+  let st = null;
+  document.addEventListener("pointerdown", e => {
+    const c = e.target.closest && e.target.closest(".fincard");
+    if (!c || e.target.closest(".gstrip,button,a,input,textarea,select,.gnav") || e.button > 0) return;
+    st = { c, x: e.clientX, y: e.clientY, dx: 0, on: false };
+  });
+  document.addEventListener("pointermove", e => {
+    if (!st) return;
+    st.dx = e.clientX - st.x; const dy = e.clientY - st.y;
+    if (!st.on && Math.abs(st.dx) > 12 && Math.abs(st.dx) > Math.abs(dy) * 1.3) st.on = true;
+    if (st.on) {
+      st.c.style.transform = `translateX(${st.dx}px) rotate(${st.dx / 25}deg)`;
+      st.c.classList.toggle("lean-yes", st.dx > 60); st.c.classList.toggle("lean-no", st.dx < -60);
+    }
+  });
+  const end = () => {
+    if (!st) return;
+    const { c, dx, on } = st; st = null;
+    if (on && Math.abs(dx) > 110) {
+      c.style.transition = "transform .18s ease-out"; c.style.transform = `translateX(${dx > 0 ? 600 : -600}px) rotate(${dx > 0 ? 20 : -20}deg)`;
+      setTimeout(() => finDecide(c.dataset.fin, dx > 0 ? "right" : "left"), 170);
+    } else { c.style.transition = "transform .15s"; c.style.transform = ""; c.classList.remove("lean-yes", "lean-no"); setTimeout(() => c.style.transition = "", 160) }
+  };
+  document.addEventListener("pointerup", end); document.addEventListener("pointercancel", end);
+})();
+
 function renderRate(done) {
   let a = rateCurId && D.ads.find(x => x.id === rateCurId && !rated(x) && stOf(x) !== "rejected");
   if (!a) a = nextToRate();
@@ -1608,7 +1758,7 @@ document.addEventListener("click", e => {
   const vb = t.closest("[data-visit]");
   if (vb) { setVisit(vb.dataset.visit, vb.dataset.vid, +vb.dataset.v); return }
   const tb = t.closest("[data-tab]");
-  if (tb) { tab = tb.dataset.tab; LS.set("tab", tab); limit = 40; map && (map._fitted = false); if (tab === "rate" && document.body.classList.contains("mapview")) setView("list"); render(); scrollTo({ top: 0 }); return }
+  if (tb) { tab = tb.dataset.tab; LS.set("tab", tab); limit = 40; map && (map._fitted = false); if ((tab === "rate" || tab === "fin") && document.body.classList.contains("mapview")) setView("list"); render(); scrollTo({ top: 0 }); return }
   const sb = t.closest(".status button[data-s]");
   if (sb && sb.closest(".card")) { const cid = sb.closest(".card").dataset.id, ad = D.ads.find(x => x.id === cid);
     setStatus(ad ? statusKey(ad) : cid, sb.dataset.s); return }
@@ -1639,6 +1789,14 @@ document.addEventListener("click", e => {
   if (t.closest("#btnFilters")) { const f = $("#filters"); const o = f.classList.toggle("open"); $("#btnFilters").setAttribute("aria-expanded", o); return }
   const term_ = t.closest("[data-term]");
   if (term_ && matchMedia("(hover: none)").matches) { showTip(term_); clearTimeout(window._tipT); window._tipT = setTimeout(hideTip, 4000); return }
+  const fd = t.closest("[data-fin-dir]");
+  if (fd) { const c = fd.closest(".fincard"); if (c) finDecide(c.dataset.fin, fd.dataset.finDir); return }
+  if (t.closest("[data-finundo]")) { finUndo(); return }
+  if (t.closest("[data-finnext]")) { const f = finState(); f.round++; finSave(f); finHist = []; render(); scrollTo({ top: 0 }); return }
+  if (t.closest("[data-finreset]")) { const f0 = finState(); toast("Turniej od nowa", "Cofnij", () => { finSave(f0); render() }); finSave({ round: 1, lv: {}, t: 0 }); finHist = []; render(); return }
+  if (t.closest("[data-fincmp]")) { const pool = finDeck(finState()).pool.slice(0, 3); compare = pool.map(x => x.id); LS.set("compare", compare); renderCompare(); $("#dlgCmp").showModal(); return }
+  const fg = t.closest("[data-goto]");
+  if (fg && tab === "fin") { const ad = D.ads.find(x => x.id === fg.dataset.goto); if (ad && safeUrl(ad.url)) window.open(safeUrl(ad.url), "_blank", "noopener"); return }
   const ib = t.closest("[data-inv]");
   if (ib) { const k = ib.dataset.inv; invOpen.has(k) ? invOpen.delete(k) : invOpen.add(k); render({ noMap: true }); return }
   const sc = t.closest("[data-sec]");
@@ -1709,6 +1867,11 @@ $("#fSuspect").addEventListener("change", e => { F.suspect = e.target.checked; f
 document.addEventListener("keydown", e => {
   if (e.key === "Escape" && $("#ddDist").open) { $("#ddDist").open = false; return }
   if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;   // Cmd+S itp. i przytrzymany klawisz nie oceniają
+  if (tab === "fin" && !document.querySelector("dialog[open]") && !(e.target.closest && e.target.closest("input,textarea,select"))) {
+    const c = document.querySelector(".fincard");
+    const dir = { ArrowRight: "right", ArrowLeft: "left", ArrowUp: "up" }[e.key];
+    if (c && dir && !(e.target.closest && e.target.closest(".gal"))) { e.preventDefault(); finDecide(c.dataset.fin, dir); return }
+  }
   if (tab !== "rate" || (e.target.closest && e.target.closest("input,textarea,select")) || document.querySelector("dialog[open]")) return;
   const map = { "1": "2", "2": "1", "3": "0", "4": "-1", "s": "skip" };
   const b = map[e.key] && document.querySelector(`.rbtns [data-rate="${map[e.key]}"], [data-rate="${map[e.key]}"]`);
