@@ -93,13 +93,32 @@ def probe(url):
     return zrodla.is_gone(t)
 
 
-def check_alive(c, uniq, n=40, max_age_h=20, minutes=6, delay=1.0):
+ADMIN_WORDS = r"(?:czynsz\w*|opłat\w*)\s+(?:administracyjn\w*|eksploatacyjn\w*|dla\s+(?:administracji|wspólnoty|spółdzielni)|do\s+(?:administracji|wspólnoty|spółdzielni))|zaliczk\w*\s+(?:na\s+)?media|opłaty\s+za\s+media"
+ADMIN_AFTER = re.compile(r"(?:" + ADMIN_WORDS + r")[^\d\n]{0,25}?(\d[\d\s\xa0]{1,5})(?:[.,]\d{2})?\s*(?:zł|pln|złotych)", re.I)
+ADMIN_BEFORE = re.compile(r"\+\s*(\d[\d\s\xa0]{1,5})(?:[.,]\d{2})?\s*(?:zł|pln)?\s*(?:" + ADMIN_WORDS + r")", re.I)
+
+
+def admin_from_text(text, price):
+    """Czynsz administracyjny / zaliczki na media podane w opisie (zł/mies.) albo None."""
+    for rx in (ADMIN_BEFORE, ADMIN_AFTER):
+        for m in rx.finditer(text or ""):
+            ctx = text[max(0, m.start() - 25): m.start()] + text[m.end(): m.end() + 15]
+            if re.search(r"kaucj|wspóln\w*\s+(?:kaucj)|jednoraz", ctx, re.I):
+                continue
+            v = int(re.sub(r"\D", "", m.group(1)))
+            if 100 <= v <= 1500 and v < price:
+                return v
+    return None
+
+
+def check_alive(c, uniq, n=400, max_age_h=20, minutes=12, delay=0.8):
     """Czy linki do czołówki rankingu jeszcze działają – zdjęte ogłoszenia znikają ze strony
     (a gdy to samo mieszkanie jest na innym portalu, pokazuje się tamto ogłoszenie)."""
     sz.ensure_alive(c)
     old = (datetime.now(timezone.utc) - timedelta(hours=max_age_h)).isoformat()
     recent = {row[0] for row in c.execute("SELECT id FROM alive WHERE checked>=?", (old,))}
-    top = sorted([r for r in uniq if r.get("match") or r.get("near")], key=lambda r: -r["surplus"])[:n]
+    # wszystko, co może trafić do turnieju „Finaliści” (match / near / almost), od najlepszych
+    top = sorted([r for r in uniq if r.get("match") or r.get("near") or r.get("almost")], key=lambda r: -r["surplus"])[:n]
     deadline, n_chk, gone = time.time() + minutes * 60, 0, []
     for r in top:
         if r["id"] in recent or time.time() > deadline:
@@ -113,7 +132,7 @@ def check_alive(c, uniq, n=40, max_age_h=20, minutes=6, delay=1.0):
         if g:
             gone.append(r["id"])
     c.commit()
-    print(f"Linki: sprawdzono {n_chk} z czołówki, zdjętych {len(gone)}" + (f" ({', '.join(gone[:5])})" if gone else ""))
+    print(f"Linki: sprawdzono {n_chk} z {len(top)} kandydatów, zdjętych {len(gone)}" + (f" ({', '.join(gone[:5])})" if gone else ""))
 
 
 # ---------------------------------------------------------------- Otodom
@@ -581,6 +600,15 @@ def analyze(c, with_pois=True):
         if tot:
             r["admin"] = round(tot - r["price"])
             r["total_stated"] = tot
+
+    # czynsz administracyjny podany tylko w opisie („+ 860 czynsz administracyjny”, „Zaliczki na media: 450 zł”)
+    for r in uniq:
+        if r["source"] in ALL_INCLUSIVE or (r["admin"] or 0) >= 100:
+            continue
+        d = details.get(r["id"]) or {}
+        a = admin_from_text(f"{r['desc'] or ''} {d.get('desc') or ''}", r["price"])
+        if a:
+            r["admin"] = a
 
     # czynsz administracyjny: brak / symboliczny => przyjmij medianę zł/m² z ofert, które go podają (ostrożnie)
     known = [r["admin"] / r["area"] for r in uniq if r["admin"] and r["admin"] >= 100]

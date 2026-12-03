@@ -30,7 +30,7 @@ env:
 jobs:
   skan:
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 220
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url || steps.deploy2.outputs.page_url }}
@@ -56,6 +56,8 @@ jobs:
         run: pip install --quiet anthropic pillow
 
       - name: Skan
+        # limit kroku niższy niż limit zadania – po jego przekroczeniu baza i tak się zapisze (krok niżej)
+        timeout-minutes: 195
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           # powiadomienia na własny czat Telegram (opcjonalne – bez sekretów są po prostu pomijane)

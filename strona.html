@@ -1067,7 +1067,9 @@ function finCandidates() {   // runda 1: wszystko sensowne, najlepsze najpierw
 function finDeck(f) {
   const k = f.round;
   const base = k === 1 ? finCandidates() : D.ads.filter(a => (f.lv[a.id] ?? 0) >= k - 1 && (f.lv[a.id] ?? 0) > 0).sort((x, y) => (effS(y) ?? -1e9) - (effS(x) ?? -1e9));
-  return { left: base.filter(a => finLv(f, a) === k - 1), pool: base.filter(a => finLv(f, a) >= k), all: base };
+  // oferty, które doszły po odświeżeniu (jeszcze nieoceniane w turnieju), wchodzą na początek bieżącej rundy
+  const fresh = k > 1 ? finCandidates().filter(a => !(a.id in f.lv)) : [];
+  return { left: [...fresh, ...base.filter(a => finLv(f, a) === k - 1)], pool: base.filter(a => finLv(f, a) >= k), all: base, fresh };
 }
 function finCount() { if (!D) return ""; const f = finState(), d = finDeck(f); return d.left.length ? `R${f.round}: ${d.left.length}` : `${d.pool.length} ♥` }
 let finHist = [];   // do „Cofnij”
@@ -1119,7 +1121,7 @@ function finFacts(a) {
 }
 function renderFin() {
   const f = finState(), d = finDeck(f), a = d.left[0];
-  const head = `<div class="finhead"><b>Runda ${f.round}</b> · do przejrzenia ${d.left.length} · w puli ♥ ${d.pool.length}
+  const head = `<div class="finhead"><b>Runda ${f.round}</b> · do przejrzenia ${d.left.length}${d.fresh.length ? ` (w tym <b>${d.fresh.length} nowych</b>)` : ""} · w puli ♥ ${d.pool.length}
     ${finHist.length ? '<button class="linkbtn" data-finundo>↶ Cofnij</button>' : ""}
     ${f.round > 1 || Object.keys(f.lv).length ? '<button class="linkbtn" data-finreset>zacznij od nowa</button>' : ""}</div>`;
   if (!a) {
@@ -1141,6 +1143,7 @@ function renderFin() {
       <div class="finrow1"><div class="price">${zl(effCost(a))}<span class="u">/mies. realnie</span></div>
         ${sp != null ? `<div class="score"><b class="${sp < 0 ? "neg" : ""}">${signed(sp)}</b><small>wartość dla Ciebie</small></div>` : ""}</div>
       <a class="title" ${url ? `href="${esc(url)}" target="_blank" rel="noopener"` : ""}>${esc(a.title || "Mieszkanie")}</a>
+      ${d.fresh.includes(a) ? '<div class="avail ok">🆕 Nowa od ostatniej rundy</div>' : ""}
       ${availBadge(a)}
       ${loc ? `<div class="loc">📍 ${esc(loc)}${a.lat ? ` · <a href="#" data-showmap="${esc(a.id)}">mapa</a>` : ""}</div>` : ""}
       ${s && s !== "rejected" ? `<div class="sync">Status: ${esc({ saved: "zapisane", wrote: "napisałeś", viewing: "oglądasz" }[s] || s)}</div>` : ""}
@@ -1375,7 +1378,8 @@ function card(a) {
       <div class="foot">
         <div class="status" role="group" aria-label="Status">${STATUSES.map(([k, l]) => `<button data-s="${k}" class="${s === k ? "on" : ""}" aria-pressed="${s === k}">${l}</button>`).join("")}</div>
         ${a.gone ? "" : `<button class="btn sm" data-msg="${esc(a.id)}">✉ Skopiuj wiadomość</button>
-        <button class="btn sm" data-cmp="${esc(a.id)}" aria-pressed="${inCmp}">⇄ ${inCmp ? "W porównaniu" : "Porównaj"}</button>`}
+        <button class="btn sm" data-cmp="${esc(a.id)}" aria-pressed="${inCmp}">⇄ ${inCmp ? "W porównaniu" : "Porównaj"}</button>
+        ${(finState().lv[a.id] ?? 0) >= finState().round ? "" : `<button class="btn sm" data-tofin="${esc(a.id)}">🔥 Do finalistów</button>`}`}
         ${url ? `<a class="open-ad" href="${esc(url)}" target="_blank" rel="noopener">Otwórz w ${esc(D.sources[a.source] || a.source || "serwisie")} ↗</a>` : ""}
       </div>
     </div></article>`;
@@ -1810,6 +1814,14 @@ document.addEventListener("click", e => {
   if (wb) { const w = wb.dataset.why; rateWhy.has(w) ? rateWhy.delete(w) : rateWhy.add(w); wb.classList.toggle("on"); wb.setAttribute("aria-pressed", rateWhy.has(w)); return }
   const rb = t.closest("[data-rate]");
   if (rb) { rate(rb.dataset.id, rb.dataset.rate); scrollTo({ top: 0 }); return }
+  const tf = t.closest("[data-tofin]");
+  if (tf) {
+    const a = D.ads.find(x => x.id === tf.dataset.tofin); if (!a) return;
+    const f = finState(), key = statusKey(a);
+    f.lv[a.id] = f.round;
+    if (!statuses[key]?.s || statuses[key].s === "rejected") setStatusQuiet(key, a, "saved");
+    finSave(f); toast("🔥 Dodane do puli finalistów"); render(); return;
+  }
   const mb = t.closest("[data-msg]");
   if (mb) { const a = D.ads.find(x => x.id === mb.dataset.msg); if (a) openMsg(a); return }
 });
