@@ -36,3 +36,33 @@ class CzynszZOpisu(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PonadBudzet(unittest.TestCase):
+    """Oferta 3500–3800 z małą nadwyżką nie może znikać ze strony – ma trafić do „Tuż obok” (np. Bokserska 73)."""
+    C = {"stretch_min_surplus": 700}
+
+    def r(self, **kw):
+        base = {"total": 3750.0, "surplus": 200.0, "basic_ok": True, "match": True, "near": False,
+                "almost": False, "almost_why": None, "missing": []}
+        return {**base, **kw}
+
+    def test_trafia_do_tuz_obok(self):
+        import tracker
+        r = self.r()
+        tracker.demote_stretch(r, 250, self.C)
+        self.assertFalse(r["match"] or r["near"] or r["basic_ok"])
+        self.assertTrue(r["almost"])
+        self.assertEqual(r["almost_why"], ["3750 zł – 250 zł ponad budżet"])
+
+    def test_dwa_problemy_ukryta(self):
+        import tracker
+        r = self.r(match=False, near=True, missing=["garaż"])
+        tracker.demote_stretch(r, 250, self.C)
+        self.assertFalse(r["almost"] or r["near"])
+
+    def test_duza_nadwyzka_zostaje(self):
+        import tracker
+        r = self.r(surplus=900.0)
+        tracker.demote_stretch(r, 250, self.C)
+        self.assertTrue(r["match"])

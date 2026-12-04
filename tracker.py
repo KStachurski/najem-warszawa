@@ -111,6 +111,18 @@ def admin_from_text(text, price):
     return None
 
 
+def demote_stretch(r, over, crit):
+    """Ponad budżet (w granicy stretch), ale bez dużej nadwyżki wartości: zamiast znikać ze strony trafia do „Tuż obok”,
+    o ile budżet to jedyny złamany warunek (brak wymaganych cech = dwa problemy => ukryta, jak w almost_reasons)."""
+    if over <= 0 or r["surplus"] >= crit.get("stretch_min_surplus", 10 ** 6):
+        return
+    was_ok = r["basic_ok"]
+    r["match"] = r["near"] = r["basic_ok"] = False
+    if was_ok and not r.get("missing"):
+        r["almost"] = True
+        r["almost_why"] = [f"{r['total']:.0f} zł – {over:.0f} zł ponad budżet"]
+
+
 def check_alive(c, uniq, n=400, max_age_h=20, minutes=12, delay=0.8):
     """Czy linki do czołówki rankingu jeszcze działają – zdjęte ogłoszenia znikają ze strony
     (a gdy to samo mieszkanie jest na innym portalu, pokazuje się tamto ogłoszenie)."""
@@ -688,8 +700,7 @@ def analyze(c, with_pois=True):
         r["surplus"] = round(r["surplus"] - med, -1)
         r["worth"] = r["total"] + r["surplus"]
         r["fit"] = r["surplus"]
-        if r.pop("_over", 0) > 0 and r["surplus"] < crit.get("stretch_min_surplus", 10 ** 6):
-            r["match"] = r["near"] = r["basic_ok"] = False
+        demote_stretch(r, r.pop("_over", 0), crit)
     stats = {
         "districts": sorted(
             [{"name": k or "?", "median_ppm": round(v[0], 1), "n": v[1],
