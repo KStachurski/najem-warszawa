@@ -1002,7 +1002,8 @@ UI_FIELDS = ["id", "source", "url", "title", "price", "admin", "admin_est", "tot
              "garage_paid", "ac", "balcony", "furnished", "dishwasher", "washer", "lift", "history", "total_stated", "detailed",
              "highlights", "risk"]
 SOURCE_NAMES = {"otodom": "Otodom", "olx": "OLX", "morizon": "Morizon/Gratka", "nieruchomosci-online": "Nieruchomości-online",
-                "domiporta": "Domiporta", "adresowo": "Adresowo", "lifespot": "LifeSpot", "vantage": "Vantage Rent"}
+                "domiporta": "Domiporta", "adresowo": "Adresowo", "lifespot": "LifeSpot", "vantage": "Vantage Rent",
+                "sprzedajemy": "Sprzedajemy", "szybko": "Szybko.pl"}
 
 
 def report(c):

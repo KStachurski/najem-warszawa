@@ -133,7 +133,9 @@
       "domiporta": 80,
       "adresowo": 40,
       "lifespot": 1,
-      "vantage": 150
+      "vantage": 150,
+      "sprzedajemy": 45,
+      "szybko": 70
     },
     "quick_pages": {
       "morizon": 3,
@@ -141,13 +143,17 @@
       "domiporta": 2,
       "adresowo": 2,
       "lifespot": 1,
-      "vantage": 12
+      "vantage": 12,
+      "sprzedajemy": 2,
+      "szybko": 3
     },
     "source_minutes_default": 15,
     "source_minutes": {
       "otodom": 25,
       "vantage": 8,
-      "lifespot": 3
+      "lifespot": 3,
+      "sprzedajemy": 6,
+      "szybko": 8
     },
     "details_minutes": 60
   },

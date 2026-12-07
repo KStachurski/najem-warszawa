@@ -526,7 +526,103 @@ def lifespot(fetch, max_pages, delay, log=print):
     return out
 
 
-SOURCES = {"morizon": morizon, "nieruchomosci-online": nol, "domiporta": domiporta, "adresowo": adresowo, "lifespot": lifespot}
+# ---------------------------------------------------------------- Sprzedajemy.pl (dużo ofert prywatnych)
+def sprzedajemy_parse(t):
+    out = []
+    for c in re.findall(r'<article class="element[^"]*">(.*?)</article>', t, re.S):
+        m = re.search(r'<h2 class="title[^"]*">\s*<a href="(/[^"]+-nr(\d+))"[^>]*>(.*?)</a>', c, re.S)
+        if not m:
+            continue
+        price = re.search(r'<span class="price[^"]*">\s*([\d\s\xa0]+)\s*zł', c)
+        area = re.search(r"Pow\.:\s*</span>\s*([\d.,]+)\s*m", c)
+        prec = re.search(r'<span class="precinct">([^<]+)</span>', c)
+        city = re.search(r'<strong class="city">\s*([^<]+?)\s*</strong>', c)
+        if city and "Warszawa" not in city.group(1):
+            continue
+        img = re.search(r'<img src="(https://thumbs\.img-sprzedajemy\.pl/[^"]+)"', c)
+        when = re.search(r'<time class="time" datetime="([^"]+)"', c)
+        title = strip_html(m.group(3))
+        sub = strip_html(prec.group(1)) if prec else None
+        private = 1 if "seller-type-info--private" in c else 0
+        out.append(ad(id=f"sprzedajemy:{m.group(2)}", source="sprzedajemy", url="https://sprzedajemy.pl" + m.group(1),
+                      title=title, price=num(price.group(1)) if price else None, area=num(area.group(1)) if area else None,
+                      district=district_from(sub or "", title, m.group(1), loose=True), subdistrict=sub,
+                      private=private, agency=None if private else "firma (Sprzedajemy)",
+                      photo=img.group(1).replace("/350x250c/", "/1000x901c/") if img else None,
+                      created=when.group(1).replace(" ", "T") if when else None))
+    return out
+
+
+def sprzedajemy(fetch, max_pages, delay, log=print):
+    out, seen = [], set()
+    for page in range(max_pages):
+        t = fetch(f"https://sprzedajemy.pl/warszawa/nieruchomosci/mieszkania/wynajem?offset={page * 30}")
+        if not t:
+            break
+        got = [a for a in sprzedajemy_parse(t) if a["id"] not in seen]
+        seen.update(a["id"] for a in got)
+        out += got
+        log(f"  Sprzedajemy str. {page + 1}: {len(out)} ofert")
+        if not got or f"offset={(page + 1) * 30}" not in t:
+            break
+        time.sleep(delay)
+    return keep(out)
+
+
+# ---------------------------------------------------------------- Szybko.pl (współrzędne i rok budowy już na liście)
+SZYBKO_LIST = "https://szybko.pl/l/na-wynajem/lokal-mieszkalny/Warszawa?price_max_rent=6000&sort=newest"
+
+
+def szybko_parse(t):
+    out = []
+    for c in re.split(r'<div id="asset-\d+"', t)[1:]:
+        m = re.search(r'href="(/o/na-wynajem/lokal-mieszkalny/[^"]+/oferta-(\d+))"', c)
+        if not m:
+            continue
+        price = re.search(r'listing-price">\s*([\d\s\xa0]+)\s*(?:PLN|zł)', c)
+        title = re.search(r'listing-title-heading[^>]*>\s*(.*?)\s*</a>', c, re.S)
+        addr = re.search(r'data-lat="(5[12]\.\d+)"\s+data-lon="(2[01]\.\d+)".*?</i>\s*(.*?)\s*</a>', c, re.S)
+        area = re.search(r'asset-feature area">\s*([\d.,]+)\s*m', c)
+        rooms = re.search(r'asset-feature rooms">\s*(\d+)', c)
+        year = re.search(r'asset-feature year_built">\s*(\d{4})', c)
+        img = re.search(r'<img class="img-responsive[^"]*" src="(https://mediaproxy\.szybko\.pl/[^"]+)"', c)
+        snippet = re.search(r'<p class="listing-desc[^"]*">(.*?)</p>', c, re.S) or re.search(r"<p>(.*?)</p>", c, re.S)
+        loc = strip_html(addr.group(3)) if addr else ""
+        dm = re.match(r"Warszawa\s*\(([^)]+)\)\s*,?\s*(.*)", loc)
+        sub = dm.group(1).strip() if dm else None
+        street = (dm.group(2).strip() or None) if dm else None
+        org = re.search(r'data-orgId="(\d*)"', c)
+        out.append(ad(id=f"szybko:{m.group(2)}", source="szybko", url="https://szybko.pl" + m.group(1),
+                      title=strip_html(title.group(1)) if title else "Mieszkanie", price=num(price.group(1)) if price else None,
+                      area=num(area.group(1)) if area else None, rooms=int(rooms.group(1)) if rooms else None,
+                      district=district_from(sub or "", loc, m.group(1), loose=True), subdistrict=sub, street=street,
+                      lat=float(addr.group(1)) if addr else None, lon=float(addr.group(2)) if addr else None,
+                      private=0 if org and org.group(1) else 1, agency="biuro (Szybko.pl)" if org and org.group(1) else None,
+                      photo=img.group(1).replace("/375x284/", "/1180x600/") if img else None,
+                      desc=(f"Rok budowy: {year.group(1)}. " if year else "") + (strip_html(snippet.group(1)) if snippet else "")))
+    return out
+
+
+def szybko(fetch, max_pages, delay, log=print):
+    out, seen = [], set()
+    for page in range(1, max_pages + 1):
+        t = fetch(SZYBKO_LIST + (f"&strona={page}" if page > 1 else ""))
+        if not t:
+            break
+        got = [a for a in szybko_parse(t) if a["id"] not in seen]
+        seen.update(a["id"] for a in got)
+        out += got
+        if page % 10 == 0 or not got:
+            log(f"  Szybko.pl str. {page}: {len(out)} ofert")
+        if not got or f"strona={page + 1}" not in t:
+            break
+        time.sleep(delay)
+    log(f"  Szybko.pl: {len(out)} ofert")
+    return keep(out)
+
+
+SOURCES = {"morizon": morizon, "nieruchomosci-online": nol, "domiporta": domiporta, "adresowo": adresowo, "lifespot": lifespot,
+           "sprzedajemy": sprzedajemy, "szybko": szybko}
 
 
 # ---------------------------------------------------------------- szczegóły ofert z tych portali
@@ -536,7 +632,8 @@ GONE_RE = re.compile(r"To ogłoszenie nie jest już dostępne|To ogłoszenie (?:
 
 def is_gone(html):
     """Strona ogłoszenia mówi, że oferta zdjęta (tylko widoczny tekst – bez skryptów z tłumaczeniami interfejsu)."""
-    return bool(GONE_RE.search(re.sub(r"<script\b.*?</script>", " ", html or "", flags=re.S | re.I)))
+    t = re.sub(r"<script\b.*?</script>|<form\b.*?</form>", " ", html or "", flags=re.S | re.I)
+    return bool(GONE_RE.search(t))
 
 
 def detail(fetch, r):
@@ -570,8 +667,13 @@ def detail(fetch, r):
             or re.search(r'data-lat(?:itude)?="(5[12]\.\d+)"[^>]*data-(?:lng|lon)(?:gitude)?="(2[01]\.\d+)"', t)
         if m:
             lat, lon = float(m.group(1)), float(m.group(2))
+    if not desc and r["source"] == "szybko":
+        i = t.find('<div class="show-more">')
+        if i >= 0:
+            j = t.find('<h3 class="desc-headline', i)
+            desc = strip_html(t[i: j if j > i else i + 20000])
     page = strip_html(t)
-    table = " ".join(re.findall(r"(?:Rok budowy|Piętro|Czynsz[^\n]{0,20}|Kaucja|Dostępne od|Winda|Miejsce parkingowe|Parking|Typ budynku|Liczba pięter[^\n]{0,12}|Stan nieruchomości|Typ kuchni|Liczba łazienek)\s*:?\s*[^\n]{1,40}", page))[:2000]
+    table = " ".join(re.findall(r"(?:Rok budowy|Piętro|Parking|Cechy oferty|Czynsz[^\n]{0,20}|Kaucja|Dostępne od|Winda|Miejsce parkingowe|Parking|Typ budynku|Liczba pięter[^\n]{0,12}|Stan nieruchomości|Typ kuchni|Liczba łazienek)\s*:?\s*[^\n]{1,40}", page))[:2000]
     if not desc:
         desc = page[:3000]
     year = re.search(r"Rok budowy\s*:?\s*(\d{4})", page)

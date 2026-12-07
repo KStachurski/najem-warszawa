@@ -283,6 +283,8 @@ def image_urls(fetch, r, limit):
             "nieruchomosci-online": r"https://i\.st-nieruchomosci-online\.pl/[a-z0-9]+/[^\"'\s<>]+?\.jpg",
             "domiporta": r"https://galeria\.domiporta\.pl/pictures/big/[^\"'\s<>]+?\.jpg",
             "adresowo": r"https://s\d\.adresowa\.pl/oi/[^\"'\s<>]+?_xbig[^\"'\s<>]*?\.jpg",
+            "sprzedajemy": r"https://thumbs\.img-sprzedajemy\.pl/1000x901c/[^\"'\s<>]+?\.jpg",
+            "szybko": r"https://mediaproxy\.szybko\.pl/1180x600/photo/asset/[^\"'\s<>]+",
         }
         found = re.findall(pats.get(src, r"https://[^\"'\s<>\\]+?\.(?:jpe?g|webp)"), t)
         if src == "adresowo":  # to samo zdjęcie w kilku nazwach – zostaw jedno na identyfikator
