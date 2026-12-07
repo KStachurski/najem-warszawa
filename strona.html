@@ -234,6 +234,12 @@ dialog.lb::backdrop{background:#000}
 .riskr.open{display:block}
 .riskr li+li{margin-top:3px}
 .meta{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:12.5px;color:var(--faint)}
+.chgh{margin:18px 0 6px;font-size:15px}.chgh b{color:var(--soft);font-weight:500}
+.chgrow{border:1px solid var(--line,#ddd);border-radius:12px;padding:10px 12px;margin:6px 0;background:var(--card,transparent)}
+.chgrow summary{cursor:pointer;list-style:none}.chgrow summary::-webkit-details-marker{display:none}
+.chgrow.gone{opacity:.75}.chgline{margin-top:4px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.chgnow{font-weight:700}.chgd{font-weight:600}.chgtl{font-size:13px;color:var(--soft);margin-top:4px}.chgcard{margin-top:10px}
+.faint{color:var(--faint)}
 .spark{display:inline-flex;align-items:center;gap:6px}
 .spark svg{overflow:visible}
 .dupes a{display:inline-block;border:1px solid var(--line);border-radius:7px;padding:1px 7px;font-size:12px;text-decoration:none;margin:0 2px;color:var(--soft)}
@@ -746,7 +752,7 @@ const STATUSES = [["saved", "☆ Zapisane"], ["wrote", "✉ Napisałem"], ["view
 const STATUS_LABEL = Object.fromEntries(STATUSES);
 
 let D = null, map = null, layer = null, markers = {};
-let tab = ["fin", "fit", "near", "almost", "mine", "rate"].includes(LS.get("tab", "")) ? LS.get("tab") : "fit", limit = 40;
+let tab = ["fin", "fit", "near", "almost", "mine", "chg", "rate"].includes(LS.get("tab", "")) ? LS.get("tab") : "fit", limit = 40;
 const RATE_GOAL = 30;  // ocen na rundę; każda runda bierze świeże propozycje z bieżącego rankingu
 const WHY = ["za drogo", "za daleko", "zła okolica", "brzydkie / stare wnętrze", "ciemne", "za małe", "zły układ",
   "stary budynek", "za mały salon", "słaba kuchnia / łazienka", "wygląda podejrzanie", "super lokalizacja", "piękne wnętrze", "świetna cena", "trudno powiedzieć"];
@@ -935,7 +941,8 @@ function pool() {
 
 function counts() {
   const mine = Object.values(statuses).filter(v => v && v.s).length;
-  const c = { mine, rate: roundDone() };
+  const c = { mine, rate: roundDone() }, ch = chgData();
+  c.chg = ch.all.length; c.chgNew = ch.all.filter(x => x.lastT > lastVisit).length;
   for (const t of ["fit", "near", "almost"]) {
     const p = tierPool(t);
     c[t] = p.filter(a => passFilters(a)).length;
@@ -954,28 +961,30 @@ const SORTS = {
 function render(opts = {}) {
   const c = counts();
   const TABS = [["fin", "🔥 Finaliści", finCount()], ["fit", "Dla Ciebie", c.fit], ["near", "Warte sprawdzenia", c.near], ["almost", "Tuż obok", c.almost],
-                ["mine", "Moje", c.mine], ["rate", "⭐ Oceń", c.rate >= RATE_GOAL ? "✓" : `${c.rate}/${RATE_GOAL}`]];
+                ["mine", "Moje", c.mine], ["chg", "📉 Ceny", c.chg], ["rate", "⭐ Oceń", c.rate >= RATE_GOAL ? "✓" : `${c.rate}/${RATE_GOAL}`]];
   $("#tabs").innerHTML = TABS.map(([k, l, n]) => `<button class="tab" role="tab" aria-selected="${k === tab}" data-tab="${k}">${l}<b>${n}</b>${c[k + "New"] && lastVisit > 0 ? `<span class="nn" title="nowe od ostatniej wizyty">${c[k + "New"]}</span>` : ""}</button>`).join("");
   { const tb = $("#tabs"), on = tb.querySelector('[aria-selected="true"]');  // aktywna zakładka zawsze widoczna na telefonie
     if (on && (on.offsetLeft < tb.scrollLeft || on.offsetLeft + on.offsetWidth > tb.scrollLeft + tb.clientWidth)) tb.scrollLeft = on.offsetLeft - 16 }
-  document.body.classList.toggle("tab-rate", tab === "rate" || tab === "fin");
+  document.body.classList.toggle("tab-rate", tab === "rate" || tab === "fin" || tab === "chg");
   const hints = {
     fin: "Turniej: przesuń w prawo = chcę, w lewo = odpada, ✉ = piszę teraz. Każda runda bierze tylko te, które chcesz – pula się zawęża do kilku konkretów.",
     fit: "Spełniają Twoje warunki. Na górze te, które są dla Ciebie warte najwięcej w stosunku do ceny.",
     near: "Ogłoszenie nie wspomina o garażu albo balkonie. Warto zapytać właściciela.",
     mine: "Oferty, którym nadałeś status. Kolejność: oglądam → napisałem → zapisane → odpada.",
     almost: "Łamią dokładnie jeden Twój warunek (np. trochę ponad budżet, brak balkonu, 28 m²). Pokazuję, czego brakuje – może warto.",
+    chg: "Każda zmiana kosztu (najem + czynsz) wykryta przez skaner. Na górze Twoi finaliści i zapisane – także te, które zniknęły. Kliknij wiersz, żeby zobaczyć kartę.",
     rate: "Oceń, czy chciałbyś tam mieszkać. Z Twoich ocen policzę, ile naprawdę warte są dla Ciebie poszczególne cechy. Przesuwaj zdjęcia palcem (albo ←/→), dotknij, żeby powiększyć.",
   };
   $("#hint").textContent = hints[tab];
   renderNewbar(c);
-  $("#toolbar").hidden = tab === "rate" || tab === "fin";
-  $("#filters").style.display = tab === "mine" || tab === "fin" ? "none" : "";  // w „Moje” filtry nie obowiązują
+  $("#toolbar").hidden = tab === "rate" || tab === "fin" || tab === "chg";
+  $("#filters").style.display = tab === "mine" || tab === "fin" || tab === "chg" ? "none" : "";  // w „Moje” filtry nie obowiązują
   $("#btnFilters").style.visibility = tab === "mine" ? "hidden" : "";
   updateFilterUi(c);
   renderTray();
   if (tab === "rate") { renderRate(c.rate); return }
   if (tab === "fin") { renderFin(); return }
+  if (tab === "chg") { renderChg(); return }
   let r = pool();
   const key = SORTS[sortKey] || SORTS.fit;
   const order = { viewing: 0, wrote: 1, saved: 2, rejected: 3 };
@@ -1053,6 +1062,75 @@ function distSummary() {
   $("#distSum").textContent = !F.dist.length ? "Dzielnice: wszystkie" : F.dist.length <= 2 ? "Dzielnice: " + F.dist.map(d => d === "?" ? "nieznana" : d).join(", ") : `Dzielnice: ${F.dist.length} wybrane`;
 }
 function filtersChanged() { saveF(); limit = 40; if (map) map._fitted = false; render() }
+
+// ---------------------------------------------------------------- 📉 Zmiany cen (koszt całkowity: najem + czynsz)
+const SNAP = a => ({ title: a.title, url: a.url, photo: a.photo, total: a.total, area: a.area, rooms: a.rooms, district: a.district, street: a.street, source: a.source });
+const histPts = a => (Array.isArray(a.history) ? a.history : []).filter(p => Array.isArray(p) && num(+p[1]))
+  .map(p => ({ d: String(p[0] || "").slice(0, 10), v: +(p.length > 2 && p[2] != null ? p[2] : p[1]) }));
+function chgInfo(a) {
+  const pts = histPts(a);
+  if (pts.length < 2) return null;
+  const steps = [];
+  for (let i = 1; i < pts.length; i++) if (pts[i].v !== pts[i - 1].v) steps.push({ d: pts[i].d, from: pts[i - 1].v, to: pts[i].v });
+  if (!steps.length) return null;
+  const last = steps[steps.length - 1];
+  return { a, pts, steps, net: pts[pts.length - 1].v - pts[0].v, last, lastT: Date.parse(last.d + "T23:59:59") || 0 };
+}
+// moje = finaliści w turnieju (przeszli choć jedną rundę) + oferty ze statusem (bez „odpada”)
+function mineIds() {
+  const f = finState(), ids = new Map();
+  for (const [id, lv] of Object.entries(f.lv || {})) if (lv > 0) ids.set(id, "🔥 finalista");
+  for (const [id, v] of Object.entries(statuses)) if (v && v.s && v.s !== "rejected" && !id.startsWith("r:") && id !== "fin") ids.set(id, ids.get(id) || STATUS_LABEL[v.s]);
+  return ids;
+}
+let chgCache = null;
+function chgData() {
+  if (chgCache && chgCache.D === D && chgCache.t === statuses.fin?.t && chgCache.n === Object.keys(statuses).length) return chgCache;
+  const byId = new Map(D.ads.map(a => [a.id, a]));
+  for (const a of D.ads) for (const d of a.dupes || []) if (d && d.id && !byId.has(d.id)) byId.set(d.id, a);
+  const snaps = LS.get("finSnap", {}) || {}, mine = [], seen = new Set();
+  for (const [id, why] of mineIds()) {
+    const a = byId.get(id);
+    if (a) { if (seen.has(a.id)) continue; seen.add(a.id); snaps[id] = { ...SNAP(a), t: Date.now() }; mine.push({ a, why, info: chgInfo(a) }) }
+    else { const sn = (statuses[id] || {}).snap || snaps[id]; mine.push({ a: { ...(sn || { title: id }), id, gone: true }, why, info: null }) }
+  }
+  LS.set("finSnap", snaps);
+  const all = D.ads.map(chgInfo).filter(Boolean).filter(x => stOf(x.a) !== "rejected").sort((x, y) => y.lastT - x.lastT || x.net - y.net);
+  chgCache = { D, t: statuses.fin?.t, n: Object.keys(statuses).length, mine, all };
+  return chgCache;
+}
+const dzl = v => (v > 0 ? "+" : v < 0 ? "−" : "±") + zl(Math.abs(v));
+const dmy = d => d ? d.slice(8, 10) + "." + d.slice(5, 7) : "";
+function chgRow(x, why) {
+  const a = x.a, i = x.info === undefined ? x : x.info, cost = effCost(a) ?? a.total;
+  const head = `<b>${esc((a.title || "").slice(0, 60))}</b> <span class="faint">${esc([a.district, a.street].filter(Boolean).join(" · "))}</span>`;
+  const now = `<span class="chgnow">${zl(cost)}${num(a.total) && cost !== a.total ? ' <span class="faint">z płatnym garażem</span>' : ""}</span>`;
+  const badge = !i ? (a.gone ? `<span class="chgd neg">❌ zniknęła · ostatnio ${zl(a.total)}</span>` : `<span class="chgd faint">bez zmian</span>`)
+    : `<span class="chgd ${i.net < 0 ? "pos" : i.net > 0 ? "neg" : ""}">${i.net < 0 ? "📉" : i.net > 0 ? "📈" : "↔"} ${dzl(i.net)} od ${dmy(i.pts[0].d)}</span>`;
+  const tl = i ? `<div class="chgtl">${i.pts.map((p, k) => `${k ? " → " : ""}<span${k && p.v !== i.pts[k - 1].v ? ` class="${p.v < i.pts[k - 1].v ? "pos" : "neg"}"` : ""}>${dmy(p.d)} ${zl(p.v)}</span>`).join("")}${i.lastT > lastVisit && lastVisit > 0 ? ' <span class="nn">nowa zmiana</span>' : ""}</div>` : "";
+  const link = safeUrl(a.url) ? ` <a href="${esc(a.url)}" target="_blank" rel="noopener">ogłoszenie ↗</a>` : "";
+  const sum = `<summary>${why ? `<span class="tag">${esc(why)}</span> ` : ""}${head}<div class="chgline">${a.gone ? "" : now} ${badge}${link}</div>${tl}</summary>`;
+  return a.gone ? `<div class="chgrow gone">${sum.replace("<summary>", "<div>").replace("</summary>", "</div>")}</div>`
+    : `<details class="chgrow" data-chg="${esc(a.id)}">${sum}<div class="chgcard"></div></details>`;
+}
+function renderChg() {
+  const ch = chgData();
+  const mine = [...ch.mine].sort((x, y) => (!!y.a.gone - !!x.a.gone) || ((x.info?.net ?? 0) - (y.info?.net ?? 0)));
+  const down = ch.all.filter(x => x.net < 0), up = ch.all.filter(x => x.net > 0), flat = ch.all.filter(x => x.net === 0);
+  const sec = (t, rows, f) => rows.length ? `<h3 class="chgh">${t} <b>${rows.length}</b></h3>${rows.map(f).join("")}` : "";
+  const gone = mine.filter(x => x.a.gone).length;
+  const top = `<div class="finhead"><b>${ch.all.length}</b> ofert ze zmianą kosztu · ${down.length} taniej · ${up.length} drożej${gone ? ` · <b class="neg">${gone} Twoich zniknęło</b>` : ""}</div>`;
+  $("#list").innerHTML = top + (mine.length ? sec("⭐ Twoje: finaliści i zapisane", mine, x => chgRow(x, x.why)) : `<div class="empty">Nie masz jeszcze finalistów ani zapisanych ofert.</div>`)
+    + sec("📉 Taniej", down, x => chgRow(x)) + sec("📈 Drożej", up, x => chgRow(x)) + sec("↔ Zmieniły się i wróciły do ceny", flat, x => chgRow(x))
+    + (ch.all.length ? "" : `<div class="empty">Na razie żadnych zmian cen.</div>`);
+  drawMap([...down, ...up].map(x => x.a));
+}
+document.addEventListener("toggle", e => {
+  const d = e.target;
+  if (!(d instanceof HTMLDetailsElement) || !d.dataset.chg || !d.open) return;
+  const box = d.querySelector(".chgcard"), a = D.ads.find(x => x.id === d.dataset.chg);
+  if (box && a && !box.innerHTML) { curRows = [a]; box.innerHTML = card(a) }
+}, true);
 
 let rateCurId = null;   // oferta na ekranie oceniania zostaje ta sama przy odświeżeniu widoku (np. po zmianie stref)
 // ---------------------------------------------------------------- 🔥 Finaliści: turniej w stylu Tindera
@@ -1285,14 +1363,15 @@ function toConfirm(a) {
 }
 function spark(h) {
   if (!Array.isArray(h)) return "";
-  const pts = h.map(p => Array.isArray(p) ? [p[0], +p[1]] : p && typeof p === "object" ? [p.ts || p.date, +p.price] : null).filter(p => p && isFinite(p[1]));
+  const pts = h.map(p => Array.isArray(p) ? [p[0], +(p.length > 2 && p[2] != null ? p[2] : p[1])] : p && typeof p === "object" ? [p.ts || p.date, +p.price] : null).filter(p => p && isFinite(p[1]));
+  const what = h.some(p => Array.isArray(p) && p.length > 2) ? "koszt" : "najem";
   if (pts.length < 2) return "";
   const W = 80, H = 22, vs = pts.map(p => p[1]), mn = Math.min(...vs), mx = Math.max(...vs), rg = mx - mn || 1;
   const xy = pts.map((p, i) => [(i / (pts.length - 1) * W).toFixed(1), (H - 2 - (p[1] - mn) / rg * (H - 4)).toFixed(1)]);
   const first = vs[0], last = vs[vs.length - 1], cls = last < first ? "pos" : last > first ? "neg" : "";
   const col = last < first ? "var(--good)" : last > first ? "var(--warn)" : "var(--faint)";
-  const label = `Historia ceny najmu: ${pts.map(p => `${String(p[0] || "").slice(0, 10)} ${zl(p[1])}`).join(", ")}`;
-  return `<span class="spark" title="${esc(label)}"><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}"><polyline fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${xy.map(p => p.join(",")).join(" ")}"/><circle cx="${xy[xy.length - 1][0]}" cy="${xy[xy.length - 1][1]}" r="2.6" fill="${col}"/></svg><span>najem:</span><span class="${cls}">${zl(first)} → ${zl(last)}</span></span>`;
+  const label = `Historia: ${what} – ${pts.map(p => `${String(p[0] || "").slice(0, 10)} ${zl(p[1])}`).join(", ")}`;
+  return `<span class="spark" title="${esc(label)}"><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}"><polyline fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${xy.map(p => p.join(",")).join(" ")}"/><circle cx="${xy[xy.length - 1][0]}" cy="${xy[xy.length - 1][1]}" r="2.6" fill="${col}"/></svg><span>${what}:</span><span class="${cls}">${zl(first)} → ${zl(last)}</span></span>`;
 }
 const AI_LABELS = { interior: "wnętrze", brightness: "jasność", bathroom: "łazienka", wall_unit: "meblościanka" };
 function aiBox(p) {
@@ -1762,7 +1841,7 @@ document.addEventListener("click", e => {
   const vb = t.closest("[data-visit]");
   if (vb) { setVisit(vb.dataset.visit, vb.dataset.vid, +vb.dataset.v); return }
   const tb = t.closest("[data-tab]");
-  if (tb) { tab = tb.dataset.tab; LS.set("tab", tab); limit = 40; map && (map._fitted = false); if ((tab === "rate" || tab === "fin") && document.body.classList.contains("mapview")) setView("list"); render(); scrollTo({ top: 0 }); return }
+  if (tb) { tab = tb.dataset.tab; LS.set("tab", tab); limit = 40; map && (map._fitted = false); if ((tab === "rate" || tab === "fin" || tab === "chg") && document.body.classList.contains("mapview")) setView("list"); render(); scrollTo({ top: 0 }); return }
   const sb = t.closest(".status button[data-s]");
   if (sb && sb.closest(".card")) { const cid = sb.closest(".card").dataset.id, ad = D.ads.find(x => x.id === cid);
     setStatus(ad ? statusKey(ad) : cid, sb.dataset.s); return }

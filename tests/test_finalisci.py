@@ -66,3 +66,21 @@ class PonadBudzet(unittest.TestCase):
         r = self.r(surplus=900.0)
         tracker.demote_stretch(r, 250, self.C)
         self.assertTrue(r["match"])
+
+
+class HistoriaKosztu(unittest.TestCase):
+    def test_zmiana_czynszu_to_zmiana(self):
+        self.assertTrue(tracker.price_changed(3000, 500, 3000, 600))
+        self.assertTrue(tracker.price_changed(3000, 500, 2900, 500))
+        self.assertFalse(tracker.price_changed(3000, None, 3000, 600))   # czynsz pojawił się – to nie zmiana
+        self.assertFalse(tracker.price_changed(3000, 600, 3000, None))
+
+    def test_koszt_z_czynszem(self):
+        raw = [("2026-11-29", 3000.0, 500.0), ("2026-12-03", 3000.0, 600.0), ("2026-12-07", 2800.0, None)]
+        h = tracker.cost_history(raw, 2800.0, 3600.0)   # obecnie: 2800 + 600 + 200 garaż
+        self.assertEqual([p[2] for p in h], [3700, 3800, 3600])
+        self.assertEqual(h[-1][1], 2800.0)
+
+    def test_bez_czynszu_tylko_najem(self):
+        h = tracker.cost_history([("2026-11-29", 3000.0, None), ("2026-12-01", 2900.0, None)], 2900.0, 3400.0)
+        self.assertEqual([p[2] for p in h], [3500, 3400])

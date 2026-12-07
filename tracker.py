@@ -111,6 +111,31 @@ def admin_from_text(text, price):
     return None
 
 
+def price_changed(old_price, old_admin, price, admin):
+    """Nowy punkt historii: zmiana najmu albo zmiana czynszu (gdy oba znane – brak czynszu w jednym skanie to nie zmiana)."""
+    return old_price != price or (old_admin is not None and admin is not None and old_admin != admin)
+
+
+def cost_history(raw, price, total):
+    """[(data, najem, czynsz)] -> [[data, najem, koszt całkowity]]. Koszt w punkcie = obecny koszt minus różnica najmu
+    i różnica czynszu (czynsz nieznany w danym skanie = ostatni znany). Ostatni punkt zawsze równy obecnemu kosztowi."""
+    pts = [p for p in raw if p[1]]
+    if not pts or not price or total is None:
+        return [[d, p] for d, p, *_ in pts]
+    adm, carry = [], None
+    for _, _, a in pts:
+        carry = a if a is not None else carry
+        adm.append(carry)
+    first = next((a for a in adm if a is not None), None)
+    adm = [a if a is not None else first for a in adm]
+    cur_adm = adm[-1]
+    out = []
+    for (d, p, _), a in zip(pts, adm):
+        t = total - (price - p) - ((cur_adm - a) if a is not None and cur_adm is not None else 0)
+        out.append([d, p, round(t)])
+    return out
+
+
 def demote_stretch(r, over, crit):
     """Ponad budżet (w granicy stretch), ale bez dużej nadwyżki wartości: zamiast znikać ze strony trafia do „Tuż obok”,
     o ile budżet to jedyny złamany warunek (brak wymaganych cech = dwa problemy => ukryta, jak w almost_reasons)."""
@@ -351,7 +376,7 @@ def store(c, ads, source, full, mode=None, err=None):
             c.execute("INSERT INTO price_history VALUES(?,?,?,?)", (ad["id"], ts, ad["price"], ad["admin"]))
             new += 1
         else:
-            if old["price"] != ad["price"]:
+            if price_changed(old["price"], old["admin"], ad["price"], ad["admin"]):
                 c.execute("INSERT INTO price_history VALUES(?,?,?,?)", (ad["id"], ts, ad["price"], ad["admin"]))
                 changed += 1
             sets = ",".join(f"{k}=?" for k in COLS[1:])
@@ -513,8 +538,8 @@ def total_from_text(text, price):
 def analyze(c, with_pois=True):
     rows = [dict(r) for r in c.execute("SELECT * FROM listings WHERE active=1")]
     hist = {}
-    for h in c.execute("SELECT id, ts, price FROM price_history ORDER BY ts"):
-        hist.setdefault(h["id"], []).append((h["ts"][:10], h["price"]))
+    for h in c.execute("SELECT id, ts, price, admin FROM price_history ORDER BY ts"):
+        hist.setdefault(h["id"], []).append((h["ts"][:10], h["price"], h["admin"]))
     gone = sz.gone_ids(c)
     rows = [r for r in rows if r["id"] not in gone]
     for r in rows:  # czynsz ≈ cena najmu = wpisano najem w pole czynszu (także w starszych wpisach bazy)
@@ -660,7 +685,8 @@ def analyze(c, with_pois=True):
         r["median_ppm"] = m
         r["discount"] = round((m - r["ppm"]) / m * 100, 1) if m else 0
         r["fair_total"] = round(m * r["area"]) if m else None
-        h = hist.get(r["id"], [])
+        h = [(d, p) for d, p, _ in hist.get(r["id"], [])]
+        r["_hist_raw"] = hist.get(r["id"], [])
         r["history"] = h
         r["price_drop"] = round(h[0][1] - h[-1][1]) if len(h) > 1 and h[-1][1] < h[0][1] else 0
         # nowe = opublikowane w ostatnich 24h (data z portalu), albo wykryte w tym czasie, ale nie w pierwszym skanie
@@ -701,6 +727,8 @@ def analyze(c, with_pois=True):
         r["worth"] = r["total"] + r["surplus"]
         r["fit"] = r["surplus"]
         demote_stretch(r, r.pop("_over", 0), crit)
+    for r in uniq:   # historia kosztu całkowitego (najem + czynsz + stałe dopłaty), liczona względem obecnego kosztu
+        r["history"] = cost_history(r.pop("_hist_raw", []), r["price"], r["total"])
     stats = {
         "districts": sorted(
             [{"name": k or "?", "median_ppm": round(v[0], 1), "n": v[1],
@@ -882,7 +910,7 @@ def select_offer_alerts(uniq, sent, cfg=None, today=None):
             reasons.append(f"🏠 Nowa w Twoim top {cfg['top_n']} (#{i + 1})")
         h = [p for p in (r.get("history") or []) if p[1]]
         if i < cfg["drop_top_n"] and len(h) >= 2:
-            prev, (day, cur) = h[-2][1], h[-1]
+            prev, day, cur = h[-2][1], h[-1][0], h[-1][1]
             try:
                 recent = (today - datetime.strptime(str(day)[:10], "%Y-%m-%d").date()).days <= cfg["drop_days"]
             except ValueError:
