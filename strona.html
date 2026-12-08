@@ -541,13 +541,13 @@ footer{border-top:1px solid var(--line);padding:16px 0 90px;font-size:12.5px;col
     <button class="btn" id="tokDel">Odłącz to urządzenie</button>
     <span class="sync" id="syncState"></span>
   </div>
-  <p style="margin-top:14px">Bez tokenu: pobierz oceny z tej przeglądarki do pliku (do kalibracji: <code>python3 kalibracja.py --plik oceny.json</code>).</p>
+  <p style="margin-top:14px">Bez tokenu: pobierz wszystko z tej przeglądarki do pliku – oceny, statusy (zapisane / napisałem / odrzucone), notatki, terminy oglądania i finalistów. Ten plik możesz podesłać mi albo wczytać na innym urządzeniu (do kalibracji: <code>python3 kalibracja.py --plik najem-dane-….json</code>).</p>
   <div style="display:flex;gap:8px;flex-wrap:wrap">
-    <button class="btn" id="rateExport">Pobierz oceny (plik)</button>
-    <label class="btn" for="rateImport" style="cursor:pointer">Wczytaj oceny z pliku</label>
+    <button class="btn" id="rateExport">Pobierz dane (plik)</button>
+    <label class="btn" for="rateImport" style="cursor:pointer">Wczytaj dane z pliku</label>
     <input type="file" id="rateImport" accept=".json,application/json" hidden>
   </div>
-  <p class="sync" style="margin-top:6px">Oceniasz na kilku urządzeniach bez tokenu? Pobierz plik na jednym i wczytaj na drugim – oferty już ocenione nie wrócą.</p>
+  <p class="sync" style="margin-top:6px">Kilka urządzeń bez tokenu? Pobierz plik na jednym i wczytaj na drugim – oceny, statusy i finaliści się połączą (nowszy wpis wygrywa).</p>
 </div></dialog>
 
 <dialog id="dlgCmp" class="wide"><div class="dlg">
@@ -1277,7 +1277,7 @@ function renderRate(done) {
   const total = Object.values(statuses).filter(v => v && "r" in v && v.r != null).length;
   if (done >= RATE_GOAL || !a) {
     $("#list").innerHTML = `<div class="empty">${a ? `<b>Runda skończona – ${done} ocen.</b> Dziękuję!` : "Oceniłeś wszystko, co jest teraz dostępne. Nowe oferty dojdą przy kolejnych odświeżeniach."}
-      <br><br>Razem ${total} ocen w tej przeglądarce. Pobierz je (⟳ Synchronizacja → „Pobierz oceny”) i podeślij – dopracuję model.
+      <br><br>Razem ${total} ocen w tej przeglądarce. Pobierz je (⟳ Synchronizacja → „Pobierz dane”) i podeślij – dopracuję model.
       ${a ? `<br><br><button class="btn pri" id="newRound">Zacznij nową rundę (${RATE_GOAL} świeżych propozycji)</button>` : ""}</div>`;
     const b = $("#newRound"); if (b) b.onclick = () => { LS.set("rateRound", String(Date.now())); render() };
     drawMap([]); return
@@ -1974,10 +1974,11 @@ $("#btnHelp").onclick = () => $("#dlgHelp").showModal();
 $("#btnSync").onclick = () => { $("#tok").value = ""; syncMsg(LS.get("ghToken", null) ? "To urządzenie jest połączone." : "Nie połączono.", LS.get("ghToken", null) ? "ok" : ""); $("#dlgSync").showModal() };
 $("#tokSave").onclick = async () => { const v = $("#tok").value.trim(); if (!v) return; LS.set("ghToken", v); LS.del("gistId"); syncMsg("Łączę…"); await syncPull(); await syncPush() };
 $("#rateExport").onclick = () => {
-  const out = Object.fromEntries(Object.entries(statuses).filter(([k]) => k.startsWith("r:") || k === "zones"));
+  // cały stan z tej przeglądarki: oceny (r:…), statusy ofert z notatkami i terminami, finaliści (fin), strefy + kopie finalistów
+  const out = { ...Object.fromEntries(Object.entries(statuses).filter(([, v]) => v && typeof v === "object")), _finSnap: LS.get("finSnap", {}) || {}, _eksport: { v: 2, t: Date.now() } };
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 1)], { type: "application/json" }));
-  a.download = "oceny.json"; document.body.appendChild(a); a.click(); a.remove();
+  a.download = "najem-dane-" + new Date().toISOString().slice(0, 10) + ".json"; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 };
 document.addEventListener("change", e => {
@@ -1992,11 +1993,21 @@ $("#rateImport").onchange = async e => {
   const f = e.target.files[0]; e.target.value = ""; if (!f) return;
   try {
     const data = JSON.parse(await f.text());
-    const only = Object.fromEntries(Object.entries(data || {}).filter(([k, v]) => v && typeof v === "object" && ((k.startsWith("r:") && "r" in v) || (k === "zones" && Array.isArray(v.zones)))));
-    const before = Object.keys(statuses).filter(k => k.startsWith("r:")).length;
-    if (merge(only)) { LS.set("statuses", statuses); render(); syncPushSoon() }
-    const added = Object.keys(statuses).filter(k => k.startsWith("r:")).length - before;
-    syncMsg(`Wczytano: ${Object.keys(only).filter(k => k !== "zones").length} ocen w pliku, ${added} nowych w tej przeglądarce${only.zones ? " (+ strefy)" : ""}.`, "ok");
+    const only = Object.fromEntries(Object.entries(data || {}).filter(([k, v]) => v && typeof v === "object" && !k.startsWith("_") && !Array.isArray(v) &&
+      ((k.startsWith("r:") && "r" in v) || (k === "zones" && Array.isArray(v.zones)) || (k === "fin" && "round" in v) || (!k.startsWith("r:") && k !== "zones" && k !== "fin" && ("s" in v || "note" in v)))));
+    const cnt = () => { const e = Object.entries(statuses); return { r: e.filter(([k]) => k.startsWith("r:")).length, s: e.filter(([k, v]) => !k.startsWith("r:") && k !== "fin" && k !== "zones" && v && (v.s || v.note)).length, fin: statuses.fin?.t || 0 } };
+    const before = cnt();
+    let changed = merge(only);
+    const fs = data && data._finSnap;
+    if (fs && typeof fs === "object" && !Array.isArray(fs)) {   // kopie finalistów: brakujące dopisz, istniejących nie ruszaj
+      const cur = LS.get("finSnap", {}) || {}; let n = 0;
+      for (const [k, v] of Object.entries(fs)) if (v && typeof v === "object" && !cur[k]) { cur[k] = v; n++ }
+      if (n) { LS.set("finSnap", cur); changed = true }
+    }
+    if (changed) { LS.set("statuses", statuses); render(); syncPushSoon() }
+    const after = cnt(), nR = Object.keys(only).filter(k => k.startsWith("r:")).length, nS = Object.keys(only).filter(k => !k.startsWith("r:") && k !== "fin" && k !== "zones").length;
+    syncMsg(`Wczytano z pliku: ${nR} ocen (${after.r - before.r} nowych), ${nS} statusów (${Math.max(0, after.s - before.s)} nowych)` +
+      `${only.fin ? (after.fin !== before.fin ? ", finaliści zaktualizowani" : ", finaliści bez zmian") : ""}${only.zones ? ", strefy" : ""}. Nowsze wpisy wygrywają.`, "ok");
   } catch (err) { syncMsg("Nie mogę wczytać pliku: " + err.message, "err") }
 };
 $("#tokDel").onclick = () => { LS.del("ghToken"); LS.del("gistId"); syncMsg("Odłączono. Statusy zostają w tej przeglądarce.") };
