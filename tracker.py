@@ -681,6 +681,7 @@ def analyze(c, with_pois=True):
         pois = {**pois, "noise": sz.load_noise()}
     cutoff_dt = datetime.now(timezone.utc) - timedelta(hours=24)
     cutoff = cutoff_dt.isoformat()
+    seen_from = CFG["criteria"].get("seen_from") or ""
     # pierwszy skan danego źródła to „baza” – nie oznaczamy go jako nowości ("~" > każdy znak ISO)
     first_run = {s: ts + "~" for s, ts in c.execute("SELECT source, MIN(ts) FROM runs GROUP BY source")}
     for r in uniq:
@@ -697,6 +698,8 @@ def analyze(c, with_pois=True):
         # nowe = opublikowane w ostatnich 24h (data z portalu), albo wykryte w tym czasie, ale nie w pierwszym skanie
         created = parse_ts(r["created"])
         r["is_new"] = bool(created and created >= cutoff_dt) or (r["first_seen"] >= cutoff and r["first_seen"] > first_run.get(r["source"], ""))
+        if seen_from and r["first_seen"] < seen_from:   # wszystko sprzed punktu startowego = już widziane
+            r["is_new"] = False
         text = f"{r['title']} {r['desc']}"
         r["no_fee"] = bool(r["private"]) or bool(NO_FEE.search(text))
         # wynik okazji: rabat względem rynku + bonusy
@@ -732,7 +735,7 @@ def analyze(c, with_pois=True):
     med = statistics.median(pool) if pool else 0
     for r in uniq:
         r["surplus"] = round(r["surplus"] - med, -1)
-        r["worth"] = r["total"] + r["surplus"]
+        r["worth"] = r.get("total_base", r["total"]) + r["surplus"]
         r["fit"] = r["surplus"]
         demote_stretch(r, r.pop("_over", 0), crit)
     for r in uniq:   # historia kosztu całkowitego (najem + czynsz + stałe dopłaty), liczona względem obecnego kosztu
@@ -892,7 +895,7 @@ def offer_message(r, reasons):
     est = " (czynsz szacowany)" if r.get("admin_est") is not None else ""
     lines = [" · ".join(reasons),
              f"{r.get('district') or '?'} · {r.get('rooms') or '?'} pok. · {(r.get('area') or 0):.0f} m²",
-             f"{_zl(r['total'])}/mies. łącznie z czynszem{est}"]
+             f"{_zl(r['total'])}/mies. łącznie z czynszem{' i garażem' if r.get('garage_paid') else ''}{est}"]
     if r.get("surplus"):
         lines.append(f"Wartość ponad typową ofertę: {'+' if r['surplus'] > 0 else '−'}{_zl(abs(r['surplus']))}/mies.")
     why = _why(r)
@@ -1104,7 +1107,8 @@ UI_FIELDS = ["id", "source", "url", "title", "price", "admin", "admin_est", "tot
              "loc_exact", "zabka_m", "gym_m", "shop_m", "free_from", "deposit", "dupes", "over_budget", "garage",
              "surplus", "worth", "parts", "to_confirm", "noise_m", "photo_ai", "photos", "photo_ai2", "scam_batch", "almost", "almost_why", "institutional", "building_type", "floors_total", "closed",
              "garage_paid", "ac", "balcony", "furnished", "dishwasher", "washer", "lift", "history", "total_stated", "detailed",
-             "highlights", "risk", "ms_m", "ms_name", "dossier", "area_ai", "mkt_pick"]
+             "highlights", "risk", "ms_m", "ms_name", "dossier", "area_ai", "mkt_pick",
+             "total_base", "garage_cost", "garage_known"]
 SOURCE_NAMES = {"otodom": "Otodom", "olx": "OLX", "morizon": "Morizon/Gratka", "nieruchomosci-online": "Nieruchomości-online",
                 "domiporta": "Domiporta", "adresowo": "Adresowo", "lifespot": "LifeSpot", "vantage": "Vantage Rent",
                 "sprzedajemy": "Sprzedajemy", "szybko": "Szybko.pl"}

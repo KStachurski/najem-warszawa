@@ -716,6 +716,11 @@ def apply(r, det, pois, crit):
     if not r.get("garage_paid") and garage_paid(gtext):
         r["garage_paid"] = 1
     r["garage_price"] = garage_price(gtext) if r.get("garage_paid") else None
+    # pełny koszt: płatny osobno garaż wliczony w „total” (kwota z ogłoszenia, a bez niej – szacunek z wag)
+    r.setdefault("total_base", r["total"])
+    gc = (r["garage_price"] or {**DEFAULT_W, **(crit.get("value") or {})}["garage_cost"]) if r.get("garage_paid") else 0
+    r["garage_cost"], r["garage_known"] = gc, bool(r["garage_price"])
+    r["total"] = r["total_base"] + gc
     r["_risk_text"] = text_risk(f"{r['title']} {r.get('desc') or ''} {(det or {}).get('desc') or ''}")
     m = INSTITUTIONAL.search(txt_all)
     r["institutional"] = (m.group(0).strip().title() if m else None) or ("LifeSpot" if r["source"] == "lifespot" else "Vantage Rent" if r["source"] == "vantage" else None)
@@ -887,8 +892,8 @@ def explain(r, crit):
     if r.get("wallunit"):
         cons.append((5, "Meblościanka"))
     if r.get("garage_paid"):
-        cons.append((3, f"Garaż płatny osobno ({r['garage_price']} zł/mies. wg ogłoszenia) – dolicz do kosztu"
-                        if r.get("garage_price") else "Garaż płatny osobno – dolicz do kosztu"))
+        cons.append((3, f"Garaż płatny osobno ({r['garage_price']} zł/mies. wg ogłoszenia) – wliczony w koszt"
+                        if r.get("garage_price") else f"Garaż płatny osobno – w koszcie szacunkowo {r.get('garage_cost') or 250} zł"))
     if r["district"] in crit.get("disliked_districts", []):
         cons.append((4, f"{r['district']} – mniej lubiana okolica"))
     mv = crit.get("move_in") or {}
@@ -1060,6 +1065,7 @@ def value_model(r, crit, W):
     # koszty, których nie widać w cenie
     if not r["no_fee"] and r.get("agency"):
         add(-r["price"] / W["fee_months"], f"Prowizja biura (ok. {r['price']:.0f} zł jednorazowo, rozłożona na rok)")
+    # wycena wartości liczona na koszcie bez garażu (base) + osobne odjęcie garażu – jak przy kalibracji
     if r.get("garage_paid"):
         if r.get("garage_price"):
             add(-r["garage_price"], f"Garaż płatny osobno – {r['garage_price']} zł/mies. (z ogłoszenia)")
@@ -1130,7 +1136,7 @@ def apply_value(r, crit, W):
     # cena: w budżecie liczy się słabiej (Twoje oceny: tańsze ≠ lepsze), każda złotówka ponad budżet – w pełni
     B = crit.get("max_total_pln") or W["baseline"]
     pw = W.get("price_weight_under_budget", 1.0)
-    t = r["total"]
+    t = r.get("total_base", r["total"])
     cost = B + pw * (t - B) if t < B else t
     r["surplus"] = round(W["baseline"] + bonus - cost, -1)
     r["worth"] = round(t + r["surplus"], -1)

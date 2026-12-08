@@ -36,6 +36,23 @@ class GaragePrice(unittest.TestCase):
         parts = {t: v for v, t in sz.value_model(r, CRIT, W)}
         self.assertEqual(parts["Garaż płatny osobno (kwoty brak w ogłoszeniu – przyjmuję ok. 250 zł)"], -250)
 
+    def test_total_includes_paid_garage(self):
+        """Cena pokazywana i budżet = najem + czynsz + płatny garaż; wycena wartości – bez zmian (na koszcie bez garażu)."""
+        base = {"id": "olx:2", "source": "olx", "title": "Mieszkanie", "agency": None, "no_fee": 1, "lat": None, "lon": None,
+                "district": "Włochy", "rooms": 2, "area": 45, "price": 3000, "admin": 400, "floor": 2, "private": 1,
+                "discount": 0, "suspect": False, "is_new": False, "created": None, "first_seen": "2026-12-01T00:00:00+00:00", "furnished": None}
+        r = {**base, "total": 3400, "desc": "Miejsce postojowe płatne dodatkowo 300 PLN."}
+        sz.apply(r, None, {}, CRIT)
+        self.assertEqual((r["total_base"], r["garage_cost"], r["garage_known"], r["total"]), (3400, 300, True, 3700))
+        sz.apply(r, None, {}, CRIT)                       # ponowne wywołanie nie dolicza drugi raz
+        self.assertEqual(r["total"], 3700)
+        r2 = {**base, "total": 3400, "desc": "Miejsce postojowe za dopłatą."}
+        sz.apply(r2, None, {}, CRIT)
+        self.assertEqual((r2["garage_cost"], r2["garage_known"], r2["total"]), (250, False, 3650))
+        r3 = {**base, "total": 3400, "desc": "Garaż w cenie."}
+        sz.apply(r3, None, {}, CRIT)
+        self.assertEqual(r3["total"], 3400)
+
 
 if __name__ == "__main__":
     unittest.main()

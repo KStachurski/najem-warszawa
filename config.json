@@ -121,7 +121,8 @@
       "noise_mid_m": 200
     },
     "min_year": 2015,
-    "hide_unknown_year": true
+    "hide_unknown_year": true,
+    "seen_from": "2026-12-08T23:00:00+00:00"
   },
   "scraping": {
     "otodom_max_pages": 110,

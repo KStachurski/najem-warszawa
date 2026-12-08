@@ -821,6 +821,7 @@ function partsOf(a) {
 
 // ---------------------------------------------------------------- garaż, koszt, AI
 function garageInfo(a) {
+  if (num(a.garage_cost) && a.garage_cost > 0) return { v: a.garage_cost, known: !!a.garage_known };
   if (num(a.garage_price)) return { v: a.garage_price, known: true };
   const txt = [...(Array.isArray(a.parts) ? a.parts : []).map(p => Array.isArray(p) ? String(p[1] || "") : ""), ...(Array.isArray(a.cons) ? a.cons : [])].join(" | ");
   const m = /Garaż płatny osobno\s*[–-]\s*(\d[\d\s]*?)\s*zł/.exec(txt);
@@ -828,7 +829,8 @@ function garageInfo(a) {
   const m2 = /Garaż płatny osobno[^|]*?ok\.\s*(\d[\d\s]*?)\s*zł/.exec(txt);
   return { v: m2 ? +m2[1].replace(/\s/g, "") || 250 : 250, known: false };
 }
-const effCost = a => num(a.total) ? a.total + (a.garage_paid ? garageInfo(a).v : 0) : null;
+const effCost = a => num(a.total) ? a.total + (a.garage_paid && !num(a.total_base) ? garageInfo(a).v : 0) : null;   // pełny koszt (z płatnym garażem)
+const baseCost = a => num(a.total_base) ? a.total_base : a.total;   // najem + czynsz, bez garażu
 const VERDICT = { swietne: "świetne", dobre: "dobre", srednie: "średnie", slabe: "słabe" }, VERDICT_RANK = { swietne: 3, dobre: 2, srednie: 1, slabe: 0 };
 function ai2Box(a) {
   const p = a && a.photo_ai2;
@@ -985,7 +987,8 @@ async function load() {
   syncPull();
 }
 
-const isNew = a => lastVisit > 0 && Date.parse(a.first_seen) > lastVisit;   // pierwsza wizyta: nic nie jest „nowe”
+const newBase = () => Math.max(lastVisit, Date.parse((D && D.criteria && D.criteria.seen_from) || "") || 0);   // starsze = widziane
+const isNew = a => newBase() > 0 && Date.parse(a.first_seen) > newBase();   // pierwsza wizyta: nic nie jest „nowe”
 const st = id => statuses[id]?.s || null;
 // status oferty albo tego samego mieszkania zapisanego pod innym portalem (dupes)
 const stOf = a => statuses[a.id]?.s || (a.dupes || []).map(d => d && d.id && statuses[d.id]?.s).find(Boolean) || null;
@@ -1078,7 +1081,7 @@ function render(opts = {}) {
   const c = counts();
   const TABS = [["fin", "🔥 Turniej finalistów", finCount()], ["fit", "Dla Ciebie", c.fit], ["near", "Warte sprawdzenia", c.near], ["almost", "Tuż obok", c.almost],
                 ["mine", "Moje", c.mine], ["chg", "📉 Ceny", c.chg], ["rate", "⭐ Oceń", c.rate >= RATE_GOAL ? "✓" : `${c.rate}/${RATE_GOAL}`]];
-  const tabBtn = ([k, l, n]) => `<button class="tab" role="tab" aria-selected="${k === tab}" data-tab="${k}">${l}<b>${n}</b>${c[k + "New"] && lastVisit > 0 ? `<span class="nn" title="nowe od ostatniej wizyty">${c[k + "New"]}</span>` : ""}</button>`;
+  const tabBtn = ([k, l, n]) => `<button class="tab" role="tab" aria-selected="${k === tab}" data-tab="${k}">${l}<b>${n}</b>${c[k + "New"] && newBase() > 0 ? `<span class="nn" title="nowe od ostatniego przeglądu">${c[k + "New"]}</span>` : ""}</button>`;
   const cur = TABS.find(x => x[0] === tab);
   $("#tabs").innerHTML = tabBtn(["cen", "🏠 Centrum", ""]) + `<details class="moretabs"><summary class="tab" ${cur ? 'aria-selected="true"' : ""}>${cur ? esc(cur[1].replace(/<[^>]+>/g, "")) : "Więcej widoków"} ▾</summary><div class="mt">${TABS.map(tabBtn).join("")}</div></details>`;
   document.body.classList.toggle("tab-cen", tab === "cen");
@@ -1147,9 +1150,9 @@ let curRows = [];
 function renderNewbar(c) {
   const el = $("#newbar");
   const n = (c.fitNew || 0) + (c.nearNew || 0) + (c.almostNew || 0);
-  if (!lastVisit || !n || tab === "rate" || tab === "fin" || tab === "mine") { el.innerHTML = ""; return }
+  if (!newBase() || !n || tab === "rate" || tab === "fin" || tab === "mine") { el.innerHTML = ""; return }
   const on = $("#onlyNew").checked;
-  el.innerHTML = `<div class="newbar"><span>✨ Od ostatniej wizyty (${esc(fmtTs(lastVisit))}) doszło <b>${n}</b> ${n === 1 ? "nowa oferta" : n < 5 ? "nowe oferty" : "nowych ofert"}${c[tab + "New"] ? ` – w tej zakładce ${c[tab + "New"]}` : ""}.</span>
+  el.innerHTML = `<div class="newbar"><span>✨ Od ${lastVisit >= newBase() ? "ostatniej wizyty" : "ostatniego przeglądu"} (${esc(fmtTs(newBase()))}) doszło <b>${n}</b> ${n === 1 ? "nowa oferta" : n < 5 ? "nowe oferty" : "nowych ofert"}${c[tab + "New"] ? ` – w tej zakładce ${c[tab + "New"]}` : ""}.</span>
     ${c[tab + "New"] || on ? `<button class="btn sm" data-onlynew>${on ? "Pokaż wszystkie" : "Pokaż tylko nowe"}</button>` : ""}</div>`;
 }
 
@@ -1217,7 +1220,7 @@ function cenSoft(a) {
 function realCost(a) {
   const d = dealOf(a);
   const adm = num(d.admin) ? d.admin : num(a.admin) ? a.admin : num(a.admin_est) ? a.admin_est : 0;
-  const base = num(d.price) || num(d.admin) ? (num(d.price) ? d.price : a.price || 0) + adm : a.total;
+  const base = num(d.price) || num(d.admin) ? (num(d.price) ? d.price : a.price || 0) + adm : baseCost(a);
   const g = num(d.garage) ? d.garage : a.garage_paid ? garageInfo(a).v : 0;
   return num(base) ? base + g : null;
 }
@@ -1651,7 +1654,7 @@ const dmy = d => d ? d.slice(8, 10) + "." + d.slice(5, 7) : "";
 function chgRow(x, why) {
   const a = x.a, i = x.info === undefined ? x : x.info, cost = effCost(a) ?? a.total;
   const head = `<b>${esc((a.title || "").slice(0, 60))}</b> <span class="faint">${esc([a.district, a.street].filter(Boolean).join(" · "))}</span>`;
-  const now = `<span class="chgnow">${zl(cost)}${num(a.total) && cost !== a.total ? ' <span class="faint">z płatnym garażem</span>' : ""}</span>`;
+  const now = `<span class="chgnow">${zl(cost)}${a.garage_paid ? ' <span class="faint">z płatnym garażem</span>' : ""}</span>`;
   const badge = !i ? (a.gone ? `<span class="chgd neg">❌ zniknęła · ostatnio ${zl(a.total)}</span>` : `<span class="chgd faint">bez zmian</span>`)
     : `<span class="chgd ${i.net < 0 ? "pos" : i.net > 0 ? "neg" : ""}">${i.net < 0 ? "📉" : i.net > 0 ? "📈" : "↔"} ${dzl(i.net)} od ${dmy(i.pts[0].d)}</span>`;
   const tl = i ? `<div class="chgtl">${i.pts.map((p, k) => `${k ? " → " : ""}<span${k && p.v !== i.pts[k - 1].v ? ` class="${p.v < i.pts[k - 1].v ? "pos" : "neg"}"` : ""}>${dmy(p.d)} ${zl(p.v)}</span>`).join("")}${i.lastT > lastVisit && lastVisit > 0 ? ' <span class="nn">nowa zmiana</span>' : ""}</div>` : "";
@@ -1941,6 +1944,8 @@ function card(a) {
   const loc = [a.district, a.subdistrict && a.subdistrict !== a.district ? a.subdistrict : null, a.street].filter(Boolean).join(" · ");
   const breakdown = a.admin_est != null ? `${zl(a.price)} najmu + ok. ${zl(a.admin_est)} ${term("czynsz administracyjny", "czynszu")} (szacunek)`
     : a.admin ? `${zl(a.price)} najmu + ${zl(a.admin)} ${term("czynsz administracyjny", "czynszu")}` : a.price ? "w cenie wszystkie stałe opłaty" : "";
+  const gB = a.garage_paid && num(a.total_base) ? garageInfo(a) : null;
+  const breakdownG = breakdown && gB ? `${breakdown} + ${gB.known ? "" : "ok. "}${zl(gB.v)} garaż` : breakdown;
   const dl = [
     ["Dostępne od", a.free_from && esc(a.free_from)], [term("kaucja", "Kaucja"), a.deposit && zl(a.deposit)],
     ["Garaż", a.garage === 1 ? (a.garage_paid ? "tak, płatny osobno" : "tak") : a.garage === 0 ? "nie" : "brak informacji"],
@@ -1961,7 +1966,7 @@ function card(a) {
     a.almost_why && `<span class="tag conf">${esc(a.almost_why.join(", "))}</span>`,
     a.price_drop > 0 && `<span class="tag">Taniej o ${zl(a.price_drop)}</span>`, a.institutional && `<span class="tag">${term("najem instytucjonalny")}: ${esc(a.institutional)}</span>`].filter(Boolean).join("");
   const spTxt = sp == null ? "" : signed(sp);
-  const stated = num(a.total_stated) ? `<div class="stated">Łączny koszt z ogłoszenia: <b>${zl(a.total_stated)}</b>${num(a.total) && Math.abs(a.total_stated - a.total) >= 50 ? ` <span class="${a.total_stated > a.total ? "neg" : "pos"}">(${a.total_stated > a.total ? "o " + zl(a.total_stated - a.total) + " więcej" : "o " + zl(a.total - a.total_stated) + " mniej"} niż moje wyliczenie)</span>` : ""}</div>` : "";
+  const stated = num(a.total_stated) ? `<div class="stated">Łączny koszt z ogłoszenia: <b>${zl(a.total_stated)}</b>${num(baseCost(a)) && Math.abs(a.total_stated - baseCost(a)) >= 50 ? ` <span class="${a.total_stated > baseCost(a) ? "neg" : "pos"}">(${a.total_stated > baseCost(a) ? "o " + zl(a.total_stated - baseCost(a)) + " więcej" : "o " + zl(baseCost(a) - a.total_stated) + " mniej"} niż moje wyliczenie bez garażu)</span>` : ""}</div>` : "";
   const hl = Array.isArray(a.highlights) && a.highlights.length ? `<ul class="hl">${a.highlights.filter(x => typeof x === "string").slice(0, 5).map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
   const drv = drivers(a);
   const fallbackWhy = drv ? "" : `<div class="why">${(a.pros || []).slice(0, 3).map(x => `<div class="p">${esc(x)}</div>`).join("")}${(a.cons || []).slice(0, 2).map(x => `<div class="c">${esc(x)}</div>`).join("")}</div>`;
@@ -1977,7 +1982,7 @@ function card(a) {
     ${gallery(a, `<div class="tags">${tags}</div>${a.source ? `<span class="src">${esc(D.sources[a.source] || a.source)}</span>` : ""}`)}
     <div class="body">
       <div class="row1">
-        <div class="price">${zl(a.total)}<span class="u">/mies. ${term("ze wszystkim")}</span>${breakdown ? `<small>${breakdown}</small>` : ""}</div>
+        <div class="price">${zl(a.total)}<span class="u">/mies. ${term("ze wszystkim")}</span>${breakdownG ? `<small>${breakdownG}</small>` : ""}</div>
         ${sp != null && !a.gone ? `<div class="score"><b class="${sp < 0 ? "neg" : ""}">${spTxt}</b><small>${term("wartość dla ciebie", "vs typowa oferta / mies.")}</small></div>` : ""}
       </div>
       ${stated}

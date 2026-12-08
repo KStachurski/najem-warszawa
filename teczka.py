@@ -143,7 +143,7 @@ def dossier_text(r, desc):
     g = r.get("garage")
     garage = "tak" if g == 1 else "nie" if g == 0 else "nie wiadomo"
     if g == 1 and r.get("garage_paid"):
-        garage += f", płatny osobno{(' ok. ' + str(r['garage_price']) + ' zł') if r.get('garage_price') else ''}"
+        garage += f", płatny osobno ok. {r.get('garage_cost') or r.get('garage_price') or '?'} zł (już wliczony w koszt łączny)"
     admin = f"{r['admin']} zł" if r.get("admin") else (f"brak danych (szac. {r['admin_est']} zł)" if r.get("admin_est") else "0 / wliczony")
     where = ", ".join(x for x in [r.get("street"), r.get("subdistrict"), r.get("district")] if x) or "nie podano"
     return DOSSIER_TEXT.format(
