@@ -993,6 +993,85 @@ def notify(c, uniq, health=None, offers=True, send=None):
     print(f"Powiadomienia: wysłano {n}")
 
 
+# ---------------------------------------------------------------- przegląd rynku (Twój segment)
+def in_segment(r, crit, max_area=60):
+    """Twój segment rynku: pokoje z kryteriów, metraż od minimum do ~60 m², poza wykluczonymi dzielnicami."""
+    rooms, area = r.get("rooms"), r.get("area")
+    if not area or not r.get("price"):
+        return False
+    if crit.get("rooms") and rooms not in crit["rooms"]:
+        return False
+    if not (crit.get("min_area_m2", 0) <= area <= max_area):
+        return False
+    return (r.get("district") or "") not in set(crit.get("excluded_districts") or [])
+
+
+def _med(xs):
+    xs = [x for x in xs if x]
+    return round(statistics.median(xs)) if xs else None
+
+
+def market_stats(c, uniq, crit, days=21, today=None):
+    """Statystyki do zakładki „Centrum”: dzielnice, budżet i trend dzień po dniu dla Twojego segmentu.
+    Liczone z całej bazy (nie tylko z ofert pokazanych na stronie)."""
+    seg = [r for r in uniq if in_segment(r, crit)]
+    mv_to = ((crit.get("move_in") or {}).get("to") or "")[:10]
+    on_time = lambda r: not r.get("free_from") or not mv_to or str(r["free_from"])[:10] <= mv_to
+    # dzielnice
+    by = {}
+    for r in seg:
+        by.setdefault(r.get("district") or "?", []).append(r)
+    districts = []
+    for d, rs in by.items():
+        g = [r for r in rs if r.get("garage") == 1]
+        districts.append({"name": d, "n": len(rs), "med_total": _med([r["total"] for r in rs]),
+                          "med_ppm": round(statistics.median([r["total"] / r["area"] for r in rs]), 1),
+                          "n_garage": len(g), "med_total_garage": _med([r["total"] for r in g])})
+    districts.sort(key=lambda x: -x["n"])
+    # budżet: z garażem i terminem do Twojego „do” (nieznany termin też się liczy – trzeba zapytać)
+    ok = [r for r in seg if r.get("garage") == 1 and on_time(r)]
+    limits = sorted({int(crit.get("max_total_pln") or 3500), int(crit.get("stretch_total_pln") or 3800), 4000})
+    budget = {"limits": limits, "segment": len(seg), "garage_on_time": len(ok),
+              "garage_on_time_known": sum(1 for r in ok if r.get("free_from")),
+              "counts": {str(l): sum(1 for r in ok if r["total"] <= l) for l in limits},
+              "counts_any": {str(l): sum(1 for r in seg if r["total"] <= l) for l in limits},
+              "med_total": _med([r["total"] for r in seg]), "med_total_garage": _med([r["total"] for r in ok])}
+    # trend dzień po dniu (ogłoszenia z bazy, także zdjęte; duplikaty między portalami liczone osobno)
+    today = today or datetime.now(timezone.utc).date()
+    rows = [dict(r) for r in c.execute("SELECT id, source, price, admin, area, rooms, district, first_seen, last_seen, active FROM listings")]
+    rows = [r for r in rows if in_segment(r, crit)]
+    ids = {r["id"] for r in rows}
+    first_run = {src: ts[:10] for src, ts in c.execute("SELECT source, MIN(ts) FROM runs GROUP BY source")}
+    hist = {}
+    for h in c.execute("SELECT id, ts, price, admin FROM price_history ORDER BY ts"):
+        if h["id"] in ids:
+            hist.setdefault(h["id"], []).append((h["ts"][:10], (h["price"] or 0) + (h["admin"] or 0)))
+    start = min([v for v in first_run.values() if v] or [today.isoformat()])
+    d0 = max(datetime.fromisoformat(start).date(), today - timedelta(days=days - 1))
+    trend = []
+    for i in range((today - d0).days + 1):
+        d = (d0 + timedelta(days=i)).isoformat()
+        act, costs, new, gone, drops, rises = 0, [], 0, 0, 0, 0
+        for r in rows:
+            fs, ls = (r["first_seen"] or "")[:10], (r["last_seen"] or "")[:10]
+            if fs and fs <= d and (r["active"] or ls >= d):
+                act += 1
+                h = [v for t, v in hist.get(r["id"], []) if t <= d]
+                costs.append(h[-1] if h else (r["price"] or 0) + (r["admin"] or 0))
+            if fs == d and d > first_run.get(r["source"], ""):
+                new += 1
+            if not r["active"] and ls == d:
+                gone += 1
+        for hs in hist.values():
+            for (t0, v0), (t1, v1) in zip(hs, hs[1:]):
+                if t1 == d and v1 != v0:
+                    drops += v1 < v0
+                    rises += v1 > v0
+        trend.append({"d": d, "active": act, "new": new, "gone": gone, "drops": drops, "rises": rises, "med": _med(costs)})
+    return {"segment": {"rooms": crit.get("rooms"), "min_area": crit.get("min_area_m2"), "max_area": 60},
+            "districts": districts, "budget": budget, "trend": trend}
+
+
 # ---------------------------------------------------------------- dashboard
 UI_FIELDS = ["id", "source", "url", "title", "price", "admin", "admin_est", "total", "area", "rooms", "floor", "district",
              "subdistrict", "street", "agency", "photo", "first_seen", "created", "discount", "fair_total", "price_drop",
@@ -1025,6 +1104,10 @@ def report(c):
     health = compute_health([dict(x) for x in c.execute("SELECT * FROM runs")],
                             ["otodom", "olx", *zrodla.SOURCES], cfg=health_cfg())
     print(health_line(health))
+    try:
+        stats["market"] = market_stats(c, uniq, CFG["criteria"])
+    except Exception as e:   # przegląd rynku to dodatek – nie może zatrzymać strony
+        print(f"Przegląd rynku: błąd {e!r}")
     payload = {"ads": data, "stats": stats, "criteria": CFG["criteria"], "runs": runs, "sources": SOURCE_NAMES,
                "per_source": per_source, "health": health, "stale": False,
                "generated": datetime.now().strftime("%Y-%m-%d %H:%M")}

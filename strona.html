@@ -443,6 +443,116 @@ footer{border-top:1px solid var(--line);padding:16px 0 90px;font-size:12.5px;col
   #cmpTray{left:12px;right:12px;transform:none;bottom:calc(12px + env(safe-area-inset-bottom));justify-content:space-between}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+
+/* ---------------------------------------------------------------- 🏠 Centrum */
+#cen{display:none;padding:14px 0 30px}
+body.tab-cen #cen{display:block}
+body.tab-cen .layout,body.tab-cen #toolbar,body.tab-cen #newbar,body.tab-cen #viewFab,body.tab-cen #hint{display:none!important}
+.tabs{overflow:visible}
+.moretabs{position:relative;display:inline-block}
+.moretabs>summary{list-style:none;cursor:pointer}
+.moretabs>summary::-webkit-details-marker{display:none}
+.moretabs .mt{position:absolute;z-index:900;top:calc(100% + 6px);left:0;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow-lg);padding:6px;display:flex;flex-direction:column;gap:2px;min-width:220px}
+.moretabs .mt .tab{justify-content:space-between;width:100%;text-align:left}
+.mkt{display:grid;grid-template-columns:1.05fr 1.5fr 1.25fr 1fr;gap:12px;margin-bottom:14px}
+.mkt.closed{display:none}
+.mk{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:12px 14px;min-width:0}
+.mk h3{margin:0 0 8px;font-size:13px;letter-spacing:.02em;text-transform:uppercase;color:var(--faint);font-weight:700}
+.mk .big{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+.mk .sub{font-size:12.5px;color:var(--faint)}
+.bud{display:flex;flex-direction:column;gap:6px;margin-top:4px}
+.bud .r{display:grid;grid-template-columns:62px 1fr 34px;gap:8px;align-items:center;font-size:13px}
+.bud .bar{height:9px;border-radius:5px;background:var(--chip);overflow:hidden}.bud .bar i{display:block;height:100%;background:var(--brand)}
+.bud .r b{text-align:right;font-variant-numeric:tabular-nums}
+.dtab{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+.dtab th{color:var(--faint);font-weight:600;text-align:right;padding:2px 4px;white-space:nowrap}.dtab th:first-child,.dtab td:first-child{text-align:left}
+.dtab td{padding:3px 4px;border-top:1px solid var(--line);text-align:right;white-space:nowrap}
+.dtab tr[data-cdist]{cursor:pointer}.dtab tr[data-cdist]:hover td{background:var(--card2)}
+.dtab tr.on td{background:var(--brand-soft)}
+.dtab .ok{color:var(--good);font-weight:600}.dtab .hi{color:var(--warn)}
+.trend svg{display:block;width:100%;height:84px}
+.trend .lg{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--soft);margin-top:4px}
+.trend .lg i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.okz{display:flex;flex-direction:column;gap:5px;font-size:13px}
+.okz button{all:unset;cursor:pointer;display:flex;justify-content:space-between;gap:8px;padding:4px 6px;border-radius:8px}
+.okz button:hover{background:var(--card2)}.okz b{font-variant-numeric:tabular-nums}
+.cbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.cbar input[type=search]{font:inherit;font-size:14px;padding:7px 11px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);width:220px}
+.cbar select{padding:6px 9px}
+.cbar .sp{flex:1}
+.cgrid{display:grid;grid-template-columns:minmax(360px,40%) minmax(0,1fr);gap:16px;align-items:start}
+.clist{display:flex;flex-direction:column;gap:6px;max-height:calc(100vh - var(--hdr) - 40px);overflow:auto;position:sticky;top:calc(var(--hdr) + 12px);padding-right:4px}
+.csec{font-size:12.5px;font-weight:700;color:var(--faint);text-transform:uppercase;letter-spacing:.03em;margin:10px 2px 2px;display:flex;justify-content:space-between}
+.csec:first-child{margin-top:0}
+.today{background:var(--warn-soft);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:4px}
+.today button{all:unset;cursor:pointer;font-size:13.5px;display:flex;gap:8px;align-items:baseline}
+.today button:hover span{text-decoration:underline}
+.today small{color:var(--soft)}
+.cr{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 10px 6px 6px}
+.cr:hover{border-color:var(--line2)}
+.cr.on{border-color:var(--brand);box-shadow:0 0 0 2px var(--brand-soft)}
+.cr:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
+.cr img,.cr .ni{width:64px;height:52px;border-radius:8px;object-fit:cover;background:var(--ph);display:block}
+.cr .m{min-width:0;font-size:13px;line-height:1.35}
+.cr .m b{display:block;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cr .m small{color:var(--faint);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cr .bd{display:flex;gap:4px;flex-wrap:wrap;margin-top:2px}
+.bdg{font-size:11px;font-weight:600;padding:1px 6px;border-radius:6px;background:var(--chip);color:var(--soft);white-space:nowrap}
+.bdg.g{background:var(--good-soft);color:var(--good)}.bdg.w{background:var(--warn-soft);color:var(--warn)}.bdg.b{background:var(--bad-soft);color:var(--bad)}.bdg.f{background:#fde7d8;color:#b4400a}
+[data-theme="dark"] .bdg.f{background:#3a2112;color:#fb923c}
+.cr .c{text-align:right;font-size:12px;color:var(--faint);white-space:nowrap}
+.cr .c b{display:block;font-size:15px;color:var(--ink);font-variant-numeric:tabular-nums}
+.cr .c b.ov{color:var(--warn)}
+.cr.gone{opacity:.6}
+.cmore{font-size:13px;text-align:center;padding:6px}
+.cenp{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden;min-width:0}
+.cenp .ph{height:360px;min-height:0}
+.cenp .pb{padding:14px 18px 18px;display:flex;flex-direction:column;gap:12px}
+.cenp h2{margin:0;font-size:19px;line-height:1.3}
+.cenp h2 a{color:inherit}
+.cenp .loc{font-size:13.5px;color:var(--soft)}
+.cact{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.cact .open-ad{margin-left:auto}
+.cbox2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.cbx{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--card2);min-width:0}
+.cbx h4{margin:0 0 6px;font-size:13px;color:var(--faint);text-transform:uppercase;letter-spacing:.02em}
+.cost{font-size:13.5px;font-variant-numeric:tabular-nums}
+.cost .r{display:flex;justify-content:space-between;gap:10px;padding:2px 0}
+.cost .r.t{border-top:1px solid var(--line2);margin-top:4px;padding-top:6px;font-weight:700;font-size:16px}
+.cost .r .x{text-decoration:line-through;color:var(--faint);font-weight:400;margin-right:6px;font-size:13px}
+.cost .est{color:var(--warn)}
+.cfacts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px 14px;font-size:13px;margin:0}
+.cfacts div{display:flex;flex-direction:column}.cfacts dt{color:var(--faint);font-size:11.5px}.cfacts dd{margin:0}
+.cneg li,.cq li{margin:2px 0}
+.cneg,.cq{margin:0;padding-left:18px;font-size:13.5px}
+.ccall{border:2px solid var(--brand);background:var(--brand-soft);border-radius:12px;padding:10px 12px}
+.ccall h4{color:var(--brand)}
+.ccall .acts{display:flex;gap:6px;flex-wrap:wrap}
+.ccall .frm{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px;font-size:13.5px}
+.ccall input[type=date],.ccall input[type=datetime-local],.ccall input[type=text]{font:inherit;font-size:13.5px;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+.clog{margin:8px 0 0;padding:0;list-style:none;font-size:12.5px;color:var(--soft);display:flex;flex-direction:column;gap:2px}
+.clog b{color:var(--ink);font-weight:600}
+.cnext{margin-top:6px;font-size:13px}
+.cdeal{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.cdeal label{display:flex;flex-direction:column;font-size:12px;color:var(--faint);gap:2px}
+.cdeal input,.cdeal select{font:inherit;font-size:13.5px;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);min-width:0}
+.cnote{width:100%;box-sizing:border-box;font:inherit;font-size:13.5px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);min-height:64px;resize:vertical}
+.cclose{display:none;align-self:flex-start}
+.cmap{height:200px;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+.cpc{display:grid;grid-template-columns:1fr 1fr;gap:4px 16px;font-size:13px}.cpc .p::before{content:"+ ";color:var(--good);font-weight:700}.cpc .c::before{content:"− ";color:var(--bad);font-weight:700}
+.cempty{padding:40px;text-align:center;color:var(--faint)}
+.ckeys{font-size:12px;color:var(--faint)}
+@media (max-width:1100px){.mkt{grid-template-columns:1fr 1fr}}
+@media (max-width:860px){
+  .cgrid{grid-template-columns:1fr}
+  .clist{position:static;max-height:none}
+  .cenp{position:fixed;inset:var(--hdr) 0 0 0;z-index:850;overflow:auto;border-radius:0;display:none}
+  body.cen-open .cenp{display:block}
+  .cclose{display:inline-flex}
+  .cbox2,.cpc,.cdeal{grid-template-columns:1fr}
+  .cenp{overflow-x:hidden}.cenp .pb{overflow-wrap:anywhere}.cact .status{flex-wrap:wrap}.cact .open-ad{margin-left:0}
+  .mkt{grid-template-columns:1fr}
+}
 </style>
 </head>
 <body>
@@ -490,6 +600,7 @@ footer{border-top:1px solid var(--line);padding:16px 0 90px;font-size:12.5px;col
       <button class="linkbtn" id="fReset">Wyczyść filtry</button>
     </div>
   </div>
+  <section id="cen" aria-label="Centrum: rynek i mieszkania"></section>
   <div class="layout">
     <section class="list" id="list" aria-label="Lista ofert"></section>
     <div id="mapbox"><div id="map" aria-label="Mapa ofert"></div>
@@ -752,7 +863,8 @@ const STATUSES = [["saved", "☆ Zapisane"], ["wrote", "✉ Napisałem"], ["view
 const STATUS_LABEL = Object.fromEntries(STATUSES);
 
 let D = null, map = null, layer = null, markers = {};
-let tab = ["fin", "fit", "near", "almost", "mine", "chg", "rate"].includes(LS.get("tab", "")) ? LS.get("tab") : "fit", limit = 40;
+let tab = !LS.get("cenSeen", null) ? "cen" : ["cen", "fin", "fit", "near", "almost", "mine", "chg", "rate"].includes(LS.get("tab", "")) ? LS.get("tab") : "cen", limit = 40;
+LS.set("cenSeen", 1);
 const RATE_GOAL = 30;  // ocen na rundę; każda runda bierze świeże propozycje z bieżącego rankingu
 const WHY = ["za drogo", "za daleko", "zła okolica", "brzydkie / stare wnętrze", "ciemne", "za małe", "zły układ",
   "stary budynek", "za mały salon", "słaba kuchnia / łazienka", "wygląda podejrzanie", "super lokalizacja", "piękne wnętrze", "świetna cena", "trudno powiedzieć"];
@@ -960,9 +1072,13 @@ const SORTS = {
 
 function render(opts = {}) {
   const c = counts();
-  const TABS = [["fin", "🔥 Finaliści", finCount()], ["fit", "Dla Ciebie", c.fit], ["near", "Warte sprawdzenia", c.near], ["almost", "Tuż obok", c.almost],
+  const TABS = [["fin", "🔥 Turniej finalistów", finCount()], ["fit", "Dla Ciebie", c.fit], ["near", "Warte sprawdzenia", c.near], ["almost", "Tuż obok", c.almost],
                 ["mine", "Moje", c.mine], ["chg", "📉 Ceny", c.chg], ["rate", "⭐ Oceń", c.rate >= RATE_GOAL ? "✓" : `${c.rate}/${RATE_GOAL}`]];
-  $("#tabs").innerHTML = TABS.map(([k, l, n]) => `<button class="tab" role="tab" aria-selected="${k === tab}" data-tab="${k}">${l}<b>${n}</b>${c[k + "New"] && lastVisit > 0 ? `<span class="nn" title="nowe od ostatniej wizyty">${c[k + "New"]}</span>` : ""}</button>`).join("");
+  const tabBtn = ([k, l, n]) => `<button class="tab" role="tab" aria-selected="${k === tab}" data-tab="${k}">${l}<b>${n}</b>${c[k + "New"] && lastVisit > 0 ? `<span class="nn" title="nowe od ostatniej wizyty">${c[k + "New"]}</span>` : ""}</button>`;
+  const cur = TABS.find(x => x[0] === tab);
+  $("#tabs").innerHTML = tabBtn(["cen", "🏠 Centrum", ""]) + `<details class="moretabs"><summary class="tab" ${cur ? 'aria-selected="true"' : ""}>${cur ? esc(cur[1].replace(/<[^>]+>/g, "")) : "Więcej widoków"} ▾</summary><div class="mt">${TABS.map(tabBtn).join("")}</div></details>`;
+  document.body.classList.toggle("tab-cen", tab === "cen");
+  if (tab === "cen") { renderTray(); renderCen(); return }
   { const tb = $("#tabs"), on = tb.querySelector('[aria-selected="true"]');  // aktywna zakładka zawsze widoczna na telefonie
     if (on && (on.offsetLeft < tb.scrollLeft || on.offsetLeft + on.offsetWidth > tb.scrollLeft + tb.clientWidth)) tb.scrollLeft = on.offsetLeft - 16 }
   document.body.classList.toggle("tab-rate", tab === "rate" || tab === "fin" || tab === "chg");
@@ -1062,6 +1178,402 @@ function distSummary() {
   $("#distSum").textContent = !F.dist.length ? "Dzielnice: wszystkie" : F.dist.length <= 2 ? "Dzielnice: " + F.dist.map(d => d === "?" ? "nieznana" : d).join(", ") : `Dzielnice: ${F.dist.length} wybrane`;
 }
 function filtersChanged() { saveF(); limit = 40; if (map) map._fitted = false; render() }
+
+// ---------------------------------------------------------------- 🏠 Centrum: rynek + jedna lista + wszystko o mieszkaniu
+// stan oferty: statuses[id] = {s, t, snap, note, when, check, visit, log: [{t, k, d?, x?}], next: "RRRR-MM-DD", deal: {price, admin, garage, from, ac, deposit}}
+const CEN = { sel: LS.get("cenSel", null), q: "", f: "all", dist: "", form: null, mkt: LS.get("cenMkt", 1) !== 0, limit: 60, map: null };
+const DAY = 864e5;
+const isoDay = d => { const x = new Date(d); return isNaN(x) ? "" : `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}` };
+const todayIso = () => isoDay(Date.now());
+const addDays = (n, from) => isoDay((from ? Date.parse(from + "T12:00:00") : Date.now()) + n * DAY);
+const dShort = s => { const d = new Date(String(s).slice(0, 10) + "T12:00:00"); return isNaN(d) ? String(s || "") : d.toLocaleDateString("pl-PL", { weekday: "short", day: "numeric", month: "short" }) };
+// klucz zapisu: najpierw wpis ze statusem, potem dowolny wpis (np. same ustalenia), na końcu id oferty
+const cKey = a => { const ids = [a.id, ...(a.dupes || []).map(d => d && d.id)].filter(Boolean);
+  return ids.find(id => statuses[id]?.s) || ids.find(id => statuses[id] && typeof statuses[id] === "object") || a.id };
+const cst = a => statuses[cKey(a)] || {};
+const cLog = a => Array.isArray(cst(a).log) ? cst(a).log : [];
+const dealOf = a => { const d = cst(a).deal; return d && typeof d === "object" ? d : {} };
+const ratedR = a => [a.id, ...(a.dupes || []).map(d => d && d.id)].map(id => id && statuses["r:" + id]).find(v => v && v.r != null)?.r;
+function cUpd(a, patch, msg, soft) {
+  const key = cKey(a), prev = statuses[key] || {};
+  statuses[key] = { ...prev, s: prev.s ?? null, ...patch, t: Date.now(), snap: a.gone ? prev.snap : SNAP(a) };
+  LS.set("statuses", statuses); syncPushSoon(); if (msg) toast(msg);
+  if (soft) cenSoft(a); else render({ noMap: true });
+}
+const cAddLog = (a, e, patch, msg, soft) => cUpd(a, { ...patch, log: [...cLog(a), { t: Date.now(), ...e }].slice(-40) }, msg, soft);
+// po zmianie pola: odśwież listę i wybrane fragmenty panelu, nie ruszając reszty (klik w przycisk się nie zgubi)
+function cenSoft(a) {
+  const l = $("#cenList"); if (!l) return render({ noMap: true });
+  const top = l.scrollTop; l.innerHTML = cenListHtml().html; l.scrollTop = top;
+  const tmp = document.createElement("div"); tmp.innerHTML = cenPanel(a);
+  for (const sel of [".cost", ".clog", ".cq"]) { const o = $("#cenPanel " + sel), n = tmp.querySelector(sel); if (o && n) o.replaceWith(n) }
+}
+
+// koszt realny: najem + czynsz + garaż, z Twoimi ustaleniami w miejsce danych z ogłoszenia
+function realCost(a) {
+  const d = dealOf(a);
+  const adm = num(d.admin) ? d.admin : num(a.admin) ? a.admin : num(a.admin_est) ? a.admin_est : 0;
+  const base = num(d.price) || num(d.admin) ? (num(d.price) ? d.price : a.price || 0) + adm : a.total;
+  const g = num(d.garage) ? d.garage : a.garage_paid ? garageInfo(a).v : 0;
+  return num(base) ? base + g : null;
+}
+const costSure = a => { const d = dealOf(a); return (num(d.garage) || !a.garage_paid || garageInfo(a).known) && (a.admin_est == null || num(d.admin)) };
+const daysOn = a => { const t = Date.parse(a.created || a.first_seen); return isFinite(t) ? Math.max(0, Math.floor((Date.now() - t) / DAY)) : null };
+const mktD = () => (D && D.stats && D.stats.market) || null;
+function distMed(a) {   // typowy koszt w Twoim segmencie w tej dzielnicy (z garażem, jeśli są dane)
+  const m = mktD(); if (!m || !a.district) return null;
+  const x = (m.districts || []).find(q => q.name === a.district); if (!x) return null;
+  return x.n_garage >= 3 && num(x.med_total_garage) ? { v: x.med_total_garage, g: true, n: x.n_garage } : num(x.med_total) ? { v: x.med_total, g: false, n: x.n } : null;
+}
+const finTop = () => Math.max(0, ...Object.values(finState().lv || {}).filter(num));
+const finOf = a => Math.max(finState().lv[a.id] ?? 0, ...(a.dupes || []).map(d => d && d.id ? finState().lv[d.id] ?? 0 : 0));
+const cStat = a => stOf(a) || cst(a).s || null;
+const isOkazja = a => { const dm = distMed(a), rc = realCost(a);
+  return a.price_drop > 0 || (daysOn(a) ?? 0) >= 30 || (dm && num(rc) && rc <= dm.v * 0.92) || (num(a.discount) && a.discount >= 10 && !isSusp(a)) };
+function prio(a) {   // wartość dla Ciebie + korekta o Twoje ustalenia (taniej = wyżej)
+  const sp = num(effS(a)) ? effS(a) : -1500, base = effCost(a), rc = realCost(a);
+  return sp + (num(base) && num(rc) ? base - rc : 0);
+}
+// wszystkie mieszkania do Centrum (oferty ze strony + zapisane, których już nie ma)
+function cenAll() {
+  const byId = new Map(D.ads.map(a => [a.id, a]));
+  for (const a of D.ads) for (const d of a.dupes || []) if (d && d.id && !byId.has(d.id)) byId.set(d.id, a);
+  const out = new Map(D.ads.filter(a => !a.closed || cStat(a) || finOf(a) > 0).map(a => [a.id, a]));
+  const ghost = (id, v) => { if (byId.has(id) || out.has(id)) return; const sn = v?.snap || (LS.get("finSnap", {}) || {})[id]; if (!sn) return;
+    out.set(id, { ...sn, id, gone: true, pros: [], cons: ["Nie ma jej już na liście – wynajęta, zdjęta albo przestała spełniać warunki. Sprawdź link."], missing: [] }) };
+  for (const [id, v] of Object.entries(statuses)) if (v && v.s && v.s !== "rejected" && !id.startsWith("r:") && id !== "fin" && id !== "zones") ghost(id, v);
+  for (const [id, lv] of Object.entries(finState().lv || {})) if (lv > 0) ghost(id, statuses[id]);
+  return [...out.values()];
+}
+function cenGroups() {
+  const top = finTop(), G = { fin: [], view: [], talk: [], saved: [], best: [], rest: [] };
+  let hiddenRej = 0;
+  for (const a of cenAll()) {
+    const s = cStat(a), lv = finOf(a), log = cLog(a);
+    if (s === "rejected" || (!s && !(lv > 0) && ratedR(a) === -1)) { hiddenRej++; continue }
+    if (!a.gone && !a.match && !a.near && !a.almost && !s && !(lv > 0)) continue;
+    if (top > 0 && lv >= top) G.fin.push(a);
+    else if (s === "viewing") G.view.push(a);
+    else if (s === "wrote" || log.length) G.talk.push(a);
+    else if (s === "saved" || lv > 0) G.saved.push(a);
+    else if (ratedR(a) == null && a.garage !== 0 && (lateDays(a) ?? 0) <= 14 && !isSusp(a)) G.best.push(a);
+    else G.rest.push(a);
+  }
+  for (const k in G) G[k].sort((x, y) => !!x.gone - !!y.gone || prio(y) - prio(x));
+  const extra = G.best.splice(15); G.rest = [...extra, ...G.rest].sort((x, y) => prio(y) - prio(x));
+  return { G, hiddenRej };
+}
+function cenPass(a) {
+  if (CEN.dist && a.district !== CEN.dist) return false;
+  if (CEN.f === "okazje" && !isOkazja(a)) return false;
+  if (CEN.f === "nowe" && !isNew(a) && !a.is_new) return false;
+  if (CEN.f === "budzet" && !(num(realCost(a)) && realCost(a) <= ((D.criteria && D.criteria.max_total_pln) || 3500))) return false;
+  if (CEN.f === "garaz" && !(a.garage === 1 && !a.garage_paid) && !(num(dealOf(a).garage) && dealOf(a).garage === 0)) return false;
+  if (CEN.q) { const h = [a.title, a.street, a.district, a.subdistrict, a.agency, a.id].join(" ").toLowerCase(); if (!CEN.q.toLowerCase().split(/\s+/).every(w => h.includes(w))) return false }
+  return true;
+}
+// 📌 przypomnienia na dziś
+function cenToday(all) {
+  const out = [], now = Date.now(), t0 = todayIso(), tm = addDays(1);
+  for (const a of all) {
+    const v = cst(a), s = cStat(a), log = cLog(a), last = log[log.length - 1];
+    if (s === "rejected") continue;
+    if (s === "viewing" && typeof v.when === "string") { const w = v.when.slice(0, 10); if (w === t0 || w === tm) out.push({ a, o: 0, txt: `👁 Oglądanie ${w === t0 ? "dziś" : "jutro"} ${v.when.slice(11, 16)}` }) }
+    if (typeof v.next === "string" && v.next <= t0) out.push({ a, o: 1, txt: v.next < t0 ? `📞 Oddzwoń – zaległe od ${dShort(v.next)}` : "📞 Oddzwoń dziś" });
+    else if (s === "wrote") { const lt = (log.filter(e => e.k === "wrote").pop() || {}).t || v.t || now, dd = Math.floor((now - lt) / DAY); if (dd >= 2) out.push({ a, o: 2, txt: `✉ Brak odpowiedzi od ${dd} dni – zadzwoń` }) }
+    else if (last && last.k === "noans" && !v.next && now - last.t >= DAY / 2) out.push({ a, o: 3, txt: "📵 Nie odebrał – spróbuj jeszcze raz" });
+  }
+  return out.sort((x, y) => x.o - y.o);
+}
+const SECS = [["fin", "🔥 Finaliści"], ["view", "👁 Oglądania"], ["talk", "📞 W kontakcie"], ["saved", "☆ Zapisane"], ["best", "✨ Najlepsze, których jeszcze nie oceniałeś"], ["rest", "Reszta pasujących"]];
+function cenRow(a) {
+  const rc = realCost(a), s = cStat(a), lv = finOf(a), ld = lateDays(a), log = cLog(a), v = cst(a), dn = daysOn(a);
+  const budget = (D.criteria && D.criteria.max_total_pln) || 3500;
+  const b = [];
+  if (lv > 0) b.push(`<span class="bdg f">🔥${lv >= finTop() ? " finał" : " r." + lv}</span>`);
+  if (s === "viewing") b.push(`<span class="bdg g">👁 ${typeof v.when === "string" ? esc(dShort(v.when)) + " " + esc(v.when.slice(11, 16)) : "oglądanie"}</span>`);
+  else if (log.length) { const l = log[log.length - 1]; b.push(`<span class="bdg">${esc(LOGK[l.k] || "kontakt")} ${esc(dShort(isoDay(l.t)))}</span>`) }
+  else if (s === "wrote") b.push('<span class="bdg">✉ napisałem</span>');
+  if (typeof v.next === "string") b.push(`<span class="bdg ${v.next <= todayIso() ? "w" : ""}">⏰ ${esc(dShort(v.next))}</span>`);
+  b.push(a.garage === 1 ? `<span class="bdg ${a.garage_paid && !num(dealOf(a).garage) ? "" : "g"}">🅿${a.garage_paid && !num(dealOf(a).garage) ? " płatny" : ""}</span>` : a.garage === 0 ? '<span class="bdg b">bez garażu</span>' : '<span class="bdg w">garaż?</span>');
+  b.push(ld == null ? '<span class="bdg w">termin?</span>' : ld <= 0 ? '<span class="bdg g">✓ termin</span>' : `<span class="bdg ${ld <= 14 ? "w" : "b"}">+${ld} dni</span>`);
+  if (a.price_drop > 0) b.push(`<span class="bdg g">↓ ${zl(a.price_drop)}</span>`);
+  if (dn != null && dn >= 30) b.push(`<span class="bdg">wisi ${dn >= 120 ? "120+" : dn} dni</span>`);
+  if (isNew(a) || a.is_new) b.push('<span class="bdg g">nowe</span>');
+  if (Object.keys(dealOf(a)).length) b.push('<span class="bdg g">🤝 ustalenia</span>');
+  if (a.gone) b.push('<span class="bdg b">zniknęła</span>');
+  const ph = safeUrl(a.photo) || photosOf(a)[0];
+  const where = [a.street, a.subdistrict && a.subdistrict !== a.district ? a.subdistrict : null, a.district].filter(Boolean).join(", ");
+  const facts = [a.area && `${String(a.area).replace(".", ",")} m²`, a.rooms && `${a.rooms} pok.`, a.floor != null && a.floor !== 99 && `${a.floor === 0 ? "parter" : a.floor + ". p."}`, a.year && `${a.year}`].filter(Boolean).join(" · ");
+  return `<button class="cr ${CEN.sel === a.id ? "on" : ""} ${a.gone ? "gone" : ""}" data-cen="${esc(a.id)}" aria-pressed="${CEN.sel === a.id}">
+    ${ph ? `<img src="${esc(ph)}" alt="" loading="lazy" decoding="async" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'ni'}))">` : '<span class="ni"></span>'}
+    <span class="m"><b>${esc(where || a.title || "Mieszkanie")}</b><small>${esc(facts)}${where && a.title ? " · " + esc(a.title) : ""}</small><span class="bd">${b.join("")}</span></span>
+    <span class="c"><b class="${num(rc) && rc > budget ? "ov" : ""}">${num(rc) ? zl(rc) : "–"}</b>${costSure(a) ? "realnie" : "≈ realnie"}${num(effS(a)) && !a.gone ? `<br><span style="color:${valColor(effS(a))}">${signed(effS(a))}</span>` : ""}</span></button>`;
+}
+const LOGK = { noans: "📵 nie odebrał", callback: "🔁 oddzwonić", wrote: "✉ napisałem", talk: "💬 rozmowa", viewing: "👁 oglądanie", reject: "✕ odpada", deal: "🤝 ustalenia" };
+
+// ---------------- przegląd rynku
+function mktFallback() {   // gdy skaner jeszcze nie policzył statystyk – z ofert pokazanych na stronie
+  const c = D.criteria || {}, seg = D.ads.filter(a => !a.closed && a.area >= (c.min_area_m2 || 0) && a.area <= 60 && (c.rooms || [1, 2]).includes(a.rooms));
+  const med = xs => { xs = xs.filter(num).sort((x, y) => x - y); return xs.length ? xs[Math.floor(xs.length / 2)] : null };
+  const lims = [c.max_total_pln || 3500, c.stretch_total_pln || 3800, 4000];
+  const ok = seg.filter(a => a.garage === 1 && (lateDays(a) ?? 0) <= 0);
+  const by = {}; for (const a of seg) (by[a.district || "?"] = by[a.district || "?"] || []).push(a);
+  return { partial: true, budget: { limits: lims, segment: seg.length, garage_on_time: ok.length, counts: Object.fromEntries(lims.map(l => [l, ok.filter(a => a.total <= l).length])), med_total_garage: med(ok.map(a => a.total)) },
+    districts: Object.entries(by).map(([k, rs]) => { const g = rs.filter(a => a.garage === 1); return { name: k, n: rs.length, med_total: med(rs.map(a => a.total)), med_ppm: med(rs.map(ppm)), n_garage: g.length, med_total_garage: med(g.map(a => a.total)) } }).sort((x, y) => y.n - x.n),
+    trend: [] };
+}
+function trendSvg(tr) {
+  if (!tr || tr.length < 2) return '<div class="sub">Trend pojawi się po kolejnych skanach.</div>';
+  const W = 300, H = 84, n = tr.length, act = tr.map(x => x.active), mx = Math.max(...act), mn = Math.min(...act), rg = mx - mn || 1;
+  const bw = W / n, mxB = Math.max(1, ...tr.map(x => Math.max(x.drops, x.rises)));
+  const ly = v => (H - 26 - (v - mn) / rg * (H - 36) + 4).toFixed(1);
+  const pts = tr.map((x, i) => `${(i * bw + bw / 2).toFixed(1)},${ly(x.active)}`).join(" ");
+  const bars = tr.map((x, i) => { const hd = x.drops / mxB * 18, hr = x.rises / mxB * 18, X = i * bw;
+    return `<rect x="${(X + bw * .15).toFixed(1)}" y="${(H - hd).toFixed(1)}" width="${(bw * .33).toFixed(1)}" height="${hd.toFixed(1)}" fill="var(--good)"><title>${x.d}: ${x.drops} obniżek</title></rect><rect x="${(X + bw * .52).toFixed(1)}" y="${(H - hr).toFixed(1)}" width="${(bw * .33).toFixed(1)}" height="${hr.toFixed(1)}" fill="var(--warn)"><title>${x.d}: ${x.rises} podwyżek</title></rect>` }).join("");
+  const dots = tr.map((x, i) => `<circle cx="${(i * bw + bw / 2).toFixed(1)}" cy="${ly(x.active)}" r="5" fill="transparent"><title>${x.d}: ${x.active} ogłoszeń w segmencie, mediana ${x.med ? x.med.toLocaleString("pl-PL") + " zł" : "?"}, nowe ${x.new}, zniknęło ${x.gone}</title></circle>`).join("");
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Trend ofert w Twoim segmencie">${bars}<polyline fill="none" stroke="var(--brand)" stroke-width="2" points="${pts}"/>${dots}</svg>`;
+}
+function renderMkt(all) {
+  const m = mktD() || mktFallback(), b = m.budget || {}, c = D.criteria || {};
+  const lims = b.limits || [3500, 3800, 4000], mxc = Math.max(1, ...lims.map(l => (b.counts || {})[l] || 0));
+  const tr = m.trend || [], first = tr[0], last = tr[tr.length - 1];
+  const sum = k => tr.reduce((s, x) => s + (x[k] || 0), 0);
+  const ds = (m.districts || []).filter(d => d.name !== "?").slice(0, 9);
+  const okz = all.filter(a => !a.gone && cStat(a) !== "rejected" && (a.match || a.near || a.almost));
+  const nDrop = okz.filter(a => a.price_drop > 0).length, nLong = okz.filter(a => (daysOn(a) ?? 0) >= 30).length;
+  const nCheap = okz.filter(a => { const dm = distMed(a), rc = realCost(a); return dm && num(rc) && rc <= dm.v * 0.92 }).length;
+  const segTxt = `${(c.rooms || [1, 2]).join("–")} pok., ${c.min_area_m2 || 30}–60 m², bez ${(c.excluded_districts || []).length} wykluczonych dzielnic`;
+  return `<div class="mkt ${CEN.mkt ? "" : "closed"}" id="mkt">
+    <div class="mk"><h3>Twój budżet na tle rynku</h3>
+      <div class="big">${b.garage_on_time ?? "–"}</div><div class="sub">ofert z garażem i terminem do ${esc(dShort((c.move_in || {}).to || ""))} (z ${b.segment ?? "?"} w segmencie)</div>
+      <div class="bud">${lims.map(l => { const n = (b.counts || {})[l] || 0; return `<div class="r"><span>≤ ${l.toLocaleString("pl-PL")}</span><span class="bar"><i style="width:${Math.round(n / mxc * 100)}%"></i></span><b>${n}</b></div>` }).join("")}</div>
+      <div class="sub" style="margin-top:6px">Mediana z garażem: <b>${b.med_total_garage ? zl(b.med_total_garage) : "–"}</b>${b.med_total ? ` · wszystkich: ${zl(b.med_total)}` : ""}</div></div>
+    <div class="mk"><h3>Dzielnice (Twój segment)</h3>
+      <table class="dtab"><tr><th>Dzielnica</th><th>ofert</th><th>z garażem</th><th>mediana</th><th>z garażem</th><th>zł/m²</th></tr>
+      ${ds.map(d => `<tr data-cdist="${esc(d.name)}" class="${CEN.dist === d.name ? "on" : ""}" title="Kliknij, żeby pokazać tylko tę dzielnicę"><td>${esc(d.name)}</td><td>${d.n}</td><td>${d.n_garage ?? "–"}</td><td>${d.med_total ? zl(d.med_total) : "–"}</td><td class="${d.med_total_garage && d.med_total_garage <= (c.max_total_pln || 3500) ? "ok" : d.med_total_garage > (c.stretch_total_pln || 3800) ? "hi" : ""}">${d.med_total_garage && d.n_garage >= 2 ? zl(d.med_total_garage) : "–"}</td><td>${d.med_ppm ? Math.round(d.med_ppm) : "–"}</td></tr>`).join("")}</table></div>
+    <div class="mk trend"><h3>Trend ${first ? `od ${esc(dShort(first.d))}` : ""}</h3>${trendSvg(tr)}
+      <div class="lg"><span><i style="background:var(--brand)"></i>ogłoszeń: ${first ? first.active + " → " + last.active : "–"}</span><span><i style="background:var(--good)"></i>obniżki ${sum("drops")}</span><span><i style="background:var(--warn)"></i>podwyżki ${sum("rises")}</span></div>
+      <div class="sub">${tr.length ? `nowych ${sum("new")}, zniknęło ${sum("gone")}${first && last && first.med && last.med ? ` · mediana ${zl(first.med)} → ${zl(last.med)}` : ""}` : ""}</div></div>
+    <div class="mk"><h3>Okazje do negocjacji</h3><div class="okz">
+      <button data-cf="okazje"><span>Wszystkie okazje</span><b>${okz.filter(isOkazja).length}</b></button>
+      <button data-cf="okazje"><span>↓ Staniały od pierwszego skanu</span><b>${nDrop}</b></button>
+      <button data-cf="okazje"><span>⏳ Wiszą 30+ dni</span><b>${nLong}</b></button>
+      <button data-cf="okazje"><span>💰 ≥8% taniej niż typowo w dzielnicy</span><b>${nCheap}</b></button></div>
+      <div class="sub" style="margin-top:6px">Segment: ${esc(segTxt)}${m.partial ? " · tylko oferty ze strony (pełne statystyki po najbliższym skanie)" : ""}</div></div>
+  </div>`;
+}
+
+// ---------------- lista
+function cenListHtml() {
+  const all = cenAll(), { G, hiddenRej } = cenGroups(), today = cenToday(all);
+  const flat = [];
+  let html = "";
+  if (today.length) html += `<div class="csec"><span>📌 Dziś</span><span>${today.length}</span></div><div class="today">${today.map(x => `<button data-cen="${esc(x.a.id)}"><b>${esc(x.txt)}</b><span>${esc([x.a.street, x.a.district].filter(Boolean).join(", ") || x.a.title || "")}</span><small>${num(realCost(x.a)) ? zl(realCost(x.a)) : ""}</small></button>`).join("")}</div>`;
+  const nf = G.fin.length, nfTalk = G.fin.filter(a => cLog(a).length || cStat(a) === "wrote" || cStat(a) === "viewing").length;
+  if (nf && !nfTalk) html += `<div class="today" style="background:var(--blue-soft)"><span style="font-size:13.5px">📞 Z ${nf} finalistów z nikim jeszcze nie rozmawiałeś – zacznij od góry listy.</span></div>`;
+  let shown = 0;
+  for (const [k, l] of SECS) {
+    const rs = G[k].filter(cenPass); if (!rs.length) continue;
+    const lim = k === "rest" ? Math.max(0, CEN.limit - shown) : rs.length;
+    html += `<div class="csec"><span>${l}</span><span>${rs.length}</span></div>` + rs.slice(0, lim).map(cenRow).join("");
+    if (k === "rest" && rs.length > lim) html += `<button class="linkbtn cmore" data-cmore>Pokaż kolejne (${rs.length - lim})</button>`;
+    flat.push(...rs.slice(0, lim)); shown += Math.min(lim, rs.length);
+  }
+  if (!flat.length) html += `<div class="cempty">Nic nie pasuje do filtrów. <button class="linkbtn" data-cf="all">Wyczyść</button></div>`;
+  html += `<div class="ckeys">Ukryte: ${hiddenRej} odrzuconych. Strzałki ↑/↓ (albo J/K) przechodzą między mieszkaniami.</div>`;
+  CEN.flat = flat.map(a => a.id);
+  return { html, all, flat };
+}
+function renderCen() {
+  const el = $("#cen"), { html, all, flat } = cenListHtml();
+  if (!CEN.sel || !all.some(a => a.id === CEN.sel)) CEN.sel = flat[0]?.id || null;
+  const cur = all.find(a => a.id === CEN.sel);
+  const F_ = [["all", "Wszystko"], ["okazje", "Okazje"], ["nowe", "Nowe"], ["budzet", `≤ ${((D.criteria && D.criteria.max_total_pln) || 3500).toLocaleString("pl-PL")} realnie`], ["garaz", "Garaż w cenie"]];
+  const dists = [...new Set(all.map(a => a.district).filter(Boolean))].sort((x, y) => x.localeCompare(y, "pl"));
+  const keepFocus = document.activeElement && document.activeElement.id === "cenQ";
+  const listTop = $("#cenList") ? $("#cenList").scrollTop : 0;
+  el.innerHTML = renderMkt(all) + `<div class="cbar">
+      <div class="seg" role="group" aria-label="Filtr">${F_.map(([k, l]) => `<button data-cf="${k}" aria-pressed="${CEN.f === k}">${esc(l)}</button>`).join("")}</div>
+      <select id="cenDist" aria-label="Dzielnica"><option value="">Wszystkie dzielnice</option>${dists.map(d => `<option ${CEN.dist === d ? "selected" : ""}>${esc(d)}</option>`).join("")}</select>
+      <input type="search" id="cenQ" placeholder="Szukaj: ulica, osiedle, biuro…" value="${esc(CEN.q)}" aria-label="Szukaj">
+      <span class="sp"></span><button class="btn sm" data-cmkt aria-expanded="${CEN.mkt}">${CEN.mkt ? "Zwiń rynek" : "📊 Pokaż rynek"}</button></div>
+    <div class="cgrid"><div class="clist" id="cenList" role="list">${html}</div><div class="cenp" id="cenPanel">${cur ? cenPanel(cur) : '<div class="cempty">Wybierz mieszkanie z listy.</div>'}</div></div>`;
+  $("#cenList").scrollTop = listTop;
+  if (keepFocus) { const q = $("#cenQ"); q.focus(); q.setSelectionRange(q.value.length, q.value.length) }
+  cenMiniMap(cur);
+}
+
+// ---------------- panel mieszkania
+function cenQuestions(a) {
+  const q = [], d = dealOf(a), ld = lateDays(a), to = mvTo();
+  if (a.free_from == null && !d.from) q.push(`Od kiedy wolne? Czy start ${to ? plDate(to) : "w styczniu"} jest OK?`);
+  else if (ld > 0 && !d.from) q.push(`W ogłoszeniu wolne od ${a.free_from} – czy da się wcześniej, ok. ${to ? plDate(to) : "5 stycznia"}?`);
+  else if (a.free_from && Date.parse(a.free_from) <= Date.now() && !d.from) q.push(`Wolne od zaraz – czy umowa może ruszyć ok. ${to ? plDate(to) : "1 stycznia"} (bez płacenia za grudzień)?`);
+  if (a.garage === 1 && a.garage_paid && !num(d.garage)) q.push(`Ile kosztuje miejsce w garażu?${garageInfo(a).known ? ` (w ogłoszeniu: ${zl(garageInfo(a).v)})` : ""}`);
+  if (a.garage == null && !num(d.garage)) q.push("Czy jest miejsce w garażu i ile kosztuje?");
+  if (a.ac !== 1 && !d.ac) q.push(a.photo_ai && a.photo_ai.ac === "widoczna" ? "Klimatyzacja ze zdjęć – sprawna? W których pokojach?" : "Czy jest klimatyzacja?");
+  if (a.admin_est != null && !num(d.admin)) q.push(`Ile wynosi czynsz administracyjny? (zakładam ok. ${zl(a.admin_est)})`);
+  q.push("Co jest w czynszu (woda, ogrzewanie, śmieci)? Prąd i internet – ile miesięcznie?");
+  if (!a.deposit && !num(d.deposit)) q.push("Jaka kaucja?");
+  if (a.agency && !a.no_fee && !a.institutional) q.push("Czy jest prowizja dla biura? Ile?");
+  if (a.balcony == null) q.push("Czy jest balkon?");
+  if (!a.year) q.push("Rok budowy budynku?");
+  if (a.loc_exact === false) q.push("Dokładny adres?");
+  q.push("Umowa okazjonalna? Na ile miesięcy? Kto jeszcze ogląda – kiedy decyzja?");
+  return q;
+}
+function cenNego(a) {
+  const pts = [], dn = daysOn(a), ci = chgInfo(a), dm = distMed(a), rc = realCost(a);
+  if (dn != null) pts.push(dn >= 30 ? `<b>Wisi ${dn >= 120 ? "ponad 120" : dn} dni</b>${dn >= 120 ? " (portal podaje datę pierwszej publikacji – mogło być odświeżane)" : ""} – właściciel traci pieniądze, jest miejsce na zbicie ceny.` : `W ogłoszeniach od ${dn} ${dn === 1 ? "dnia" : "dni"}.`);
+  if (ci) pts.push(`Historia kosztu: ${ci.steps.map(s => `${esc(dShort(s.d))} ${zl(s.from)} → <b>${zl(s.to)}</b>`).join(", ")}${ci.net < 0 ? " – już raz zszedł, zejdzie znowu." : ""}`);
+  if (dm && num(rc)) { const diff = rc - dm.v; pts.push(`Typowo w ${esc(a.district)} (${dm.g ? "z garażem" : "wszystkie"}, ${dm.n} ofert): <b>${zl(dm.v)}</b> – ${diff <= 0 ? `ta jest <b class="pos">${zl(-diff)} taniej</b>` : `ta jest <b class="neg">${zl(diff)} drożej</b> → argument do negocjacji`}.`) }
+  if (num(a.fair_total) && num(a.total)) pts.push(`Podobne mieszkania (zł/m²) kosztują ok. ${zl(a.fair_total)}.`);
+  const tr = (mktD() || {}).trend || []; const dr = tr.reduce((s, x) => s + x.drops, 0), ri = tr.reduce((s, x) => s + x.rises, 0);
+  if (dr + ri >= 5) pts.push(`Rynek: ${dr} obniżek vs ${ri} podwyżek w Twoim segmencie od ${esc(dShort(tr[0].d))}${dr > ri * 2 ? " – grudzień jest po stronie najemcy" : ""}.`);
+  if (a.free_from && Date.parse(a.free_from) <= Date.now()) pts.push("Stoi puste – zaproponuj szybką decyzję w zamian za niższą cenę albo start od 1.01 bez płacenia za grudzień.");
+  return pts;
+}
+function cenPanel(a) {
+  const url = safeUrl(a.url), s = cStat(a), v = cst(a), d = dealOf(a), log = cLog(a), lv = finOf(a);
+  const g = a.garage_paid ? garageInfo(a) : null, adm = num(a.admin) ? a.admin : a.admin_est;
+  const rc = realCost(a), base = effCost(a), budget = (D.criteria && D.criteria.max_total_pln) || 3500;
+  const row = (l, val, orig, cls) => `<div class="r ${cls || ""}"><span>${l}</span><span>${orig != null && orig !== val ? `<span class="x">${orig}</span>` : ""}${val}</span></div>`;
+  const cost = `<div class="cost">
+    ${row("Najem", num(d.price) ? zl(d.price) : zl(a.price), num(d.price) ? zl(a.price) : null)}
+    ${row("Czynsz adm.", num(d.admin) ? zl(d.admin) : adm == null ? "w cenie / ?" : `${a.admin_est != null ? '<span class="est">≈ </span>' : ""}${zl(adm)}`, num(d.admin) && adm != null ? zl(adm) : null)}
+    ${row("Garaż", num(d.garage) ? (d.garage ? zl(d.garage) : "w cenie") : a.garage === 1 ? (a.garage_paid ? `${g.known ? "" : '<span class="est">≈ </span>'}${zl(g.v)}` : "w cenie ✓") : a.garage === 0 ? "brak" : "?", num(d.garage) && a.garage_paid ? zl(g.v) : null)}
+    ${row(Object.keys(d).some(k => ["price", "admin", "garage"].includes(k) && num(d[k])) ? "Realnie po ustaleniach" : "Realnie miesięcznie", `${num(rc) ? zl(rc) : "–"}${num(rc) && num(base) && rc !== base ? ` <small class="${rc < base ? "pos" : "neg"}">(${rc < base ? "−" : "+"}${zl(Math.abs(rc - base))})</small>` : ""}`, null, "t")}
+    <div class="sub" style="margin-top:4px">${num(rc) ? (rc <= budget ? `<span class="pos">✓ mieści się w ${zl(budget)}</span>` : `<span class="neg">${zl(rc - budget)} ponad ${zl(budget)}</span>`) : ""}${a.deposit || num(d.deposit) ? ` · kaucja ${zl(num(d.deposit) ? d.deposit : a.deposit)}` : ""}${a.agency && !a.no_fee ? ` · ${term("prowizja", "możliwa prowizja")}` : " · bez prowizji"}</div></div>`;
+  const facts = [["Metraż", a.area && `${String(a.area).replace(".", ",")} m²`], ["Pokoje", a.rooms], ["Piętro", a.floor != null && (a.floor === 0 ? "parter" : `${a.floor}${a.floors_total ? "/" + a.floors_total : ""}`)],
+    ["Rok budowy", a.year], ["Klimatyzacja", d.ac === "tak" ? "tak (ustalone)" : d.ac === "nie" ? "nie (ustalone)" : a.ac === 1 ? "tak" : a.ac === 0 ? "nie" : a.photo_ai?.ac === "widoczna" ? "widać na zdjęciach" : "?"],
+    ["Balkon", a.balcony === 1 ? "tak" : a.balcony === 0 ? "nie" : "?"], ["Winda", a.lift === 1 ? "tak" : a.lift === 0 ? "nie" : null], ["Umeblowane", a.furnished === 1 ? "tak" : a.furnished === 0 ? "nie" : null],
+    ["Zmywarka", a.dishwasher === 1 ? "tak" : null], ["Pralka", a.washer === 1 ? "tak" : null], ["zł/m²", ppm(a) && Math.round(ppm(a))], ["Wystawił", a.agency || (a.gone ? null : "prywatnie")],
+    ["Żabka", a.zabka_m != null && `${a.zabka_m} m`], ["Siłownia", a.gym_m != null && `${a.gym_m} m`], ["Hałas (ulica)", a.noise_m != null && `${a.noise_m} m`],
+    ["Biurko 160×80", a.photo_ai && { tak_w_salonie: "w salonie", tak_w_sypialni: "w sypialni", ciasno: "ciasno", nie: "raczej nie" }[a.photo_ai.desk]],
+    ["Źródło", D.sources[a.source] || a.source], ["Wykryte", a.first_seen && fmtTs(a.first_seen)]].filter(x => x[1] != null && x[1] !== false && x[1] !== "");
+  const also = (a.dupes || []).map(x => x && safeUrl(x.url) ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(D.sources[x.source] || x.source)} ↗</a>` : "").filter(Boolean);
+  const risk = a.gone ? null : riskOf(a);
+  const form = CEN.form && CEN.form.id === a.id ? CEN.form.k : null;
+  const frm = form === "callback" ? `<div class="frm">Oddzwonić: <input type="date" id="cfDate" value="${esc(addDays(1))}"> <input type="text" id="cfTxt" placeholder="po co / z kim (opcjonalnie)"> <button class="btn sm pri" data-cdo="callback">Zapisz</button> <button class="linkbtn" data-cform="">anuluj</button></div>`
+    : form === "viewing" ? `<div class="frm">Oglądanie: <input type="datetime-local" id="cfWhen" value="${esc(typeof v.when === "string" ? v.when.slice(0, 16) : addDays(1) + "T18:00")}"> <input type="text" id="cfTxt" placeholder="adres / kontakt (opcjonalnie)"> <button class="btn sm pri" data-cdo="viewing">Zapisz</button> <button class="linkbtn" data-cform="">anuluj</button></div>`
+    : form === "reject" ? `<div class="frm">Powód: ${["wynajęte", "za drogo", "termin nie pasuje", "garaż / parking", "słabe na żywo", "nie odpowiada", "inne"].map(r => `<button class="btn sm" data-cdo="reject" data-x="${esc(r)}">${esc(r)}</button>`).join("")} <button class="linkbtn" data-cform="">anuluj</button></div>`
+    : form === "talk" ? `<div class="frm" style="width:100%">Co ustaliłeś? <input type="text" id="cfTxt" style="flex:1;min-width:200px" placeholder="np. garaż 250 zł, może od 1.01, oddzwoni w piątek"> <button class="btn sm pri" data-cdo="talk">Zapisz</button> <button class="linkbtn" data-cform="">anuluj</button><div class="sub" style="width:100%">Liczby (cena, garaż, termin) wpisz niżej w „Ustalenia” – przeliczą koszt i kolejność.</div></div>` : "";
+  const dl = (k, l, typ, ph) => `<label>${l}<input type="${typ}" data-cdeal="${k}" value="${esc(d[k] ?? "")}" placeholder="${esc(ph ?? "")}" ${typ === "number" ? 'inputmode="numeric" min="0" step="10"' : ""}></label>`;
+  const q = cenQuestions(a), neg = cenNego(a);
+  const allPros = a.pros || [], allCons = a.cons || [];
+  return `${a.gone ? "" : gallery(a, `<div class="tags">${lv > 0 ? `<span class="tag top">🔥 ${lv >= finTop() ? "Finalista" : "Turniej r." + lv}</span>` : ""}${isNew(a) ? '<span class="tag new">Nowe</span>' : ""}${risk && risk.level === "high" ? '<span class="tag risk">⚠ Podejrzane</span>' : ""}</div>${a.source ? `<span class="src">${esc(D.sources[a.source] || a.source)}</span>` : ""}`)}
+  <div class="pb">
+    <button class="btn sm cclose" data-cclose>← Wróć do listy</button>
+    <div><h2>${url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(a.title || "Mieszkanie")}</a>` : esc(a.title || "Mieszkanie")}</h2>
+      <div class="loc">📍 ${esc([a.street, a.subdistrict && a.subdistrict !== a.district ? a.subdistrict : null, a.district].filter(Boolean).join(" · ") || "lokalizacja nieznana")}${a.loc_exact === false ? " (≈ przybliżona)" : ""}${num(a.lat) ? ` · <a href="https://www.google.com/maps/search/?api=1&query=${a.lat},${a.lon}" target="_blank" rel="noopener">Google Maps ↗</a>` : ""}${also.length ? ` · też na: ${also.join(" ")}` : ""}</div></div>
+    <div class="cact">
+      <div class="status" role="group" aria-label="Status">${STATUSES.map(([k, l]) => `<button data-cset="${k}" class="${s === k ? "on" : ""}" aria-pressed="${s === k}">${l}</button>`).join("")}</div>
+      ${!a.gone && lv < finTop() ? `<button class="btn sm" data-tofin="${esc(a.id)}">🔥 Do finalistów</button>` : ""}
+      ${a.gone ? "" : `<button class="btn sm" data-msg="${esc(a.id)}">✉ Wiadomość</button>`}
+      ${url ? `<a class="open-ad" href="${esc(url)}" target="_blank" rel="noopener">Otwórz ogłoszenie (numer telefonu) ↗</a>` : ""}</div>
+    ${a.gone ? `<div class="avail bad">✕ Ogłoszenia nie ma już na liście – sprawdź link; jeśli wynajęte, oznacz „Odpada”.</div>` : availBadge(a)}
+    <div class="ccall"><h4>📞 Po rozmowie</h4>
+      <div class="acts">
+        <button class="btn sm" data-cdo="noans">📵 Nie odebrał</button>
+        <button class="btn sm" data-cform="callback">🔁 Oddzwonić…</button>
+        <button class="btn sm" data-cform="talk">💬 Rozmawiałem…</button>
+        <button class="btn sm" data-cdo="wrote">✉ Napisałem</button>
+        <button class="btn sm pri" data-cform="viewing">👁 Umówione oglądanie…</button>
+        <button class="btn sm" data-cform="reject">✕ Odpada…</button></div>
+      ${frm}
+      ${typeof v.next === "string" ? `<div class="cnext">⏰ Przypomnienie: <b>${esc(dShort(v.next))}</b> <button class="linkbtn" data-cdo="clearnext">usuń</button></div>` : ""}
+      ${s === "viewing" && typeof v.when === "string" ? `<div class="cnext">👁 Oglądanie: <b>${esc(fmtWhen(v.when))}</b></div>` : ""}
+      ${log.length ? `<ul class="clog">${[...log].reverse().slice(0, 8).map(e => `<li>${esc(fmtTs(new Date(e.t).toISOString()))} · <b>${esc(LOGK[e.k] || e.k)}</b>${e.d ? " → " + esc(e.k === "viewing" ? fmtWhen(e.d) : dShort(e.d)) : ""}${e.x ? " – " + esc(e.x) : ""}</li>`).join("")}</ul>` : '<div class="sub" style="margin-top:6px">Jeszcze bez kontaktu.</div>'}
+      ${s === "viewing" ? checklist(a, cKey(a), v) : ""}</div>
+    <div class="cbox2"><div class="cbx"><h4>💰 Koszt</h4>${cost}</div>
+      <div class="cbx"><h4>🤝 Siła negocjacji</h4>${neg.length ? `<ul class="cneg">${neg.map(x => `<li>${x}</li>`).join("")}</ul>` : '<div class="sub">Brak danych.</div>'}</div></div>
+    <div class="cbx"><h4>❓ Zapytaj przy telefonie</h4><ul class="cq">${q.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>
+    <div class="cbx"><h4>🤝 Ustalenia (nadpisują ogłoszenie i przeliczają kolejność)</h4><div class="cdeal">
+      ${dl("price", "Najem (zł)", "number", a.price)}${dl("admin", "Czynsz adm. (zł)", "number", adm ?? "")}${dl("garage", "Garaż (zł, 0 = w cenie)", "number", a.garage_paid ? g.v : a.garage === 1 ? 0 : "")}
+      ${dl("from", "Start najmu", "date", "")}${dl("deposit", "Kaucja (zł)", "number", a.deposit ?? "")}
+      <label>Klimatyzacja<select data-cdeal="ac"><option value="">?</option><option ${d.ac === "tak" ? "selected" : ""}>tak</option><option ${d.ac === "nie" ? "selected" : ""}>nie</option></select></label></div></div>
+    <div><textarea class="cnote" data-cnote placeholder="Notatki: z kim rozmawiałeś, wrażenia, co dalej…" aria-label="Notatki">${esc(v.note || "")}</textarea></div>
+    ${!a.gone && num(effS(a)) ? `<div class="cbx"><h4>⭐ Wartość dla Ciebie: <span style="color:${valColor(effS(a))}">${signed(effS(a))}</span> vs typowa oferta</h4>${drivers(a)}
+      ${partsOf(a).length ? `<details><summary class="sub" style="cursor:pointer">Pełne rozbicie</summary><table class="parts">${partsOf(a).filter(p => p[1] && Math.abs(p[0]) > 1).map(([x, t]) => `<tr><td>${esc(t)}</td><td class="v ${x > 0 ? "p" : "n"}">${x > 0 ? "+" : "−"}${Math.abs(Math.round(x))} zł</td></tr>`).join("")}</table></details>` : ""}</div>` : ""}
+    ${aiBox(a.photo_ai)}${ai2Box(a)}
+    ${Array.isArray(a.highlights) && a.highlights.length ? `<ul class="hl">${a.highlights.filter(x => typeof x === "string").slice(0, 6).map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+    ${allPros.length || allCons.length ? `<div class="cpc"><div>${allPros.map(x => `<div class="p">${esc(x)}</div>`).join("")}</div><div>${allCons.map(x => `<div class="c">${esc(x)}</div>`).join("")}</div></div>` : ""}
+    ${risk && risk.level !== "low" ? `<div class="riskr ${risk.level} open">${risk.reasons.map(x => `<div>⚠ ${esc(x)}</div>`).join("")}</div>` : ""}
+    <dl class="cfacts">${facts.map(([k, x]) => `<div><dt>${esc(k)}</dt><dd>${esc(String(x))}</dd></div>`).join("")}</dl>
+    ${spark(a.history)}
+    ${num(a.lat) ? `<div class="cmap" id="cenMap"></div>` : ""}
+  </div>`;
+}
+function cenMiniMap(a) {
+  if (CEN.map) { CEN.map.remove(); CEN.map = null }
+  const el = $("#cenMap"); if (!el || !window.L || !a || !num(a.lat)) return;
+  CEN.map = L.map(el, { zoomControl: true, attributionControl: false, scrollWheelZoom: false }).setView([a.lat, a.lon], 14);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(CEN.map);
+  (a.loc_exact === false ? L.circle([a.lat, a.lon], { radius: 350, color: "#0f766e" }) : L.circleMarker([a.lat, a.lon], { radius: 9, color: "#fff", weight: 2, fillColor: "#0f766e", fillOpacity: 1 })).addTo(CEN.map);
+}
+function cenSelect(id, scroll) {
+  CEN.sel = id; CEN.form = null; LS.set("cenSel", id);
+  document.body.classList.add("cen-open");
+  render({ noMap: true });
+  const r = document.querySelector(`.cr[data-cen="${CSS.escape(id)}"]`); if (r && scroll) r.scrollIntoView({ block: "nearest" });
+  const p = $("#cenPanel"); if (p) p.scrollTop = 0;
+}
+function cenFind(id) { return cenAll().find(a => a.id === id) }
+function cenDo(a, k, x) {
+  const v = cst(a), t0 = todayIso();
+  if (k === "noans") return cAddLog(a, { k }, { next: typeof v.next === "string" && v.next > t0 ? v.next : addDays(1) }, "Zapisano: nie odebrał – przypomnę jutro");
+  if (k === "wrote") return cAddLog(a, { k }, { s: v.s === "viewing" ? v.s : "wrote", next: addDays(2) }, "Zapisano: napisałeś – jeśli nie odpowie, przypomnę za 2 dni");
+  if (k === "clearnext") return cUpd(a, { next: null }, "Usunięto przypomnienie");
+  if (k === "callback") { const dd = ($("#cfDate") || {}).value || addDays(1); CEN.form = null; return cAddLog(a, { k, d: dd, x: ($("#cfTxt") || {}).value || undefined }, { next: dd }, `Przypomnę ${dShort(dd)}`) }
+  if (k === "talk") { CEN.form = null; const tx = ($("#cfTxt") || {}).value || ""; return cAddLog(a, { k, x: tx || undefined }, { s: v.s || "saved", note: tx && !(v.note || "").includes(tx) ? [v.note, `${dShort(t0)}: ${tx}`].filter(Boolean).join("\n") : v.note }, "Zapisano rozmowę") }
+  if (k === "viewing") {
+    const w = ($("#cfWhen") || {}).value; if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(w || "")) { toast("Podaj datę i godzinę oglądania"); return }
+    CEN.form = null; return cAddLog(a, { k, d: w.slice(0, 16), x: ($("#cfTxt") || {}).value || undefined }, { s: "viewing", when: w.slice(0, 16), next: null }, `Oglądanie: ${fmtWhen(w)}`);
+  }
+  if (k === "reject") {
+    CEN.form = null; const prev = { ...(statuses[cKey(a)] || {}) }, key = cKey(a), i = CEN.flat.indexOf(a.id);
+    CEN.sel = CEN.flat[i + 1] || CEN.flat[i - 1] || null;
+    cAddLog(a, { k, x }, { s: "rejected", next: null });
+    toast(`Odpada (${x}) – znika z listy`, "Cofnij", () => { statuses[key] = { ...prev, t: Date.now() }; CEN.sel = a.id; LS.set("statuses", statuses); syncPushSoon(); render({ noMap: true }) });
+  }
+}
+document.addEventListener("click", e => {
+  const t = e.target; if (tab !== "cen" || !t.closest) return;
+  const r = t.closest("[data-cen]"); if (r) { cenSelect(r.dataset.cen, false); return }
+  const f = t.closest("[data-cf]"); if (f) { CEN.f = f.dataset.cf; if (CEN.f === "all") { CEN.dist = ""; CEN.q = "" } CEN.limit = 60; render({ noMap: true }); return }
+  const dd = t.closest("[data-cdist]"); if (dd) { CEN.dist = CEN.dist === dd.dataset.cdist ? "" : dd.dataset.cdist; render({ noMap: true }); return }
+  if (t.closest("[data-cmkt]")) { CEN.mkt = !CEN.mkt; LS.set("cenMkt", CEN.mkt ? 1 : 0); render({ noMap: true }); return }
+  if (t.closest("[data-cmore]")) { CEN.limit += 60; render({ noMap: true }); return }
+  const a = CEN.sel && cenFind(CEN.sel);
+  const fm = t.closest("[data-cform]"); if (fm && a) { CEN.form = fm.dataset.cform ? { id: a.id, k: fm.dataset.cform } : null; render({ noMap: true }); const i = document.querySelector("#cfTxt,#cfDate,#cfWhen"); i && i.focus(); return }
+  const dob = t.closest("[data-cdo]"); if (dob && a) { cenDo(a, dob.dataset.cdo, dob.dataset.x); return }
+  const cs = t.closest("[data-cset]"); if (cs && a) { if (cs.dataset.cset === "rejected" && cst(a).s !== "rejected") { CEN.form = { id: a.id, k: "reject" }; render({ noMap: true }); return }
+    cUpd(a, { s: cst(a).s === cs.dataset.cset ? null : cs.dataset.cset }); return }
+  if (t.closest("[data-cclose]")) { document.body.classList.remove("cen-open"); return }
+});
+document.addEventListener("change", e => {
+  if (tab !== "cen" || !e.target.closest) return;
+  const a = CEN.sel && cenFind(CEN.sel); if (!a) return;
+  const dl = e.target.closest("[data-cdeal]");
+  if (dl) {
+    const k = dl.dataset.cdeal, raw = String(dl.value || "").trim(), d = { ...dealOf(a) };
+    if (raw === "") delete d[k]; else d[k] = ["from", "ac"].includes(k) ? raw : Math.max(0, Math.round(parseFloat(raw.replace(",", ".")) || 0));
+    const txt = Object.entries(d).map(([q, x]) => `${{ price: "najem", admin: "czynsz", garage: "garaż", from: "start", deposit: "kaucja", ac: "klima" }[q] || q} ${x}`).join(", ");
+    cAddLog(a, { k: "deal", x: txt || "wyczyszczone" }, { deal: d }, "Zapisano ustalenia – koszt i kolejność przeliczone", true);
+    return;
+  }
+  if (e.target.closest("[data-cnote]")) { cUpd(a, { note: e.target.value.slice(0, 2000) }, "Zapisano notatkę", true); return }
+  if (e.target.id === "cenDist") { CEN.dist = e.target.value; render({ noMap: true }) }
+});
+document.addEventListener("input", e => { if (tab === "cen" && e.target.id === "cenQ") { clearTimeout(CEN._qt); CEN._qt = setTimeout(() => { CEN.q = e.target.value.trim(); render({ noMap: true }) }, 200) } });
+document.addEventListener("keydown", e => {
+  if (tab !== "cen" || e.metaKey || e.ctrlKey || e.altKey || document.querySelector("dialog[open]")) return;
+  if (e.target.closest && e.target.closest("input,textarea,select,[contenteditable]")) return;
+  const dir = e.key === "ArrowDown" || e.key === "j" ? 1 : e.key === "ArrowUp" || e.key === "k" ? -1 : 0;
+  if (dir) { e.preventDefault(); const l = CEN.flat || [], i = l.indexOf(CEN.sel), n = l[Math.max(0, Math.min(l.length - 1, i + dir))]; if (n) cenSelect(n, true); return }
+  if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !$("#dlgLb").open) { const g = document.querySelector("#cenPanel .gal"); if (g) { e.preventDefault(); galGo(g, e.key === "ArrowLeft" ? -1 : 1) } }
+});
 
 // ---------------------------------------------------------------- 📉 Zmiany cen (koszt całkowity: najem + czynsz)
 const SNAP = a => ({ title: a.title, url: a.url, photo: a.photo, total: a.total, area: a.area, rooms: a.rooms, district: a.district, street: a.street, source: a.source });
@@ -1841,7 +2353,7 @@ document.addEventListener("click", e => {
   const vb = t.closest("[data-visit]");
   if (vb) { setVisit(vb.dataset.visit, vb.dataset.vid, +vb.dataset.v); return }
   const tb = t.closest("[data-tab]");
-  if (tb) { tab = tb.dataset.tab; LS.set("tab", tab); limit = 40; map && (map._fitted = false); if ((tab === "rate" || tab === "fin" || tab === "chg") && document.body.classList.contains("mapview")) setView("list"); render(); scrollTo({ top: 0 }); return }
+  if (tb) { const md = tb.closest(".moretabs"); if (md) md.open = false; tab = tb.dataset.tab; LS.set("tab", tab); limit = 40; map && (map._fitted = false); if ((tab === "rate" || tab === "fin" || tab === "chg") && document.body.classList.contains("mapview")) setView("list"); render(); scrollTo({ top: 0 }); return }
   const sb = t.closest(".status button[data-s]");
   if (sb && sb.closest(".card")) { const cid = sb.closest(".card").dataset.id, ad = D.ads.find(x => x.id === cid);
     setStatus(ad ? statusKey(ad) : cid, sb.dataset.s); return }
