@@ -411,6 +411,24 @@ def enrich(c, candidates, fetch, delay, max_age_days=7):
 
 
 # ---------------------------------------------------------------- Żabki i siłownie (OpenStreetMap)
+# Sieci siłowni przyjmujące kartę Multisport (do potwierdzenia w wyszukiwarce Multisport – lista nie pochodzi
+# z oficjalnego źródła; ich strona blokuje automatyczne pobieranie). Nadpisanie: config.json → criteria.multisport_chains.
+MULTISPORT_CHAINS = ["Zdrofit", "Calypso", "Fitness Academy", "CityFit", "Total Fitness"]
+
+
+def multisport_re(chains=None):
+    chains = chains or MULTISPORT_CHAINS
+    return re.compile("|".join(re.escape(x).replace(r"\ ", r"\s*") for x in chains), re.I)
+
+
+def ms_gyms(pois, chains=None):
+    """Siłownie z sieci przyjmujących Multisport (liczone raz na słownik POI)."""
+    if "_ms" not in pois:
+        rx = multisport_re(chains)
+        pois["_ms"] = [g for g in pois.get("gym", []) if len(g) > 2 and rx.search(g[2] or "")]
+    return pois["_ms"]
+
+
 def load_pois(max_age_days=14):
     if POI_FILE.exists():
         p = json.loads(POI_FILE.read_text(encoding="utf-8"))
@@ -444,7 +462,10 @@ def load_pois(max_age_days=14):
             continue
         tg = el.get("tags", {})
         if tg.get("leisure") in ("fitness_centre", "sports_centre"):
-            gym.append([lat, lon, tg.get("name") or "siłownia"])
+            nm, br = tg.get("name") or "", tg.get("brand") or ""
+            if br and br.lower() not in nm.lower():   # marka sieci (np. Zdrofit) bywa tylko w tagu brand
+                nm = f"{br} {nm}".strip()
+            gym.append([lat, lon, nm or "siłownia"])
         elif tg.get("shop") in ("supermarket", "hypermarket") and "żabka" not in (tg.get("brand") or "").lower():
             shop.append([lat, lon, tg.get("brand") or tg.get("name") or "sklep"])
         else:
@@ -705,11 +726,14 @@ def apply(r, det, pois, crit):
         zdjecia.apply(r, r.pop("_photo"), {**DEFAULT_W, **(crit.get("value") or {})})
     apply_photo_era(r)
     r["zabka_m"] = r["gym_m"] = r["gym_name"] = r["shop_m"] = r["shop_name"] = r["noise_m"] = None
+    r["ms_m"] = r["ms_name"] = None
     if lat and lon:
         r["shop_m"], r["shop_name"] = nearest(lat, lon, pois.get("shop", []))
         r["noise_m"] = noise_dist(lat, lon, pois.get("noise") or {})
         r["zabka_m"], _ = nearest(lat, lon, pois.get("zabka", []))
         r["gym_m"], r["gym_name"] = nearest(lat, lon, pois.get("gym", []))
+        if pois.get("gym"):
+            r["ms_m"], r["ms_name"] = nearest(lat, lon, ms_gyms(pois, crit.get("multisport_chains")))
 
     ok = basic_ok(r, crit)
     req = crit.get("require", [])

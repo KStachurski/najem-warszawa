@@ -235,7 +235,7 @@
       ]
     },
     "second": {
-      "enabled": true,
+      "enabled": false,
       "model": "claude-sonnet-5-5",
       "top": 40,
       "budget_usd_run": 0.6,
@@ -244,7 +244,55 @@
         "in": 2.0,
         "out": 10.0
       },
-      "effort": "low"
+      "effort": "low",
+      "_info": "wyłączona 8.12 – zastąpiona teczką AI (photos.dossier), żeby nie płacić dwa razy"
+    },
+    "dossier": {
+      "enabled": true,
+      "model": "claude-sonnet-5-5",
+      "top": 40,
+      "max_images": 12,
+      "budget_usd_run": 1.2,
+      "price_per_mtok": {
+        "in": 2.0,
+        "out": 10.0
+      },
+      "effort": "low",
+      "est_usd_offer": 0.05,
+      "priority": [
+        "otodom:64667594",
+        "otodom:68668200",
+        "otodom:68699300",
+        "otodom:68595927",
+        "otodom:68206787",
+        "otodom:68616489",
+        "olx:1117421100",
+        "olx:1117155872",
+        "otodom:68710061"
+      ],
+      "_info": "priority = finaliści z turnieju (eksport 8.12) + Karolkowa; potem najlepsze „spełnia/brakuje 1”"
+    },
+    "area": {
+      "enabled": true,
+      "model": "claude-sonnet-5-5",
+      "top": 60,
+      "budget_usd_run": 0.4,
+      "price_per_mtok": {
+        "in": 2.0,
+        "out": 10.0
+      },
+      "effort": "low",
+      "est_usd_offer": 0.015
+    },
+    "market": {
+      "enabled": true,
+      "max_total": 4000,
+      "until_usd_month": 6.3,
+      "budget_usd_run": 0.8,
+      "per_run": 400,
+      "details_minutes": 25,
+      "gallery_minutes": 6,
+      "_info": "ocena wnętrz (Haiku) dla ofert z garażem i terminem do 4000 zł spoza listy; tylko pełny skan/details; staje przy 6,3 $ w miesiącu"
     }
   }
 }

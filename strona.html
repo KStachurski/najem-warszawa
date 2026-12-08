@@ -467,6 +467,10 @@ body.tab-cen .layout,body.tab-cen #toolbar,body.tab-cen #newbar,body.tab-cen #vi
 .dtab{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
 .dtab th{color:var(--faint);font-weight:600;text-align:right;padding:2px 4px;white-space:nowrap}.dtab th:first-child,.dtab td:first-child{text-align:left}
 .dtab td{padding:3px 4px;border-top:1px solid var(--line);text-align:right;white-space:nowrap}
+.dos .aim{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}.dos .aim span{background:var(--chip);border-radius:999px;padding:2px 9px;font-size:12.5px}
+.dos .dwhy{margin:2px 0 6px;font-weight:500}.dos .dgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin:8px 0}
+.dos ul.dl{margin:3px 0 0;padding-left:18px;font-size:13.5px}.dos ul.dl.bad li{color:var(--bad)}.dos ol.cq{margin:3px 0 6px;padding-left:20px}
+.area .arow{display:grid;grid-template-columns:118px 1fr;gap:8px;font-size:13.5px;padding:3px 0;border-bottom:1px dashed var(--line)}.area .arow span:first-child{color:var(--soft)}
 .dtab tr[data-cdist]{cursor:pointer}.dtab tr[data-cdist]:hover td{background:var(--card2)}
 .dtab tr.on td{background:var(--brand-soft)}
 .dtab .ok{color:var(--good);font-weight:600}.dtab .hi{color:var(--warn)}
@@ -1246,16 +1250,17 @@ function cenAll() {
   return [...out.values()];
 }
 function cenGroups() {
-  const top = finTop(), G = { fin: [], view: [], talk: [], saved: [], best: [], rest: [] };
+  const top = finTop(), G = { fin: [], view: [], talk: [], saved: [], best: [], mkt: [], rest: [] };
   let hiddenRej = 0;
   for (const a of cenAll()) {
     const s = cStat(a), lv = finOf(a), log = cLog(a);
     if (s === "rejected" || (!s && !(lv > 0) && ratedR(a) === -1)) { hiddenRej++; continue }
-    if (!a.gone && !a.match && !a.near && !a.almost && !s && !(lv > 0)) continue;
+    if (!a.gone && !a.match && !a.near && !a.almost && !a.mkt_pick && !s && !(lv > 0)) continue;
     if (top > 0 && lv >= top) G.fin.push(a);
     else if (s === "viewing") G.view.push(a);
     else if (s === "wrote" || log.length) G.talk.push(a);
     else if (s === "saved" || lv > 0) G.saved.push(a);
+    else if (a.mkt_pick && !a.match && !a.near && !a.almost) G.mkt.push(a);
     else if (ratedR(a) == null && a.garage !== 0 && (lateDays(a) ?? 0) <= 14 && !isSusp(a)) G.best.push(a);
     else G.rest.push(a);
   }
@@ -1285,7 +1290,7 @@ function cenToday(all) {
   }
   return out.sort((x, y) => x.o - y.o);
 }
-const SECS = [["fin", "🔥 Finaliści"], ["view", "👁 Oglądania"], ["talk", "📞 W kontakcie"], ["saved", "☆ Zapisane"], ["best", "✨ Najlepsze, których jeszcze nie oceniałeś"], ["rest", "Reszta pasujących"]];
+const SECS = [["fin", "🔥 Finaliści"], ["view", "👁 Oglądania"], ["talk", "📞 W kontakcie"], ["saved", "☆ Zapisane"], ["best", "✨ Najlepsze, których jeszcze nie oceniałeś"], ["mkt", "💎 Nowoczesne z rynku (spoza listy, z garażem, do 4000 zł)"], ["rest", "Reszta pasujących"]];
 function cenRow(a) {
   const rc = realCost(a), s = cStat(a), lv = finOf(a), ld = lateDays(a), log = cLog(a), v = cst(a), dn = daysOn(a);
   const budget = (D.criteria && D.criteria.max_total_pln) || 3500;
@@ -1298,6 +1303,8 @@ function cenRow(a) {
   b.push(a.garage === 1 ? `<span class="bdg ${a.garage_paid && !num(dealOf(a).garage) ? "" : "g"}">🅿${a.garage_paid && !num(dealOf(a).garage) ? " płatny" : ""}</span>` : a.garage === 0 ? '<span class="bdg b">bez garażu</span>' : '<span class="bdg w">garaż?</span>');
   b.push(ld == null ? '<span class="bdg w">termin?</span>' : ld <= 0 ? '<span class="bdg g">✓ termin</span>' : `<span class="bdg ${ld <= 14 ? "w" : "b"}">+${ld} dni</span>`);
   if (a.price_drop > 0) b.push(`<span class="bdg g">↓ ${zl(a.price_drop)}</span>`);
+  if (a.dossier && VERDICT[a.dossier.verdict]) b.push(`<span class="bdg ${{ swietne: "g", dobre: "g", slabe: "b" }[a.dossier.verdict] || ""}" title="Teczka AI">📁 ${esc(VERDICT[a.dossier.verdict])}</span>`);
+  if (a.mkt_pick) b.push('<span class="bdg">💎 rynek</span>');
   if (dn != null && dn >= 30) b.push(`<span class="bdg">wisi ${dn >= 120 ? "120+" : dn} dni</span>`);
   if (isNew(a) || a.is_new) b.push('<span class="bdg g">nowe</span>');
   if (Object.keys(dealOf(a)).length) b.push('<span class="bdg g">🤝 ustalenia</span>');
@@ -1431,6 +1438,7 @@ function cenNego(a) {
   if (num(a.fair_total) && num(a.total)) pts.push(`Podobne mieszkania (zł/m²) kosztują ok. ${zl(a.fair_total)}.`);
   const tr = (mktD() || {}).trend || []; const dr = tr.reduce((s, x) => s + x.drops, 0), ri = tr.reduce((s, x) => s + x.rises, 0);
   if (dr + ri >= 5) pts.push(`Rynek: ${dr} obniżek vs ${ri} podwyżek w Twoim segmencie od ${esc(dShort(tr[0].d))}${dr > ri * 2 ? " – grudzień jest po stronie najemcy" : ""}.`);
+  if (a.dossier && Array.isArray(a.dossier.negotiation)) for (const x of a.dossier.negotiation.slice(0, 4)) if (typeof x === "string") pts.push(`<span class="sync">AI:</span> ${esc(x)}`);
   if (a.free_from && Date.parse(a.free_from) <= Date.now()) pts.push("Stoi puste – zaproponuj szybką decyzję w zamian za niższą cenę albo start od 1.01 bez płacenia za grudzień.");
   return pts;
 }
@@ -1449,7 +1457,9 @@ function cenPanel(a) {
     ["Rok budowy", a.year], ["Klimatyzacja", d.ac === "tak" ? "tak (ustalone)" : d.ac === "nie" ? "nie (ustalone)" : a.ac === 1 ? "tak" : a.ac === 0 ? "nie" : a.photo_ai?.ac === "widoczna" ? "widać na zdjęciach" : "?"],
     ["Balkon", a.balcony === 1 ? "tak" : a.balcony === 0 ? "nie" : "?"], ["Winda", a.lift === 1 ? "tak" : a.lift === 0 ? "nie" : null], ["Umeblowane", a.furnished === 1 ? "tak" : a.furnished === 0 ? "nie" : null],
     ["Zmywarka", a.dishwasher === 1 ? "tak" : null], ["Pralka", a.washer === 1 ? "tak" : null], ["zł/m²", ppm(a) && Math.round(ppm(a))], ["Wystawił", a.agency || (a.gone ? null : "prywatnie")],
-    ["Żabka", a.zabka_m != null && `${a.zabka_m} m`], ["Siłownia", a.gym_m != null && `${a.gym_m} m`], ["Hałas (ulica)", a.noise_m != null && `${a.noise_m} m`],
+    ["Żabka", a.zabka_m != null && `${a.zabka_m} m`], ["Siłownia", a.gym_m != null && `${a.gym_m} m`],
+    ["Multisport", a.ms_m != null && `${a.ms_name || "siłownia"} · ${a.ms_m >= 1000 ? (a.ms_m / 1000).toFixed(1).replace(".", ",") + " km" : a.ms_m + " m"} (${walkMin(a.ms_m)} min pieszo)`],
+    ["Hałas (ulica)", a.noise_m != null && `${a.noise_m} m`],
     ["Biurko 160×80", a.photo_ai && { tak_w_salonie: "w salonie", tak_w_sypialni: "w sypialni", ciasno: "ciasno", nie: "raczej nie" }[a.photo_ai.desk]],
     ["Źródło", D.sources[a.source] || a.source], ["Wykryte", a.first_seen && fmtTs(a.first_seen)]].filter(x => x[1] != null && x[1] !== false && x[1] !== "");
   const also = (a.dupes || []).map(x => x && safeUrl(x.url) ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(D.sources[x.source] || x.source)} ↗</a>` : "").filter(Boolean);
@@ -1488,7 +1498,9 @@ function cenPanel(a) {
       ${s === "viewing" ? checklist(a, cKey(a), v) : ""}</div>
     <div class="cbox2"><div class="cbx"><h4>💰 Koszt</h4>${cost}</div>
       <div class="cbx"><h4>🤝 Siła negocjacji</h4>${neg.length ? `<ul class="cneg">${neg.map(x => `<li>${x}</li>`).join("")}</ul>` : '<div class="sub">Brak danych.</div>'}</div></div>
+    ${dossierBox(a)}
     <div class="cbx"><h4>❓ Zapytaj przy telefonie</h4><ul class="cq">${q.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>
+    ${areaBox(a)}
     <div class="cbx"><h4>🤝 Ustalenia (nadpisują ogłoszenie i przeliczają kolejność)</h4><div class="cdeal">
       ${dl("price", "Najem (zł)", "number", a.price)}${dl("admin", "Czynsz adm. (zł)", "number", adm ?? "")}${dl("garage", "Garaż (zł, 0 = w cenie)", "number", a.garage_paid ? g.v : a.garage === 1 ? 0 : "")}
       ${dl("from", "Start najmu", "date", "")}${dl("deposit", "Kaucja (zł)", "number", a.deposit ?? "")}
@@ -1496,7 +1508,7 @@ function cenPanel(a) {
     <div><textarea class="cnote" data-cnote placeholder="Notatki: z kim rozmawiałeś, wrażenia, co dalej…" aria-label="Notatki">${esc(v.note || "")}</textarea></div>
     ${!a.gone && num(effS(a)) ? `<div class="cbx"><h4>⭐ Wartość dla Ciebie: <span style="color:${valColor(effS(a))}">${signed(effS(a))}</span> vs typowa oferta</h4>${drivers(a)}
       ${partsOf(a).length ? `<details><summary class="sub" style="cursor:pointer">Pełne rozbicie</summary><table class="parts">${partsOf(a).filter(p => p[1] && Math.abs(p[0]) > 1).map(([x, t]) => `<tr><td>${esc(t)}</td><td class="v ${x > 0 ? "p" : "n"}">${x > 0 ? "+" : "−"}${Math.abs(Math.round(x))} zł</td></tr>`).join("")}</table></details>` : ""}</div>` : ""}
-    ${aiBox(a.photo_ai)}${ai2Box(a)}
+    ${aiBox(a.photo_ai)}${a.dossier ? "" : ai2Box(a)}
     ${Array.isArray(a.highlights) && a.highlights.length ? `<ul class="hl">${a.highlights.filter(x => typeof x === "string").slice(0, 6).map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
     ${allPros.length || allCons.length ? `<div class="cpc"><div>${allPros.map(x => `<div class="p">${esc(x)}</div>`).join("")}</div><div>${allCons.map(x => `<div class="c">${esc(x)}</div>`).join("")}</div></div>` : ""}
     ${risk && risk.level !== "low" ? `<div class="riskr ${risk.level} open">${risk.reasons.map(x => `<div>⚠ ${esc(x)}</div>`).join("")}</div>` : ""}
@@ -1504,6 +1516,29 @@ function cenPanel(a) {
     ${spark(a.history)}
     ${num(a.lat) ? `<div class="cmap" id="cenMap"></div>` : ""}
   </div>`;
+}
+const strs = x => Array.isArray(x) ? x.filter(y => typeof y === "string" && y.trim()) : [];
+const walkMin = m => Math.max(1, Math.round(m * 1.3 / 80));   // linia prosta → trasa (~×1,3), 80 m/min
+function dossierBox(a) {
+  const d = a.dossier; if (!d || typeof d !== "object") return "";
+  const li = (arr, cls) => arr.length ? `<ul class="${cls}">${arr.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
+  const good = strs(d.good), hid = strs(d.hidden_costs), red = strs(d.red_flags), qs = strs(d.questions);
+  const bits = [d.interior && `wnętrze: ${d.interior}`, num(d.taste) && `w Twoim guście: ${d.taste}/10`, d.building && d.building !== "nie_wiadomo" && `budynek: ${d.building}`, d.layout && d.layout !== "nie_wiadomo" && `układ: ${d.layout}`].filter(x => typeof x === "string").map(x => x.replace(/_/g, " "));
+  return `<div class="cbx dos"><h4>📁 Teczka AI ${VERDICT[d.verdict] ? `<span class="vd ${esc(d.verdict)}">${esc(VERDICT[d.verdict])}</span>` : ""}</h4>
+    ${d.why ? `<p class="dwhy">${esc(d.why)}</p>` : ""}${bits.length ? `<div class="aim">${bits.map(b => `<span>${esc(b)}</span>`).join("")}</div>` : ""}
+    <div class="dgrid">${good.length ? `<div><b>👍 Plusy</b>${li(good, "dl")}</div>` : ""}${hid.length ? `<div><b>💸 Ukryte koszty</b>${li(hid, "dl")}</div>` : ""}${red.length ? `<div><b>⚠ Czerwone flagi</b>${li(red, "dl bad")}</div>` : ""}</div>
+    ${qs.length ? `<div><b>❓ Pytania wg AI (po kolei)</b><ol class="cq">${qs.map(x => `<li>${esc(x)}</li>`).join("")}</ol></div>` : ""}
+    <div class="sub">Opis i zdjęcia przeczytał ${esc(d.model || "model AI")}${d.analyzed ? ` (${esc(dShort(d.analyzed))})` : ""} – może się mylić, sprawdzaj przy telefonie.</div></div>`;
+}
+function areaBox(a) {
+  const o = a.area_ai; if (!o || typeof o !== "object") return "";
+  const rows = [["🧭 Klimat", o.vibe], ["🚇 Dojazd", o.commute], ["🛒 Na co dzień", o.daily], ["🌳 Zieleń", o.green], ["🔊 Hałas", o.noise], ["🚗 Parkowanie", o.parking]].filter(x => typeof x[1] === "string" && x[1]);
+  const f = o.facts || {}, pros = strs(o.pros), cons = strs(o.cons);
+  return `<div class="cbx area"><h4>🗺️ Okolica${a.district ? ` – ${esc([a.subdistrict && a.subdistrict !== a.district ? a.subdistrict : null, a.district].filter(Boolean).join(", "))}` : ""}</h4>
+    ${rows.map(([k, x]) => `<div class="arow"><span>${k}</span><span>${esc(x)}</span></div>`).join("")}
+    ${pros.length || cons.length ? `<div class="cpc"><div>${pros.map(x => `<div class="p">${esc(x)}</div>`).join("")}</div><div>${cons.map(x => `<div class="c">${esc(x)}</div>`).join("")}</div></div>` : ""}
+    ${f.metro || f.km != null ? `<div class="sub">Z mapy: metro ${esc(String(f.metro || "?"))} · centrum ${esc(String(f.km ?? "?")).replace(".", ",")} km w linii prostej${f.park ? ` · park ${esc(String(f.park))}` : ""}</div>` : ""}
+    <div class="sub">Opis AI na podstawie danych z mapy – sprawdź na miejscu.</div></div>`;
 }
 function cenMiniMap(a) {
   if (CEN.map) { CEN.map.remove(); CEN.map = null }

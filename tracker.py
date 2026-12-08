@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import szczegoly as sz
 import zrodla
 import zdjecia
+import teczka
 STATE = Path(__file__).parent / "data"   # cały stan (baza, cache) w jednym folderze – stały klucz cache w GitHub Actions
 STATE.mkdir(exist_ok=True)
 zrodla.VANTAGE_CACHE = STATE / "vantage_cache.json"
@@ -590,6 +591,10 @@ def analyze(c, with_pois=True):
     photo_res = {p["id"]: json.loads(p["result"]) for p in c.execute("SELECT id, result FROM photo_ai WHERE result IS NOT NULL")}
     gal = zdjecia.gallery(c)
     ai2 = zdjecia.second_opinions(c)
+    dos = teczka.dossiers(c)   # teczka (Sonnet) zastępuje drugą opinię – ma te same pola
+    for i, d in dos.items():
+        ai2[i] = {k: d[k] for k in ("interior", "taste", "building", "layout", "verdict", "why", "model") if k in d}
+    area_ai = teczka.areas(c)
     anchors = [(d["lat"], d["lon"], r["district"]) for r in uniq if (d := details.get(r["id"])) and d["exact"] and d["lat"] and r["district"]]
     for r in uniq:
         d = details.get(r["id"])
@@ -709,8 +714,11 @@ def analyze(c, with_pois=True):
         r["photo_ai2"] = ai2.get(r["id"])
         if r["_photo"] and r["photo_ai2"]:   # druga, dokładniejsza opinia ma pierwszeństwo co do wnętrza i gustu
             r["_photo"] = {**r["_photo"], **{k: r["photo_ai2"][k] for k in ("interior", "taste", "layout") if k in r["photo_ai2"]}}
+        r["dossier"] = dos.get(r["id"])
         r["photos"] = gal.get(r["id"]) or next((gal[d["id"]] for d in r.get("dupes") or [] if d.get("id") in gal), None)
         sz.apply(r, details.get(r["id"]), pois, crit)
+    for r in uniq:   # przewodnik po okolicy (kratka ~110×70 m)
+        r["area_ai"] = area_ai.get(teczka.cell(r["lat"], r["lon"])) if r.get("lat") and r.get("lon") and r.get("loc_exact") else None
     # seria tanich ofert „od osoby prywatnej” dodanych w krótkim czasie = typowy schemat oszustwa
     scam_batch(uniq)
     W = {**sz.DEFAULT_W, **(crit.get("value") or {})}
@@ -1072,6 +1080,23 @@ def market_stats(c, uniq, crit, days=21, today=None):
             "districts": districts, "budget": budget, "trend": trend}
 
 
+def market_pool(uniq, crit, max_total=4000):
+    """Oferty spoza listy (nie przechodzą podstawowych warunków), ale w Twoim segmencie: garaż, termin, do ~4000 zł.
+    Dla nich AI ocenia zdjęcia, żeby wyłapać nowoczesne wnętrza, które dziś odpadają (np. lekko powyżej budżetu)."""
+    mv_to = ((crit.get("move_in") or {}).get("to") or "")[:10]
+    return [r for r in uniq if not (r.get("basic_ok") or r.get("almost")) and in_segment(r, crit)
+            and r.get("garage") == 1 and (r.get("total") or 0) <= max_total and not r.get("suspect")
+            and (not r.get("free_from") or not mv_to or str(r["free_from"])[:10] <= mv_to)]
+
+
+def mark_market_picks(uniq, crit):
+    """„💎 Nowoczesne z rynku”: oferty z puli rynkowej, które AI oceniło jako nowoczesne lub luksusowe."""
+    for r in market_pool(uniq, crit):
+        p = r.get("photo_ai2") or r.get("photo_ai") or {}
+        if p.get("interior") in ("nowoczesne", "luksusowe"):
+            r["mkt_pick"] = True
+
+
 # ---------------------------------------------------------------- dashboard
 UI_FIELDS = ["id", "source", "url", "title", "price", "admin", "admin_est", "total", "area", "rooms", "floor", "district",
              "subdistrict", "street", "agency", "photo", "first_seen", "created", "discount", "fair_total", "price_drop",
@@ -1079,7 +1104,7 @@ UI_FIELDS = ["id", "source", "url", "title", "price", "admin", "admin_est", "tot
              "loc_exact", "zabka_m", "gym_m", "shop_m", "free_from", "deposit", "dupes", "over_budget", "garage",
              "surplus", "worth", "parts", "to_confirm", "noise_m", "photo_ai", "photos", "photo_ai2", "scam_batch", "almost", "almost_why", "institutional", "building_type", "floors_total", "closed",
              "garage_paid", "ac", "balcony", "furnished", "dishwasher", "washer", "lift", "history", "total_stated", "detailed",
-             "highlights", "risk"]
+             "highlights", "risk", "ms_m", "ms_name", "dossier", "area_ai", "mkt_pick"]
 SOURCE_NAMES = {"otodom": "Otodom", "olx": "OLX", "morizon": "Morizon/Gratka", "nieruchomosci-online": "Nieruchomości-online",
                 "domiporta": "Domiporta", "adresowo": "Adresowo", "lifespot": "LifeSpot", "vantage": "Vantage Rent",
                 "sprzedajemy": "Sprzedajemy", "szybko": "Szybko.pl"}
@@ -1088,7 +1113,8 @@ SOURCE_NAMES = {"otodom": "Otodom", "olx": "OLX", "morizon": "Morizon/Gratka", "
 def report(c):
     uniq, stats = analyze(c)
     # na stronę trafiają oferty, które przechodzą podstawowe warunki (cena, metraż, pokoje, piętro) – reszta to statystyki
-    shown = [r for r in uniq if r["basic_ok"] or r.get("almost")]
+    mark_market_picks(uniq, CFG["criteria"])
+    shown = [r for r in uniq if r["basic_ok"] or r.get("almost") or r.get("mkt_pick")]
     data = []
     for r in shown:
         d = {k: r.get(k) for k in UI_FIELDS}
@@ -1183,12 +1209,37 @@ def main():
                                  minutes=pc.get("gallery_minutes", 8))
         except Exception as e:
             print(f"  ! galeria: {type(e).__name__}: {e}")
-        # druga opinia mocniejszego modelu dla czołówki (wymaga galerii)
+        # teczki AI dla czołówki (zastępują drugą opinię; wymagają galerii) i przewodnik po okolicy
         try:
             u3, _ = analyze(c)
-            zdjecia.run_second(c, [r for r in u3 if r["match"] or r["near"]], pc)
+            if (pc.get("second") or {}).get("enabled"):
+                zdjecia.run_second(c, [r for r in u3 if r["match"] or r["near"]], pc)
+            teczka.run_dossiers(c, u3, pc)
         except Exception as e:
-            print(f"  ! druga opinia: {type(e).__name__}: {e}")
+            print(f"  ! teczki AI: {type(e).__name__}: {e}")
+        try:
+            teczka.run_areas(c, analyze(c)[0], pc)
+        except Exception as e:
+            print(f"  ! okolice AI: {type(e).__name__}: {e}")
+        # ocena wnętrz w całym segmencie rynku (tylko pełny skan / details; osobny limit, na końcu kolejki budżetu)
+        mk = pc.get("market") or {}
+        if mk.get("enabled") and not quick:
+            try:
+                u4, _ = analyze(c, with_pois=False)
+                pool = market_pool(u4, CFG["criteria"], mk.get("max_total", 4000))
+                if zdjecia.month_spend(c) < float(mk.get("until_usd_month", 6.3)):
+                    print(f"Rynek: {len(pool)} ofert w puli (garaż, termin, ≤{mk.get('max_total', 4000)} zł) – szczegóły i zdjęcia")
+                    sz.enrich(c, pool, timed_fetch(mk.get("details_minutes", 25)), CFG["scraping"]["delay_seconds"])
+                    u4, _ = analyze(c, with_pois=False)
+                    pool = market_pool(u4, CFG["criteria"], mk.get("max_total", 4000))
+                    zdjecia.run(c, pool, fetch, {**pc, "budget_usd_month": float(mk.get("until_usd_month", 6.3)),
+                                                 "budget_usd_run": float(mk.get("budget_usd_run", 0.8))},
+                                int(mk.get("per_run", 400)))
+                    zdjecia.fill_gallery(c, [r for r in pool], fetch, minutes=mk.get("gallery_minutes", 6))
+                else:
+                    print("Rynek: pomijam ocenę wnętrz – osiągnięty próg budżetu miesięcznego")
+            except Exception as e:
+                print(f"  ! rynek (wnętrza): {type(e).__name__}: {e}")
         # czy linki do czołówki jeszcze działają (zdjęte ogłoszenie => pokaż kopię z innego portalu albo ukryj)
         try:
             check_alive(c, analyze(c)[0])
