@@ -956,6 +956,21 @@ function toast(msg, action, onAction) {
   t.style.display = "block"; clearTimeout(toastT); toastT = setTimeout(() => t.style.display = "none", action ? 6000 : 2600);
 }
 const fmtTs = iso => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleString("pl-PL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) };
+// strażnik: stan z ostatniego otwarcia strony ogłoszenia (gone = potwierdzone dwoma sprawdzeniami)
+const watchOf = id => (D && D.watch && D.watch[id]) || null;
+function ghostOf(id, sn) {
+  const w = watchOf(id), when = w && w.at ? fmtTs(w.at) : "", base = { ...(sn || { title: id }), id, pros: [], missing: [] };
+  if (w && w.st === "gone") return { ...base, gone: true, cons: [`Zdjęta z portalu – potwierdzone dwoma sprawdzeniami (ostatnio ${when}).`] };
+  if (w && w.st === "active") return { ...base, away: true, cons: [`Aktywna na portalu (sprawdzone ${when}${num(w.price) ? `: ${zl(w.price)} najmu${num(w.admin) ? ` + ${zl(w.admin)} czynszu` : ""}` : ""}), ale nie ma jej w danych strony – sprawdź link.`] };
+  return { ...base, unk: true, cons: [w && w.st === "pending" ? `Portal pokazał ją jako zdjętą (${when}) – czekam na drugie potwierdzenie przy kolejnym skanie.`
+    : `Jeszcze jej nie sprawdziłem${w && w.at ? ` (ostatnia próba ${when} nieudana)` : ""} – otwórz link.`] };
+}
+function watchLine(a) {
+  const w = watchOf(a.id); if (!w) return "";
+  const t = fmtTs(w.at), txt = w.st === "active" ? `✓ aktywna na portalu – sprawdzone ${t}` : w.st === "gone" ? `✕ zdjęta – potwierdzone ${t}`
+    : w.st === "pending" ? `? portal pokazał „zdjęta” ${t} – czekam na potwierdzenie` : `? ostatnia próba sprawdzenia ${t} nieudana`;
+  return `<div class="sub faint" style="margin-top:4px">${esc(txt)}</div>`;
+}
 
 // ---------------------------------------------------------------- dane
 async function load() {
@@ -1050,8 +1065,7 @@ function pool() {
       if (!v || !v.s || id.startsWith("r:")) continue;
       const a = byId.get(id);
       if (a) { if (!seen.has(a.id)) { seen.add(a.id); out.push(a) } continue }
-      out.push({ ...v.snap, id, gone: true, pros: [], missing: [],
-        cons: ["Nie ma jej już na liście – wynajęta, zdjęta albo przestała spełniać warunki (np. podniesiona cena). Sprawdź link."] });
+      out.push(ghostOf(id, v.snap));
     }
     return out;
   }
@@ -1247,7 +1261,7 @@ function cenAll() {
   for (const a of D.ads) for (const d of a.dupes || []) if (d && d.id && !byId.has(d.id)) byId.set(d.id, a);
   const out = new Map(D.ads.map(a => [a.id, a]));
   const ghost = (id, v) => { if (byId.has(id) || out.has(id)) return; const sn = v?.snap || (LS.get("finSnap", {}) || {})[id]; if (!sn) return;
-    out.set(id, { ...sn, id, gone: true, pros: [], cons: ["Nie ma jej już na liście – wynajęta, zdjęta albo przestała spełniać warunki. Sprawdź link."], missing: [] }) };
+    out.set(id, ghostOf(id, sn)) };
   for (const [id, v] of Object.entries(statuses)) if (v && v.s && v.s !== "rejected" && !id.startsWith("r:") && id !== "fin" && id !== "zones") ghost(id, v);
   for (const [id, lv] of Object.entries(finState().lv || {})) if (lv > 0) ghost(id, statuses[id]);
   return [...out.values()];
@@ -1312,6 +1326,8 @@ function cenRow(a) {
   if (isNew(a) || a.is_new) b.push('<span class="bdg g">nowe</span>');
   if (Object.keys(dealOf(a)).length) b.push('<span class="bdg g">🤝 ustalenia</span>');
   if (a.gone) b.push('<span class="bdg b">zniknęła</span>');
+  else if (a.unk) b.push('<span class="bdg">niesprawdzona</span>');
+  else if (a.away || (a.watched && !a.match && !a.near && !a.almost && !a.mkt_pick)) b.push('<span class="bdg">poza filtrami</span>');
   const ph = safeUrl(a.photo) || photosOf(a)[0];
   const where = [a.street, a.subdistrict && a.subdistrict !== a.district ? a.subdistrict : null, a.district].filter(Boolean).join(", ");
   const facts = [a.area && `${String(a.area).replace(".", ",")} m²`, a.rooms && `${a.rooms} pok.`, a.floor != null && a.floor !== 99 && `${a.floor === 0 ? "parter" : a.floor + ". p."}`, a.year && `${a.year}`].filter(Boolean).join(" · ");
@@ -1499,7 +1515,7 @@ function cenPanel(a) {
       ${s === "viewing" && typeof v.when === "string" ? `<div class="cnext">👁 Oglądanie: <b>${esc(fmtWhen(v.when))}</b></div>` : ""}
       ${log.length ? `<ul class="clog">${[...log].reverse().slice(0, 8).map(e => `<li>${esc(fmtTs(new Date(e.t).toISOString()))} · <b>${esc(LOGK[e.k] || e.k)}</b>${e.d ? " → " + esc(e.k === "viewing" ? fmtWhen(e.d) : dShort(e.d)) : ""}${e.x ? " – " + esc(e.x) : ""}</li>`).join("")}</ul>` : '<div class="sub" style="margin-top:6px">Jeszcze bez kontaktu.</div>'}
       ${s === "viewing" ? checklist(a, cKey(a), v) : ""}</div>
-    <div class="cbox2"><div class="cbx"><h4>💰 Koszt</h4>${cost}</div>
+    <div class="cbox2"><div class="cbx"><h4>💰 Koszt</h4>${cost}${watchLine(a)}</div>
       <div class="cbx"><h4>🤝 Siła negocjacji</h4>${neg.length ? `<ul class="cneg">${neg.map(x => `<li>${x}</li>`).join("")}</ul>` : '<div class="sub">Brak danych.</div>'}</div></div>
     ${dossierBox(a)}
     <div class="cbx"><h4>❓ Zapytaj przy telefonie</h4><ul class="cq">${q.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>
@@ -1642,7 +1658,7 @@ function chgData() {
   for (const [id, why] of mineIds()) {
     const a = byId.get(id);
     if (a) { if (seen.has(a.id)) continue; seen.add(a.id); snaps[id] = { ...SNAP(a), t: Date.now() }; mine.push({ a, why, info: chgInfo(a) }) }
-    else { const sn = (statuses[id] || {}).snap || snaps[id]; mine.push({ a: { ...(sn || { title: id }), id, gone: true }, why, info: null }) }
+    else { const sn = (statuses[id] || {}).snap || snaps[id]; mine.push({ a: ghostOf(id, sn), why, info: null }) }
   }
   LS.set("finSnap", snaps);
   const all = D.ads.map(chgInfo).filter(Boolean).filter(x => stOf(x.a) !== "rejected").sort((x, y) => y.lastT - x.lastT || x.net - y.net);
@@ -1655,7 +1671,7 @@ function chgRow(x, why) {
   const a = x.a, i = x.info === undefined ? x : x.info, cost = effCost(a) ?? a.total;
   const head = `<b>${esc((a.title || "").slice(0, 60))}</b> <span class="faint">${esc([a.district, a.street].filter(Boolean).join(" · "))}</span>`;
   const now = `<span class="chgnow">${zl(cost)}${a.garage_paid ? ' <span class="faint">z płatnym garażem</span>' : ""}</span>`;
-  const badge = !i ? (a.gone ? `<span class="chgd neg">❌ zniknęła · ostatnio ${zl(a.total)}</span>` : `<span class="chgd faint">bez zmian</span>`)
+  const badge = !i ? (a.gone ? `<span class="chgd neg">❌ zniknęła (potwierdzone) · ostatnio ${zl(a.total)}</span>` : a.unk ? `<span class="chgd faint">niesprawdzona – otwórz link</span>` : a.away ? `<span class="chgd faint">aktywna, poza filtrami</span>` : `<span class="chgd faint">bez zmian</span>`)
     : `<span class="chgd ${i.net < 0 ? "pos" : i.net > 0 ? "neg" : ""}">${i.net < 0 ? "📉" : i.net > 0 ? "📈" : "↔"} ${dzl(i.net)} od ${dmy(i.pts[0].d)}</span>`;
   const tl = i ? `<div class="chgtl">${i.pts.map((p, k) => `${k ? " → " : ""}<span${k && p.v !== i.pts[k - 1].v ? ` class="${p.v < i.pts[k - 1].v ? "pos" : "neg"}"` : ""}>${dmy(p.d)} ${zl(p.v)}</span>`).join("")}${i.lastT > lastVisit && lastVisit > 0 ? ' <span class="nn">nowa zmiana</span>' : ""}</div>` : "";
   const link = safeUrl(a.url) ? ` <a href="${esc(a.url)}" target="_blank" rel="noopener">ogłoszenie ↗</a>` : "";

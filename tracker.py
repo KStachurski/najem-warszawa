@@ -13,6 +13,7 @@ import szczegoly as sz
 import zrodla
 import zdjecia
 import teczka
+import straz
 STATE = Path(__file__).parent / "data"   # cały stan (baza, cache) w jednym folderze – stały klucz cache w GitHub Actions
 STATE.mkdir(exist_ok=True)
 zrodla.VANTAGE_CACHE = STATE / "vantage_cache.json"
@@ -149,25 +150,28 @@ def demote_stretch(r, over, crit):
         r["almost_why"] = [f"{r['total']:.0f} zł – {over:.0f} zł ponad budżet"]
 
 
-def check_alive(c, uniq, n=400, max_age_h=20, minutes=12, delay=0.8):
+def check_alive(c, uniq, n=400, max_age_h=20, minutes=12, delay=0.8, checker=None):
     """Czy linki do czołówki rankingu jeszcze działają – zdjęte ogłoszenia znikają ze strony
-    (a gdy to samo mieszkanie jest na innym portalu, pokazuje się tamto ogłoszenie)."""
+    (a gdy to samo mieszkanie jest na innym portalu, pokazuje się tamto ogłoszenie). Ta sama metoda i to samo
+    podwójne potwierdzenie co strażnik (straz.py)."""
     sz.ensure_alive(c)
+    straz.ensure(c)
+    checker = checker or straz.check
     old = (datetime.now(timezone.utc) - timedelta(hours=max_age_h)).isoformat()
-    recent = {row[0] for row in c.execute("SELECT id FROM alive WHERE checked>=?", (old,))}
+    recent = {row[0] for row in c.execute("SELECT id FROM alive WHERE checked>=?", (old,))} | \
+        {row[0] for row in c.execute("SELECT id FROM watch WHERE checked>=?", (old,))}
     # wszystko, co może trafić do turnieju „Finaliści” (match / near / almost), od najlepszych
     top = sorted([r for r in uniq if r.get("match") or r.get("near") or r.get("almost")], key=lambda r: -r["surplus"])[:n]
     deadline, n_chk, gone = time.time() + minutes * 60, 0, []
     for r in top:
         if r["id"] in recent or time.time() > deadline:
             continue
-        g = probe(r["url"])
+        out = straz.record(c, r["id"], r["url"], checker(r["url"], r["source"]))
         time.sleep(delay)
-        if g is None:
+        if out == "unknown":
             continue
         n_chk += 1
-        sz.mark_gone(c, r["id"], int(g))
-        if g:
+        if out == "gone":
             gone.append(r["id"])
     c.commit()
     print(f"Linki: sprawdzono {n_chk} z {len(top)} kandydatów, zdjętych {len(gone)}" + (f" ({', '.join(gone[:5])})" if gone else ""))
@@ -1108,17 +1112,37 @@ UI_FIELDS = ["id", "source", "url", "title", "price", "admin", "admin_est", "tot
              "surplus", "worth", "parts", "to_confirm", "noise_m", "photo_ai", "photos", "photo_ai2", "scam_batch", "almost", "almost_why", "institutional", "building_type", "floors_total", "closed",
              "garage_paid", "ac", "balcony", "furnished", "dishwasher", "washer", "lift", "history", "total_stated", "detailed",
              "highlights", "risk", "ms_m", "ms_name", "dossier", "area_ai", "mkt_pick",
-             "total_base", "garage_cost", "garage_known"]
-SOURCE_NAMES = {"otodom": "Otodom", "olx": "OLX", "morizon": "Morizon/Gratka", "nieruchomosci-online": "Nieruchomości-online",
+             "total_base", "garage_cost", "garage_known", "watched"]
+SOURCE_NAMES = {"otodom": "Otodom", "olx": "OLX", "morizon": "Morizon", "gratka": "Gratka", "nieruchomosci-online": "Nieruchomości-online",
                 "domiporta": "Domiporta", "adresowo": "Adresowo", "lifespot": "LifeSpot", "vantage": "Vantage Rent",
                 "sprzedajemy": "Sprzedajemy", "szybko": "Szybko.pl"}
+
+
+_WATCH = None
+
+
+def watch_targets():
+    """Twoje obserwowane oferty: statusy z gista (sekret GIST_TOKEN) albo ostatnia kopia + finaliści z config."""
+    global _WATCH
+    if _WATCH is None:
+        st = straz.load_statuses(STATE / "gist_statuses.json")
+        _WATCH = straz.watched(st, ((CFG.get("photos") or {}).get("dossier") or {}).get("priority") or [])
+    return dict(_WATCH)
 
 
 def report(c):
     uniq, stats = analyze(c)
     # na stronę trafiają oferty, które przechodzą podstawowe warunki (cena, metraż, pokoje, piętro) – reszta to statystyki
     mark_market_picks(uniq, CFG["criteria"])
-    shown = [r for r in uniq if r["basic_ok"] or r.get("almost") or r.get("mkt_pick")]
+    # Twoje obserwowane oferty są zawsze na stronie (także ponad limitem) – inaczej wyglądałyby na zdjęte
+    try:
+        mine = watch_targets()
+    except Exception as e:
+        print(f"  ! obserwowane: {type(e).__name__}: {e}")
+        mine = {}
+    for r in uniq:
+        r["watched"] = r["id"] in mine or any(d.get("id") in mine for d in r.get("dupes") or [])
+    shown = [r for r in uniq if r["basic_ok"] or r.get("almost") or r.get("mkt_pick") or r["watched"]]
     data = []
     for r in shown:
         d = {k: r.get(k) for k in UI_FIELDS}
@@ -1140,6 +1164,7 @@ def report(c):
         print(f"Przegląd rynku: błąd {e!r}")
     payload = {"ads": data, "stats": stats, "criteria": CFG["criteria"], "runs": runs, "sources": SOURCE_NAMES,
                "per_source": per_source, "health": health, "stale": False,
+               "watch": straz.snapshot(c, set(mine) | {r["id"] for r in shown}),
                "generated": datetime.now().strftime("%Y-%m-%d %H:%M")}
     # ochrona: zepsuty skan (blokada portali, pusta baza) nie może podmienić dobrej strony na pustą
     live = fetch_live(os.environ.get("LIVE_DATA_URL", guard_cfg()["live_url"]))  # LIVE_DATA_URL= wyłącza
@@ -1200,6 +1225,16 @@ def main():
         crit_ = CFG["criteria"]
         sz.enrich(c, [r for r in uniq if r["basic_ok"] or sz.almost_reasons(r, crit_) is not None],
                   timed_fetch(CFG["scraping"].get("details_minutes", 60)), CFG["scraping"]["delay_seconds"])
+        # strażnik: strony Twoich ofert i spełniających warunki – status i cena prosto z ogłoszenia
+        try:
+            tg = watch_targets()
+            for r in uniq:
+                if r.get("match") or r.get("near"):
+                    tg.setdefault(r["id"], ("match", r["url"]))
+            straz.run(c, tg, minutes=CFG["scraping"].get("watch_minutes", 12),
+                      delay=CFG["scraping"].get("watch_delay", 0.8))
+        except Exception as e:
+            print(f"  ! strażnik: {type(e).__name__}: {e}")
         # zdjęcia: oceniamy oferty, które przechodzą twarde warunki (najlepsze najpierw)
         pc = CFG.get("photos") or {}
         uniq, _ = analyze(c)

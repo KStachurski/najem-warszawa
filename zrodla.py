@@ -3,7 +3,7 @@
 Każdy skaner zwraca listę ofert w tym samym formacie co Otodom/OLX w tracker.py.
 Szczegóły (współrzędne, rok budowy, pełny opis) doczytuje funkcja detail(), tylko dla kandydatów.
 """
-import base64, html as htmllib, json, re, time, unicodedata
+import base64, html as htmllib, json, re, time, unicodedata, urllib.error, urllib.parse, urllib.request
 
 DISTRICTS = ["Bemowo", "Białołęka", "Bielany", "Mokotów", "Ochota", "Praga-Południe", "Praga-Północ", "Rembertów",
              "Śródmieście", "Targówek", "Ursus", "Ursynów", "Wawer", "Wesoła", "Wilanów", "Włochy", "Wola", "Żoliborz"]
@@ -638,6 +638,8 @@ def is_gone(html):
 
 def detail(fetch, r):
     """Zwraca słownik {desc, table, lat, lon, admin, year, floor, district} albo None ({"gone": True} gdy zdjęte)."""
+    if r["source"] == "gratka":
+        return gratka_detail(r)
     t = fetch(r["url"])
     if not t:
         return None
@@ -882,3 +884,125 @@ def vantage(fetch, max_pages, delay, log=print):
 
 
 SOURCES["vantage"] = vantage
+
+
+# ---------------------------------------------------------------- Gratka (publiczne API GraphQL, z którego korzysta ich strona)
+# Te same zapytania, które wysyła strona gratka.pl w przeglądarce – bez tokenu i logowania. Przy 403 nie obchodzimy blokady.
+GRATKA_API = "https://gratka.pl/api-gratka"
+GRATKA_HEADERS = {"Content-Type": "application/json", "Accept": "application/json", "Origin": "https://gratka.pl",
+                  "Referer": "https://gratka.pl/", "X-MZN-Client": "GRATKA", "X-MZN-Type": "GRATKA",
+                  "Accept-Language": "pl-PL,pl;q=0.9",
+                  "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"}
+GRATKA_LIST = "https://gratka.pl/nieruchomosci/mieszkania/warszawa/wynajem"
+GRATKA_SEARCH_Q = """query q($url: String!) { searchProperties(url: $url) { properties { totalCount nodes {
+  idOnFrontend title advertisementText url addedAt area numberOfRooms floorFormatted price { amount }
+  location { location street map { center { latitude longitude } } } contact { company { name type } } } } } }"""
+GRATKA_DETAIL_Q = """query q($url: String!) { getProperty(url: $url) { floor area description price { amount }
+  buildingDetailedInformation { label value } detailedInformation { label value } photos { id } } }"""
+_gratka_cache = {}
+
+
+def gratka_gql(query, variables, tries=3, post=None):
+    """Dane z API Gratki albo None (błąd sieci / blokada). post – podmiana wysyłki w testach."""
+    body = json.dumps({"query": query, "variables": variables}).encode()
+    for i in range(tries):
+        try:
+            if post:
+                d = post(body)
+            else:
+                req = urllib.request.Request(GRATKA_API, data=body, headers=GRATKA_HEADERS)
+                d = json.loads(urllib.request.urlopen(req, timeout=40).read().decode("utf-8", "replace"))
+            if d.get("errors") and not d.get("data"):
+                print(f"  ! Gratka API: {d['errors'][0].get('message', '')[:120]}")
+                return None
+            return d.get("data") or {}
+        except urllib.error.HTTPError as e:
+            print(f"  ! Gratka API: HTTP {e.code}")
+            if e.code == 403:   # blokada – nie obchodzimy
+                return None
+            time.sleep(5 * (i + 1))
+        except (urllib.error.URLError, TimeoutError, ValueError) as e:
+            print(f"  ! Gratka API: {e}")
+            time.sleep(5 * (i + 1))
+    return None
+
+
+def gratka_ad(n):
+    loc = (n.get("location") or {}).get("location") or []
+    if len(loc) < 2 or loc[1] != "Warszawa" or not n.get("url"):
+        return None
+    center = (((n.get("location") or {}).get("map") or {}).get("center") or {})
+    company = (n.get("contact") or {}).get("company") or {}
+    title = n.get("advertisementText") or n.get("title")
+    return ad(id=f"gratka:{n['idOnFrontend']}", source="gratka", url="https://gratka.pl" + n["url"], title=title,
+              price=num((n.get("price") or {}).get("amount")), area=num(n.get("area")),
+              rooms=int(num(n.get("numberOfRooms")) or 0) or None, floor=floor_from(n.get("floorFormatted")),
+              district=district_from(*(loc[2:] or [""]), loose=True) or (loc[2] if len(loc) > 2 else None) or district_from(title or ""),
+              subdistrict=loc[3] if len(loc) > 3 else None, street=(n.get("location") or {}).get("street"),
+              private=0 if company.get("type") == "AGENCY" else 1,
+              agency=company.get("name") if company.get("type") == "AGENCY" else None,
+              created=n.get("addedAt"), lat=center.get("latitude"), lon=center.get("longitude"), desc=title)
+
+
+def gratka(fetch, max_pages, delay, log=print, gql=None):
+    gql = gql or gratka_gql
+    out, page, pages = [], 1, 1
+    while page <= min(max_pages, pages):
+        if getattr(fetch, "expired", False):
+            break
+        d = gql(GRATKA_SEARCH_Q, {"url": f"{GRATKA_LIST}?sort=newest&page={page}"})
+        props = (((d or {}).get("searchProperties") or {}).get("properties")) or {}
+        if not props.get("nodes"):
+            log(f"  ! Gratka: brak danych na stronie {page}")
+            break
+        pages = -(-int(props.get("totalCount") or 0) // 35)
+        out += [a for a in (gratka_ad(n) for n in props["nodes"]) if a]
+        if page % 10 == 0 or page == min(max_pages, pages):
+            log(f"  Gratka str. {page}/{pages}: {len(out)} ofert")
+        page += 1
+        time.sleep(delay)
+    return keep(out)
+
+
+def gratka_property(url, gql=None):
+    """Szczegóły oferty z API: dict, False = oferta zdjęta (API zwraca null), None = nie wiadomo (błąd sieci)."""
+    path = urllib.parse.urlparse(url).path
+    if path in _gratka_cache:
+        return _gratka_cache[path]
+    d = (gql or gratka_gql)(GRATKA_DETAIL_Q, {"url": path})
+    if d is None:
+        return None
+    p = d.get("getProperty") or False
+    _gratka_cache[path] = p
+    return p
+
+
+def gratka_photos(p):
+    urls = []
+    for x in (p or {}).get("photos") or []:
+        try:
+            urls.append(base64.b64decode(x["id"] + "==").decode())
+        except (ValueError, KeyError, TypeError):
+            pass
+    return [u for u in urls if u.startswith("https://")]
+
+
+def gratka_detail(r, gql=None):
+    p = gratka_property(r["url"], gql)
+    if p is None:
+        return None
+    if p is False:
+        return {"gone": True}
+    info = (p.get("detailedInformation") or []) + (p.get("buildingDetailedInformation") or [])
+    table = " ".join(f"{x.get('label')}: {x.get('value')}" for x in info if x.get("label"))[:2000]
+    desc = strip_html(p.get("description") or "")
+    year = re.search(r"Rok budowy:\s*(\d{4})", table)
+    admin = re.search(r"Czynsz[^:]*:\s*([\d\s]{2,6})", table) or \
+        re.search(r"czynsz\w*\s+(?:administracyjn\w*|do\s+(?:administracji|wspólnoty|spółdzielni))[^\d\n]{0,20}(\d[\d\s]{1,5})\s*zł", desc, re.I)
+    adm = num(admin.group(1)) if admin else None
+    return {"desc": desc[:5000], "table": table, "lat": r.get("lat"), "lon": r.get("lon"), "district": None,
+            "admin": adm if adm and 50 <= adm < 5000 else None, "year": int(year.group(1)) if year else None,
+            "floor": p.get("floor")}
+
+
+SOURCES["gratka"] = gratka

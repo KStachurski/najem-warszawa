@@ -257,6 +257,9 @@ def save(c, r, model, nimg, res, u, status, reason, urls, attempts):
 
 # ---------------------------------------------------------------- adresy zdjęć z różnych serwisów
 def image_urls(fetch, r, limit):
+    if r["source"] == "gratka":   # zdjęcia z API (strona to aplikacja JS)
+        import zrodla
+        return zrodla.gratka_photos(zrodla.gratka_property(r["url"]))[:limit]
     t = fetch(r["url"]) or ""
     src = r["source"]
     urls = []

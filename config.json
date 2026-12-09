@@ -136,7 +136,8 @@
       "lifespot": 1,
       "vantage": 150,
       "sprzedajemy": 45,
-      "szybko": 70
+      "szybko": 70,
+      "gratka": 120
     },
     "quick_pages": {
       "morizon": 3,
@@ -146,7 +147,8 @@
       "lifespot": 1,
       "vantage": 12,
       "sprzedajemy": 2,
-      "szybko": 3
+      "szybko": 3,
+      "gratka": 3
     },
     "source_minutes_default": 15,
     "source_minutes": {
@@ -154,9 +156,12 @@
       "vantage": 8,
       "lifespot": 3,
       "sprzedajemy": 6,
-      "szybko": 8
+      "szybko": 8,
+      "gratka": 10
     },
-    "details_minutes": 60
+    "details_minutes": 60,
+    "watch_minutes": 12,
+    "watch_delay": 0.8
   },
   "deal": {
     "min_discount_pct": 18,
