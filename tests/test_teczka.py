@@ -112,16 +112,19 @@ class TestMarketPool(unittest.TestCase):
     CRIT = {"rooms": [1, 2], "min_area_m2": 30, "excluded_districts": ["Białołęka"], "move_in": {"to": "2027-01-05"}}
 
     def test_pool_and_picks(self):
-        base = dict(price=3500, area=40, rooms=2, district="Wola", garage=1, total=3900, basic_ok=False)
+        base = dict(price=3500, area=40, rooms=2, district="Wola", garage=1, total=3900, basic_ok=False, year=2019)
         rs = [dict(id="a", **base, photo_ai={"interior": "nowoczesne"}),
               dict(id="b", **{**base, "total": 4200}, photo_ai={"interior": "luksusowe"}),      # za drogo
               dict(id="c", **{**base, "garage": None}, photo_ai={"interior": "luksusowe"}),     # bez garażu
               dict(id="d", **base, free_from="2027-02-01", photo_ai={"interior": "luksusowe"}), # za późno
               dict(id="e", **base, photo_ai={"interior": "zwykle"}),
-              dict(id="f", **{**base, "basic_ok": True}, photo_ai={"interior": "luksusowe"})]   # już na liście
-        self.assertEqual([r["id"] for r in tracker.market_pool(rs, self.CRIT)], ["a", "e"])
+              dict(id="f", **{**base, "basic_ok": True}, photo_ai={"interior": "luksusowe"}),   # już na liście
+              dict(id="g", **{**base, "year": 1976}, photo_ai={"interior": "nowoczesne"}),      # PRL po remoncie
+              dict(id="h", **{**base, "year": None}, photo_ai={"interior": "nowoczesne", "building": "blok_prl"}),
+              dict(id="i", **{**base, "year": None}, photo_ai={"interior": "nowoczesne", "building": "nowy_po_2015"})]
+        self.assertEqual([r["id"] for r in tracker.market_pool(rs, self.CRIT)], ["a", "e", "i"])
         tracker.mark_market_picks(rs, self.CRIT)
-        self.assertEqual([r["id"] for r in rs if r.get("mkt_pick")], ["a"])
+        self.assertEqual([r["id"] for r in rs if r.get("mkt_pick")], ["a", "i"])
 
 
 if __name__ == "__main__":

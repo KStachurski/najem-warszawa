@@ -633,9 +633,9 @@ body.tab-cen .layout,body.tab-cen .sortl,body.tab-cen #onlyNewL,body.tab-cen #ne
   <p>Co godzinę zbieram oferty najmu z serwisów: <span id="srcList"></span>. To samo mieszkanie wystawione w kilku miejscach pokazuję raz.</p>
   <h3>Zakładki</h3>
   <ul>
-    <li><b>Dla Ciebie</b>: spełnia wszystkie Twoje warunki: do <span class="cBudget"></span> zł ze wszystkimi opłatami, <span class="cArea"></span>+ m², <span class="cRooms"></span> pokoje, nie parter, garaż, balkon, klima (albo „do potwierdzenia”), poza Białołęką, Wawrem, Wesołą, Rembertowem i Targówkiem.</li>
-    <li><b>Warte sprawdzenia</b>: wszystko się zgadza, ale ogłoszenie nie wspomina o jednej z rzeczy (najczęściej o garażu lub balkonie). Często po prostu jej nie wpisano, więc warto zapytać.</li>
-    <li><b>Tuż obok</b>: łamie dokładnie jeden warunek (np. trochę ponad budżet), ale reszta jest bardzo dobra.</li>
+    <li><b>Do przejrzenia</b> – jedna lista z trzema rodzajami ofert. Bez znaczka: spełnia wszystkie Twoje warunki: do <span class="cBudget"></span> zł ze wszystkimi opłatami, <span class="cArea"></span>+ m², <span class="cRooms"></span> pokoje, nie parter, garaż, balkon, klima (albo „do potwierdzenia”), poza Białołęką, Wawrem, Wesołą, Rembertowem i Targówkiem.</li>
+    <li>„Zapytaj: …”: wszystko się zgadza, ale ogłoszenie nie wspomina o jednej z rzeczy (najczęściej o garażu lub balkonie). Często po prostu jej nie wpisano, więc warto zapytać.</li>
+    <li>„Łamie: …”: łamie dokładnie jeden warunek (np. trochę ponad budżet), ale reszta jest bardzo dobra.</li>
     <li><b>Moje</b>: oferty, którym nadałeś status. Statusy przechodzą między urządzeniami, jeśli włączysz synchronizację.</li>
   </ul>
   <h3>Filtry, mapa i porównanie</h3>
@@ -876,7 +876,7 @@ const STATUSES = [["saved", "☆ Zapisane"], ["wrote", "✉ Napisałem"], ["view
 const STATUS_LABEL = Object.fromEntries(STATUSES);
 
 let D = null, map = null, layer = null, markers = {};
-let tab = !LS.get("cenSeen", null) ? "cen" : ["cen", "fin", "fit", "near", "almost", "mine", "chg", "rate"].includes(LS.get("tab", "")) ? LS.get("tab") : "cen", limit = 40;
+let tab = !LS.get("cenSeen", null) ? "cen" : ["near", "almost"].includes(LS.get("tab", "")) ? "fit" : ["cen", "fin", "fit", "mine", "chg", "rate"].includes(LS.get("tab", "")) ? LS.get("tab") : "cen", limit = 40;
 LS.set("cenSeen", 1);
 const RATE_GOAL = 30;  // ocen na rundę; każda runda bierze świeże propozycje z bieżącego rankingu
 const WHY = ["za drogo", "za daleko", "zła okolica", "brzydkie / stare wnętrze", "ciemne", "za małe", "zły układ",
@@ -1038,7 +1038,8 @@ const isSusp = a => { const r = riskOf(a); return !!(a.suspect || a.scam_batch |
 const RISK_LABEL = { high: "Wysokie ryzyko", mid: "Średnie ryzyko", low: "Niskie ryzyko" };
 
 function tierPool(t) {
-  const f = t === "fit" ? a => a.match : t === "almost" ? a => a.almost : a => a.near;
+  // jedna lista: spełnia warunki + warte sprawdzenia (brak info o garażu/balkonie) + tuż obok (łamie jeden warunek)
+  const f = t === "fit" ? a => a.match || a.near || a.almost : t === "almost" ? a => a.almost : a => a.near;
   return D.ads.filter(a => f(a) && stOf(a) !== "rejected");
 }
 function passFilters(a, ignoreNew) {
@@ -1089,7 +1090,7 @@ function counts() {
   const mine = Object.values(statuses).filter(v => v && v.s).length;
   const c = { mine, rate: roundDone() }, ch = chgData();
   c.chg = ch.all.length; c.chgNew = ch.all.filter(x => x.lastT > lastVisit).length;
-  for (const t of ["fit", "near", "almost"]) {
+  for (const t of ["fit"]) {
     const p = tierPool(t);
     c[t] = p.filter(a => passFilters(a)).length;
     c[t + "All"] = p.length;
@@ -1106,7 +1107,7 @@ const SORTS = {
 
 function render(opts = {}) {
   const c = counts();
-  const TABS = [["fin", "🔥 Turniej finalistów", finCount()], ["fit", "Dla Ciebie", c.fit], ["near", "Warte sprawdzenia", c.near], ["almost", "Tuż obok", c.almost],
+  const TABS = [["fin", "🔥 Turniej finalistów", finCount()], ["fit", "Do przejrzenia", c.fit],
                 ["mine", "Moje", c.mine], ["chg", "📉 Ceny", c.chg], ["rate", "⭐ Oceń", c.rate >= RATE_GOAL ? "✓" : `${c.rate}/${RATE_GOAL}`]];
   const tabBtn = ([k, l, n]) => `<button class="tab" role="tab" aria-selected="${k === tab}" data-tab="${k}">${l}<b>${n}</b>${c[k + "New"] && newBase() > 0 ? `<span class="nn" title="nowe od ostatniego przeglądu">${c[k + "New"]}</span>` : ""}</button>`;
   const cur = TABS.find(x => x[0] === tab);
@@ -1118,7 +1119,7 @@ function render(opts = {}) {
   document.body.classList.toggle("tab-rate", tab === "rate" || tab === "fin" || tab === "chg");
   const hints = {
     fin: "Turniej: przesuń w prawo = chcę, w lewo = odpada, ✉ = piszę teraz. Każda runda bierze tylko te, które chcesz – pula się zawęża do kilku konkretów.",
-    fit: "Spełniają Twoje warunki. Na górze te, które są dla Ciebie warte najwięcej w stosunku do ceny.",
+    fit: "Wszystkie warte uwagi w jednym miejscu: spełniające warunki, te z brakiem informacji (zapytaj) i łamiące jeden warunek. Na górze te warte dla Ciebie najwięcej.",
     near: "Ogłoszenie nie wspomina o garażu albo balkonie. Warto zapytać właściciela.",
     mine: "Oferty, którym nadałeś status. Kolejność: oglądam → napisałem → zapisane → odpada.",
     almost: "Łamią dokładnie jeden Twój warunek (np. trochę ponad budżet, brak balkonu, 28 m²). Pokazuję, czego brakuje – może warto.",
@@ -1176,7 +1177,7 @@ let curRows = [];
 
 function renderNewbar(c) {
   const el = $("#newbar");
-  const n = (c.fitNew || 0) + (c.nearNew || 0) + (c.almostNew || 0);
+  const n = c.fitNew || 0;
   if (!newBase() || !n || tab === "rate" || tab === "fin" || tab === "mine") { el.innerHTML = ""; return }
   const on = $("#onlyNew").checked;
   el.innerHTML = `<div class="newbar"><span>✨ Od ${lastVisit >= newBase() ? "ostatniej wizyty" : "ostatniego przeglądu"} (${esc(fmtTs(newBase()))}) doszło <b>${n}</b> ${n === 1 ? "nowa oferta" : n < 5 ? "nowe oferty" : "nowych ofert"}${c[tab + "New"] ? ` – w tej zakładce ${c[tab + "New"]}` : ""}.</span>
@@ -1994,7 +1995,8 @@ function card(a) {
   const sp = effS(a);
   const tags = [nw && '<span class="tag new">Nowe</span>', a.match && sp >= 500 && '<span class="tag top">Top</span>',
     risk && risk.level === "high" && '<span class="tag risk">⚠ Podejrzane</span>',
-    a.almost_why && `<span class="tag conf">${esc(a.almost_why.join(", "))}</span>`,
+    !a.match && a.near && `<span class="tag conf">Zapytaj: ${esc((a.missing || []).join(", ") || "garaż / balkon")}</span>`,
+    a.almost_why && `<span class="tag conf">Łamie: ${esc(a.almost_why.join(", "))}</span>`,
     a.price_drop > 0 && `<span class="tag">Taniej o ${zl(a.price_drop)}</span>`, a.institutional && `<span class="tag">${term("najem instytucjonalny")}: ${esc(a.institutional)}</span>`].filter(Boolean).join("");
   const spTxt = sp == null ? "" : signed(sp);
   const stated = num(a.total_stated) ? `<div class="stated">Łączny koszt z ogłoszenia: <b>${zl(a.total_stated)}</b>${num(baseCost(a)) && Math.abs(a.total_stated - baseCost(a)) >= 50 ? ` <span class="${a.total_stated > baseCost(a) ? "neg" : "pos"}">(${a.total_stated > baseCost(a) ? "o " + zl(a.total_stated - baseCost(a)) + " więcej" : "o " + zl(baseCost(a) - a.total_stated) + " mniej"} niż moje wyliczenie bez garażu)</span>` : ""}</div>` : "";

@@ -1092,11 +1092,20 @@ def market_stats(c, uniq, crit, days=21, today=None):
             "districts": districts, "budget": budget, "trend": trend}
 
 
+def new_enough(r, crit):
+    """Bez PRL i starszych: rok budowy od criteria.min_year; bez roku – tylko gdy opis/zdjęcia wskazują nowy budynek."""
+    y = r.get("year")
+    if y:
+        return y >= (crit.get("min_year") or 2015)
+    p = r.get("photo_ai2") or r.get("photo_ai") or {}
+    return sz.new_building_evidence(r) or p.get("building") == "nowy_po_2015"
+
+
 def market_pool(uniq, crit, max_total=4000):
     """Oferty spoza listy (nie przechodzą podstawowych warunków), ale w Twoim segmencie: garaż, termin, do ~4000 zł.
     Dla nich AI ocenia zdjęcia, żeby wyłapać nowoczesne wnętrza, które dziś odpadają (np. lekko powyżej budżetu)."""
     mv_to = ((crit.get("move_in") or {}).get("to") or "")[:10]
-    return [r for r in uniq if not (r.get("basic_ok") or r.get("almost")) and in_segment(r, crit)
+    return [r for r in uniq if not (r.get("basic_ok") or r.get("almost")) and in_segment(r, crit) and new_enough(r, crit)
             and r.get("garage") == 1 and (r.get("total") or 0) <= max_total and not r.get("suspect")
             and (not r.get("free_from") or not mv_to or str(r["free_from"])[:10] <= mv_to)]
 
