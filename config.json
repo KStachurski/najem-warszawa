@@ -161,7 +161,10 @@
     },
     "details_minutes": 60,
     "watch_minutes": 12,
-    "watch_delay": 0.8
+    "watch_delay": 0.8,
+    "disabled_sources": [
+      "gratka"
+    ]
   },
   "deal": {
     "min_discount_pct": 18,

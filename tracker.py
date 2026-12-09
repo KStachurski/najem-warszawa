@@ -39,7 +39,9 @@ NO_FEE = re.compile(r"bez\s+prowizji|(?:oferta|wynajem|najem|wynajmę|wynajme|og
                     r"(?<!nie\s)od\s+w[łl]a[śs]ciciela", re.I | re.M)
 # czynsz administracyjny wliczony w cenę – nie doliczaj szacunku
 ADMIN_INCLUDED = re.compile(r"czynsz\w*[^.\n]{0,40}(?:w\s+cen|wliczon)|cena\s+zawiera[^.\n]{0,30}czynsz|"
-                            r"(?:w\s+cen\w*|wliczon\w*)[^.\n]{0,20}czynsz", re.I)
+                            r"(?:w\s+cen\w*|wliczon\w*)[^.\n]{0,20}czynsz|"
+                            # „3 000 zł z czynszem”, „razem z czynszem”, „łącznie z czynszem” (ale nie „+ czynsz”)
+                            r"(?:\d\s*(?:zł|pln|,-)|razem|wraz|łącznie|lacznie)\s*z\s+czynszem\b(?!\s*(?:administracyjnym\s*)?(?:w\s+wysoko|\d|ok))", re.I)
 
 
 def now():
@@ -540,8 +542,11 @@ def total_from_text(text, price):
     return None
 
 
+DISABLED = set(CFG.get("scraping", {}).get("disabled_sources") or [])   # np. Gratka = te same ogłoszenia co Morizon
+
+
 def analyze(c, with_pois=True):
-    rows = [dict(r) for r in c.execute("SELECT * FROM listings WHERE active=1")]
+    rows = [dict(r) for r in c.execute("SELECT * FROM listings WHERE active=1") if r["source"] not in DISABLED]
     hist = {}
     for h in c.execute("SELECT id, ts, price, admin FROM price_history ORDER BY ts"):
         hist.setdefault(h["id"], []).append((h["ts"][:10], h["price"], h["admin"]))
@@ -1155,8 +1160,8 @@ def report(c):
     per_source = {}
     for r in uniq:
         per_source[r["source"]] = per_source.get(r["source"], 0) + 1
-    health = compute_health([dict(x) for x in c.execute("SELECT * FROM runs")],
-                            ["otodom", "olx", *zrodla.SOURCES], cfg=health_cfg())
+    health = compute_health([dict(x) for x in c.execute("SELECT * FROM runs") if x["source"] not in DISABLED],
+                            ["otodom", "olx", *(n for n in zrodla.SOURCES if n not in DISABLED)], cfg=health_cfg())
     print(health_line(health))
     try:
         stats["market"] = market_stats(c, uniq, CFG["criteria"])
@@ -1206,7 +1211,7 @@ def main():
                 print(f"  ! {name}: {type(e).__name__}: {e}")
                 log_run(c, name, 0, not quick, mode, f"błąd: {type(e).__name__}: {str(e)[:120]}")
         for name, fn in zrodla.SOURCES.items():
-            if only not in (None, name):
+            if only not in (None, name) or name in DISABLED:
                 continue
             print(f"{name}…")
             pages = sc.get("quick_pages", {}).get(name, 2) if quick else sc.get("max_pages", {}).get(name, 50)

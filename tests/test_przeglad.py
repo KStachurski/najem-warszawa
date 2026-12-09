@@ -39,6 +39,11 @@ class Money(unittest.TestCase):
         self.assertTrue(t.NO_FEE.search("BEZPOŚREDNIO!!! Kawalerka"))
         self.assertTrue(t.ADMIN_INCLUDED.search("CZYNSZ WLICZONY W CENĘ"))
         self.assertFalse(t.ADMIN_INCLUDED.search("czynsz administracyjny 600 zł"))
+        self.assertTrue(t.ADMIN_INCLUDED.search("Lake Park | 33 m² | 3 000 zł z czynszem"))
+        self.assertTrue(t.ADMIN_INCLUDED.search("3500 zł razem z czynszem administracyjnym"))
+        self.assertFalse(t.ADMIN_INCLUDED.search("3000 zł + czynsz 600 zł"))
+        self.assertFalse(t.ADMIN_INCLUDED.search("3000 zł z czynszem 600 zł"))
+        self.assertFalse(t.ADMIN_INCLUDED.search("mieszkanie z czynszem w wysokości 500 zł"))
 
 
 class Dates(unittest.TestCase):
