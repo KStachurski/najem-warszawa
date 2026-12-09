@@ -447,7 +447,7 @@ footer{border-top:1px solid var(--line);padding:16px 0 90px;font-size:12.5px;col
 /* ---------------------------------------------------------------- 🏠 Centrum */
 #cen{display:none;padding:14px 0 30px}
 body.tab-cen #cen{display:block}
-body.tab-cen .layout,body.tab-cen #toolbar,body.tab-cen #newbar,body.tab-cen #viewFab,body.tab-cen #hint{display:none!important}
+body.tab-cen .layout,body.tab-cen .sortl,body.tab-cen #onlyNewL,body.tab-cen #newbar,body.tab-cen #viewFab,body.tab-cen #hint{display:none!important}
 .tabs{overflow:visible}
 .moretabs{position:relative;display:inline-block}
 .moretabs>summary{list-style:none;cursor:pointer}
@@ -592,6 +592,13 @@ body.tab-cen .layout,body.tab-cen #toolbar,body.tab-cen #newbar,body.tab-cen #vi
         <input type="number" id="pmin" inputmode="numeric" min="0" step="100" placeholder="od" aria-label="Cena od (zł)"> –
         <input type="number" id="pmax" inputmode="numeric" min="0" step="100" placeholder="do" aria-label="Cena do (zł)"> zł</div>
       <div class="fg"><span class="lab">Pokoje</span><div class="seg" id="rooms" role="group" aria-label="Liczba pokoi"></div></div>
+      <div class="fg"><span class="lab">Metraż</span>
+        <input type="number" id="amin" inputmode="numeric" min="0" step="1" placeholder="od" aria-label="Metraż od (m²)"> –
+        <input type="number" id="amax" inputmode="numeric" min="0" step="1" placeholder="do" aria-label="Metraż do (m²)"> m²</div>
+      <div class="fg"><span class="lab">Piętro</span>
+        <input type="number" id="fmin" inputmode="numeric" min="0" step="1" placeholder="od" aria-label="Piętro od"> –
+        <input type="number" id="fmax" inputmode="numeric" min="0" step="1" placeholder="do" aria-label="Piętro do"></div>
+      <label class="sw"><input type="checkbox" id="fNoGround"> bez parteru</label>
       <details class="dd" id="ddDist"><summary id="distSum">Dzielnice: wszystkie</summary>
         <div class="panel"><div class="chips" id="distChips" role="group" aria-label="Dzielnice"></div>
           <div class="acts"><button class="linkbtn" id="distAll">Wszystkie</button><button class="btn sm" id="distOk">Gotowe</button></div></div>
@@ -600,7 +607,7 @@ body.tab-cen .layout,body.tab-cen #toolbar,body.tab-cen #newbar,body.tab-cen #vi
       <label class="sw"><input type="checkbox" id="fGarage"> z garażem</label>
       <label class="sw"><input type="checkbox" id="fModern"> tylko nowoczesne <small>(2015+)</small></label>
       <label class="sw"><input type="checkbox" id="fSuspect"> pokaż podejrzane <small id="suspN"></small></label>
-      <label class="sw"><input type="checkbox" id="onlyNew"> tylko nowe <small id="newN"></small></label>
+      <label class="sw" id="onlyNewL"><input type="checkbox" id="onlyNew"> tylko nowe <small id="newN"></small></label>
       <button class="linkbtn" id="fReset">Wyczyść filtry</button>
     </div>
   </div>
@@ -915,7 +922,7 @@ const lastVisit = (() => {
 })();
 
 // ---------------------------------------------------------------- filtry (zapamiętywane)
-const F0 = { pmin: null, pmax: null, rooms: [], dist: [], noFee: false, garage: false, suspect: false, modern: false };
+const F0 = { pmin: null, pmax: null, amin: null, amax: null, fmin: null, fmax: null, noGround: false, rooms: [], dist: [], noFee: false, garage: false, suspect: false, modern: false };
 let F = (() => { const f = LS.get("filters", {}); return { ...F0, ...(f && typeof f === "object" ? f : {}) } })();
 if (!Array.isArray(F.rooms)) F.rooms = []; if (!Array.isArray(F.dist)) F.dist = [];
 let sortKey = ["fit", "cheap", "new", "ppm", "big"].includes(LS.get("sort", "fit")) ? LS.get("sort", "fit") : "fit";
@@ -1038,6 +1045,12 @@ function passFilters(a, ignoreNew) {
   const lo = num(F.pmin) && num(F.pmax) ? Math.min(F.pmin, F.pmax) : F.pmin, hi = num(F.pmin) && num(F.pmax) ? Math.max(F.pmin, F.pmax) : F.pmax;
   if (num(lo) && !(num(a.total) && a.total >= lo)) return false;
   if (num(hi) && !(num(a.total) && a.total <= hi)) return false;
+  const rng = (v, x, y) => { const l = num(x) && num(y) ? Math.min(x, y) : x, h = num(x) && num(y) ? Math.max(x, y) : y;
+    return (!num(l) || (num(v) && v >= l)) && (!num(h) || (num(v) && v <= h)) };
+  if (!rng(a.area, F.amin, F.amax)) return false;
+  const fl = num(a.floor) && a.floor !== 99 ? a.floor : null;
+  if (!rng(fl, F.fmin, F.fmax)) return false;
+  if (F.noGround && fl === 0) return false;
   if (F.rooms.length && !F.rooms.includes(roomKey(a))) return false;
   if (F.dist.length && !F.dist.includes(a.district || "?")) return false;
   if (F.noFee && !noFee(a)) return false;
@@ -1084,7 +1097,7 @@ function counts() {
   }
   return c;
 }
-const activeFilters = () => [num(F.pmin) || num(F.pmax), F.rooms.length, F.dist.length, F.noFee, F.garage, F.modern, F.suspect, $("#onlyNew").checked].filter(Boolean).length;
+const activeFilters = () => [num(F.pmin) || num(F.pmax), num(F.amin) || num(F.amax), num(F.fmin) || num(F.fmax), F.noGround, F.rooms.length, F.dist.length, F.noFee, F.garage, F.modern, F.suspect, $("#onlyNew").checked].filter(Boolean).length;
 
 const SORTS = {
   fit: a => -(effS(a) ?? -1e9), new: a => -(Date.parse(a.created || a.first_seen) || 0), cheap: a => a.total || 1e9,
@@ -1099,7 +1112,7 @@ function render(opts = {}) {
   const cur = TABS.find(x => x[0] === tab);
   $("#tabs").innerHTML = tabBtn(["cen", "🏠 Centrum", ""]) + `<details class="moretabs"><summary class="tab" ${cur ? 'aria-selected="true"' : ""}>${cur ? esc(cur[1].replace(/<[^>]+>/g, "")) : "Więcej widoków"} ▾</summary><div class="mt">${TABS.map(tabBtn).join("")}</div></details>`;
   document.body.classList.toggle("tab-cen", tab === "cen");
-  if (tab === "cen") { renderTray(); renderCen(); return }
+  if (tab === "cen") { $("#toolbar").hidden = false; $("#filters").style.display = ""; $("#btnFilters").style.visibility = ""; updateFilterUi(c); renderTray(); renderCen(); return }
   { const tb = $("#tabs"), on = tb.querySelector('[aria-selected="true"]');  // aktywna zakładka zawsze widoczna na telefonie
     if (on && (on.offsetLeft < tb.scrollLeft || on.offsetLeft + on.offsetWidth > tb.scrollLeft + tb.clientWidth)) tb.scrollLeft = on.offsetLeft - 16 }
   document.body.classList.toggle("tab-rate", tab === "rate" || tab === "fin" || tab === "chg");
@@ -1173,7 +1186,7 @@ function renderNewbar(c) {
 function updateFilterUi(c) {
   const n = activeFilters();
   const fc = $("#fcount"); fc.hidden = !n; fc.textContent = n;
-  const susp = tab === "mine" || tab === "rate" || tab === "fin" ? 0 : tierPool(tab).filter(isSusp).length;
+  const susp = tab === "mine" || tab === "rate" || tab === "fin" ? 0 : tab === "cen" ? D.ads.filter(isSusp).length : tierPool(tab).filter(isSusp).length;
   $("#suspN").textContent = susp ? `(${susp})` : "";
   $("#newN").textContent = c && c[tab + "New"] ? `(${c[tab + "New"]})` : "";
   $("#fReset").hidden = !n;
@@ -1181,7 +1194,7 @@ function updateFilterUi(c) {
 
 function initFilters() {
   // pokoje
-  const rk = [...new Set(D.ads.map(roomKey))].filter(x => x !== "?").sort();
+  const rk = ["1", "2", "3", "4+"];
   $("#rooms").innerHTML = rk.map(k => `<button data-room="${esc(k)}" aria-pressed="${F.rooms.includes(k)}">${esc(k)}</button>`).join("");
   // dzielnice z liczbą ofert
   const cnt = {};
@@ -1189,6 +1202,8 @@ function initFilters() {
   const ds = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a] || a.localeCompare(b, "pl"));
   $("#distChips").innerHTML = ds.map(d => `<button class="chip" data-dist="${esc(d)}" aria-pressed="${F.dist.includes(d)}">${esc(d === "?" ? "nieznana" : d)}<small>${cnt[d]}</small></button>`).join("");
   $("#pmin").value = num(F.pmin) ? F.pmin : ""; $("#pmax").value = num(F.pmax) ? F.pmax : "";
+  for (const k of ["amin", "amax", "fmin", "fmax"]) $("#" + k).value = num(F[k]) ? F[k] : "";
+  $("#fNoGround").checked = !!F.noGround;
   const tot = D.ads.map(a => a.total).filter(num);
   if (tot.length) { $("#pmin").placeholder = "od " + Math.floor(Math.min(...tot) / 100) * 100; $("#pmax").placeholder = "do " + Math.ceil(Math.max(...tot) / 100) * 100 }
   $("#fNoFee").checked = !!F.noFee; $("#fGarage").checked = !!F.garage; $("#fModern").checked = !!F.modern; $("#fSuspect").checked = !!F.suspect;
@@ -1285,8 +1300,8 @@ function cenGroups() {
   const extra = G.best.splice(15); G.rest = [...extra, ...G.rest].sort((x, y) => prio(y) - prio(x));
   return { G, hiddenRej };
 }
-function cenPass(a) {
-  if (CEN.dist && a.district !== CEN.dist) return false;
+function cenPass(a, own) {
+  if (!own && !a.gone && !passFilters(a, true)) return false;
   if (CEN.f === "okazje" && !isOkazja(a)) return false;
   if (CEN.f === "nowe" && !isNew(a) && !a.is_new) return false;
   if (CEN.f === "budzet" && !(num(realCost(a)) && realCost(a) <= ((D.criteria && D.criteria.max_total_pln) || 3500))) return false;
@@ -1377,7 +1392,7 @@ function renderMkt(all) {
       <div class="sub" style="margin-top:6px">Mediana z garażem: <b>${b.med_total_garage ? zl(b.med_total_garage) : "–"}</b>${b.med_total ? ` · wszystkich: ${zl(b.med_total)}` : ""}</div></div>
     <div class="mk"><h3>Dzielnice (Twój segment)</h3>
       <table class="dtab"><tr><th>Dzielnica</th><th>ofert</th><th>z garażem</th><th>mediana</th><th>z garażem</th><th>zł/m²</th></tr>
-      ${ds.map(d => `<tr data-cdist="${esc(d.name)}" class="${CEN.dist === d.name ? "on" : ""}" title="Kliknij, żeby pokazać tylko tę dzielnicę"><td>${esc(d.name)}</td><td>${d.n}</td><td>${d.n_garage ?? "–"}</td><td>${d.med_total ? zl(d.med_total) : "–"}</td><td class="${d.med_total_garage && d.med_total_garage <= (c.max_total_pln || 3500) ? "ok" : d.med_total_garage > (c.stretch_total_pln || 3800) ? "hi" : ""}">${d.med_total_garage && d.n_garage >= 2 ? zl(d.med_total_garage) : "–"}</td><td>${d.med_ppm ? Math.round(d.med_ppm) : "–"}</td></tr>`).join("")}</table></div>
+      ${ds.map(d => `<tr data-cdist="${esc(d.name)}" class="${F.dist.length === 1 && F.dist[0] === d.name ? "on" : ""}" title="Kliknij, żeby pokazać tylko tę dzielnicę"><td>${esc(d.name)}</td><td>${d.n}</td><td>${d.n_garage ?? "–"}</td><td>${d.med_total ? zl(d.med_total) : "–"}</td><td class="${d.med_total_garage && d.med_total_garage <= (c.max_total_pln || 3500) ? "ok" : d.med_total_garage > (c.stretch_total_pln || 3800) ? "hi" : ""}">${d.med_total_garage && d.n_garage >= 2 ? zl(d.med_total_garage) : "–"}</td><td>${d.med_ppm ? Math.round(d.med_ppm) : "–"}</td></tr>`).join("")}</table></div>
     <div class="mk trend"><h3>Trend ${first ? `od ${esc(dShort(first.d))}` : ""}</h3>${trendSvg(tr)}
       <div class="lg"><span><i style="background:var(--brand)"></i>ogłoszeń: ${first ? first.active + " → " + last.active : "–"}</span><span><i style="background:var(--good)"></i>obniżki ${sum("drops")}</span><span><i style="background:var(--warn)"></i>podwyżki ${sum("rises")}</span></div>
       <div class="sub">${tr.length ? `nowych ${sum("new")}, zniknęło ${sum("gone")}${first && last && first.med && last.med ? ` · mediana ${zl(first.med)} → ${zl(last.med)}` : ""}` : ""}</div></div>
@@ -1400,13 +1415,16 @@ function cenListHtml() {
   if (nf && !nfTalk) html += `<div class="today" style="background:var(--blue-soft)"><span style="font-size:13.5px">📞 Z ${nf} finalistów z nikim jeszcze nie rozmawiałeś – zacznij od góry listy.</span></div>`;
   let shown = 0;
   for (const [k, l] of SECS) {
-    const rs = G[k].filter(cenPass); if (!rs.length) continue;
+    const own = ["fin", "view", "talk", "saved"].includes(k);
+    const rs = G[k].filter(a => cenPass(a, own)); if (!rs.length) continue;
     const lim = k === "rest" ? Math.max(0, CEN.limit - shown) : rs.length;
     html += `<div class="csec"><span>${l}</span><span>${rs.length}</span></div>` + rs.slice(0, lim).map(cenRow).join("");
     if (k === "rest" && rs.length > lim) html += `<button class="linkbtn cmore" data-cmore>Pokaż kolejne (${rs.length - lim})</button>`;
     flat.push(...rs.slice(0, lim)); shown += Math.min(lim, rs.length);
   }
-  if (!flat.length) html += `<div class="cempty">Nic nie pasuje do filtrów. <button class="linkbtn" data-cf="all">Wyczyść</button></div>`;
+  if (!flat.length) html += `<div class="cempty">Nic nie pasuje do filtrów. <button class="linkbtn" data-reset>Wyczyść</button></div>`;
+  { const disc = ["best", "mkt", "rest"].flatMap(k => G[k]), n = disc.filter(a => cenPass(a)).length;
+    $("#res").innerHTML = `<b>${n}</b> z ${disc.length} ofert do przejrzenia${activeFilters() ? ` · Twoje (finaliści, zapisane, rozmowy) widać zawsze` : ""}` }
   html += `<div class="ckeys">Ukryte: ${hiddenRej} odrzuconych. Strzałki ↑/↓ (albo J/K) przechodzą między mieszkaniami.</div>`;
   CEN.flat = flat.map(a => a.id);
   return { html, all, flat };
@@ -1416,12 +1434,10 @@ function renderCen() {
   if (!CEN.sel || !all.some(a => a.id === CEN.sel)) CEN.sel = flat[0]?.id || null;
   const cur = all.find(a => a.id === CEN.sel);
   const F_ = [["all", "Wszystko"], ["okazje", "Okazje"], ["nowe", "Nowe"], ["budzet", `≤ ${((D.criteria && D.criteria.max_total_pln) || 3500).toLocaleString("pl-PL")} realnie`], ["garaz", "Garaż w cenie"]];
-  const dists = [...new Set(all.map(a => a.district).filter(Boolean))].sort((x, y) => x.localeCompare(y, "pl"));
   const keepFocus = document.activeElement && document.activeElement.id === "cenQ";
   const listTop = $("#cenList") ? $("#cenList").scrollTop : 0;
   el.innerHTML = renderMkt(all) + `<div class="cbar">
       <div class="seg" role="group" aria-label="Filtr">${F_.map(([k, l]) => `<button data-cf="${k}" aria-pressed="${CEN.f === k}">${esc(l)}</button>`).join("")}</div>
-      <select id="cenDist" aria-label="Dzielnica"><option value="">Wszystkie dzielnice</option>${dists.map(d => `<option ${CEN.dist === d ? "selected" : ""}>${esc(d)}</option>`).join("")}</select>
       <input type="search" id="cenQ" placeholder="Szukaj: ulica, osiedle, biuro…" value="${esc(CEN.q)}" aria-label="Szukaj">
       <span class="sp"></span><button class="btn sm" data-cmkt aria-expanded="${CEN.mkt}">${CEN.mkt ? "Zwiń rynek" : "📊 Pokaż rynek"}</button></div>
     <div class="cgrid"><div class="clist" id="cenList" role="list">${html}</div><div class="cenp" id="cenPanel">${cur ? cenPanel(cur) : '<div class="cempty">Wybierz mieszkanie z listy.</div>'}</div></div>`;
@@ -1595,8 +1611,8 @@ function cenDo(a, k, x) {
 document.addEventListener("click", e => {
   const t = e.target; if (tab !== "cen" || !t.closest) return;
   const r = t.closest("[data-cen]"); if (r) { cenSelect(r.dataset.cen, false); return }
-  const f = t.closest("[data-cf]"); if (f) { CEN.f = f.dataset.cf; if (CEN.f === "all") { CEN.dist = ""; CEN.q = "" } CEN.limit = 60; render({ noMap: true }); return }
-  const dd = t.closest("[data-cdist]"); if (dd) { CEN.dist = CEN.dist === dd.dataset.cdist ? "" : dd.dataset.cdist; render({ noMap: true }); return }
+  const f = t.closest("[data-cf]"); if (f) { CEN.f = f.dataset.cf; if (CEN.f === "all") CEN.q = ""; CEN.limit = 60; render({ noMap: true }); return }
+  const dd = t.closest("[data-cdist]"); if (dd) { const k = dd.dataset.cdist; F.dist = F.dist.length === 1 && F.dist[0] === k ? [] : [k]; initFilters(); filtersChanged(); return }
   if (t.closest("[data-cmkt]")) { CEN.mkt = !CEN.mkt; LS.set("cenMkt", CEN.mkt ? 1 : 0); render({ noMap: true }); return }
   if (t.closest("[data-cmore]")) { CEN.limit += 60; render({ noMap: true }); return }
   const a = CEN.sel && cenFind(CEN.sel);
@@ -1618,7 +1634,6 @@ document.addEventListener("change", e => {
     return;
   }
   if (e.target.closest("[data-cnote]")) { cUpd(a, { note: e.target.value.slice(0, 2000) }, "Zapisano notatkę", true); return }
-  if (e.target.id === "cenDist") { CEN.dist = e.target.value; render({ noMap: true }) }
 });
 document.addEventListener("input", e => { if (tab === "cen" && e.target.id === "cenQ") { clearTimeout(CEN._qt); CEN._qt = setTimeout(() => { CEN.q = e.target.value.trim(); render({ noMap: true }) }, 200) } });
 document.addEventListener("keydown", e => {
@@ -2519,6 +2534,9 @@ $("#sort").addEventListener("change", () => { sortKey = $("#sort").value; LS.set
 let priceT = null;
 const onPrice = () => { clearTimeout(priceT); priceT = setTimeout(() => { const a = parseFloat($("#pmin").value), b = parseFloat($("#pmax").value); F.pmin = isFinite(a) ? a : null; F.pmax = isFinite(b) ? b : null; filtersChanged() }, 300) };
 $("#pmin").addEventListener("input", onPrice); $("#pmax").addEventListener("input", onPrice);
+let rngT = null;
+for (const k of ["amin", "amax", "fmin", "fmax"]) $("#" + k).addEventListener("input", () => { clearTimeout(rngT); rngT = setTimeout(() => { for (const j of ["amin", "amax", "fmin", "fmax"]) { const v = parseFloat($("#" + j).value); F[j] = isFinite(v) ? v : null } filtersChanged() }, 300) });
+$("#fNoGround").addEventListener("change", e => { F.noGround = e.target.checked; filtersChanged() });
 $("#fNoFee").addEventListener("change", e => { F.noFee = e.target.checked; filtersChanged() });
 $("#fGarage").addEventListener("change", e => { F.garage = e.target.checked; filtersChanged() });
 $("#fModern").addEventListener("change", e => { F.modern = e.target.checked; filtersChanged() });
