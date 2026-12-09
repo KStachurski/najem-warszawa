@@ -1300,8 +1300,8 @@ function cenGroups() {
   const extra = G.best.splice(15); G.rest = [...extra, ...G.rest].sort((x, y) => prio(y) - prio(x));
   return { G, hiddenRej };
 }
-function cenPass(a, own) {
-  if (!own && !a.gone && !passFilters(a, true)) return false;
+function cenPass(a) {
+  if (!passFilters(a, true)) return false;
   if (CEN.f === "okazje" && !isOkazja(a)) return false;
   if (CEN.f === "nowe" && !isNew(a) && !a.is_new) return false;
   if (CEN.f === "budzet" && !(num(realCost(a)) && realCost(a) <= ((D.criteria && D.criteria.max_total_pln) || 3500))) return false;
@@ -1415,23 +1415,23 @@ function cenListHtml() {
   if (nf && !nfTalk) html += `<div class="today" style="background:var(--blue-soft)"><span style="font-size:13.5px">📞 Z ${nf} finalistów z nikim jeszcze nie rozmawiałeś – zacznij od góry listy.</span></div>`;
   let shown = 0;
   for (const [k, l] of SECS) {
-    const own = ["fin", "view", "talk", "saved"].includes(k);
-    const rs = G[k].filter(a => cenPass(a, own)); if (!rs.length) continue;
+    const rs = G[k].filter(cenPass); if (!rs.length) continue;
     const lim = k === "rest" ? Math.max(0, CEN.limit - shown) : rs.length;
     html += `<div class="csec"><span>${l}</span><span>${rs.length}</span></div>` + rs.slice(0, lim).map(cenRow).join("");
     if (k === "rest" && rs.length > lim) html += `<button class="linkbtn cmore" data-cmore>Pokaż kolejne (${rs.length - lim})</button>`;
     flat.push(...rs.slice(0, lim)); shown += Math.min(lim, rs.length);
   }
   if (!flat.length) html += `<div class="cempty">Nic nie pasuje do filtrów. <button class="linkbtn" data-reset>Wyczyść</button></div>`;
-  { const disc = ["best", "mkt", "rest"].flatMap(k => G[k]), n = disc.filter(a => cenPass(a)).length;
-    $("#res").innerHTML = `<b>${n}</b> z ${disc.length} ofert do przejrzenia${activeFilters() ? ` · Twoje (finaliści, zapisane, rozmowy) widać zawsze` : ""}` }
+  { const allG = Object.values(G).flat(), n = allG.filter(cenPass).length;
+    const own = ["fin", "view", "talk", "saved"].flatMap(k => G[k]), ownHid = own.filter(a => !cenPass(a)).length;
+    $("#res").innerHTML = `<b>${n}</b> z ${allG.length} mieszkań${ownHid ? ` · w tym ${ownHid} Twoich (finaliści, zapisane) ukrytych przez filtry` : ""}${activeFilters() ? ` <button class="linkbtn" data-reset>wyczyść filtry</button>` : ""}` }
   html += `<div class="ckeys">Ukryte: ${hiddenRej} odrzuconych. Strzałki ↑/↓ (albo J/K) przechodzą między mieszkaniami.</div>`;
   CEN.flat = flat.map(a => a.id);
   return { html, all, flat };
 }
 function renderCen() {
   const el = $("#cen"), { html, all, flat } = cenListHtml();
-  if (!CEN.sel || !all.some(a => a.id === CEN.sel)) CEN.sel = flat[0]?.id || null;
+  if (!CEN.sel || !all.some(a => a.id === CEN.sel && (cenPass(a) || CEN.flat.includes(a.id) || cenToday(all).some(x => x.a.id === a.id)))) CEN.sel = flat[0]?.id || null;
   const cur = all.find(a => a.id === CEN.sel);
   const F_ = [["all", "Wszystko"], ["okazje", "Okazje"], ["nowe", "Nowe"], ["budzet", `≤ ${((D.criteria && D.criteria.max_total_pln) || 3500).toLocaleString("pl-PL")} realnie`], ["garaz", "Garaż w cenie"]];
   const keepFocus = document.activeElement && document.activeElement.id === "cenQ";
