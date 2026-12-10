@@ -1101,6 +1101,19 @@ def new_enough(r, crit):
     return sz.new_building_evidence(r) or p.get("building") == "nowy_po_2015"
 
 
+AI_FILTER = {"interior": ["zwykle", "do_odswiezenia", "zle", "przecietne"], "building": ["blok_prl", "kamienica", "lata_2000_2014"]}
+
+
+def ai_old(r, crit):
+    """Odsiew AI: zdjęcia pokazują zwykłe / zniszczone wnętrze albo stary budynek (PRL, kamienica, 2000–2014).
+    Bez oceny AI – None (nie wiadomo)."""
+    p = r.get("photo_ai2") or r.get("photo_ai") or {}
+    if not p:
+        return None
+    f = crit.get("ai_filter") or AI_FILTER
+    return p.get("interior") in f.get("interior", []) or p.get("building") in f.get("building", [])
+
+
 def market_pool(uniq, crit, max_total=4000):
     """Oferty spoza listy (nie przechodzą podstawowych warunków), ale w Twoim segmencie: garaż, termin, do ~4000 zł.
     Dla nich AI ocenia zdjęcia, żeby wyłapać nowoczesne wnętrza, które dziś odpadają (np. lekko powyżej budżetu)."""
@@ -1126,7 +1139,7 @@ UI_FIELDS = ["id", "source", "url", "title", "price", "admin", "admin_est", "tot
              "surplus", "worth", "parts", "to_confirm", "noise_m", "photo_ai", "photos", "photo_ai2", "scam_batch", "almost", "almost_why", "institutional", "building_type", "floors_total", "closed",
              "garage_paid", "ac", "balcony", "furnished", "dishwasher", "washer", "lift", "history", "total_stated", "detailed",
              "highlights", "risk", "ms_m", "ms_name", "dossier", "area_ai", "mkt_pick",
-             "total_base", "garage_cost", "garage_known", "watched"]
+             "total_base", "garage_cost", "garage_known", "watched", "ai_old"]
 SOURCE_NAMES = {"otodom": "Otodom", "olx": "OLX", "morizon": "Morizon", "gratka": "Gratka", "nieruchomosci-online": "Nieruchomości-online",
                 "domiporta": "Domiporta", "adresowo": "Adresowo", "lifespot": "LifeSpot", "vantage": "Vantage Rent",
                 "sprzedajemy": "Sprzedajemy", "szybko": "Szybko.pl"}
@@ -1156,7 +1169,10 @@ def report(c):
         mine = {}
     for r in uniq:
         r["watched"] = r["id"] in mine or any(d.get("id") in mine for d in r.get("dupes") or [])
-    shown = [r for r in uniq if r["basic_ok"] or r.get("almost") or r.get("mkt_pick") or r["watched"]]
+    # odsiew AI: stare / zwykłe znika ze strony; Twoje obserwowane zostają (z flagą ai_old – strona decyduje)
+    for r in uniq:
+        r["ai_old"] = ai_old(r, CFG["criteria"])
+    shown = [r for r in uniq if ((r["basic_ok"] or r.get("almost") or r.get("mkt_pick")) and not r["ai_old"]) or r["watched"]]
     data = []
     for r in shown:
         d = {k: r.get(k) for k in UI_FIELDS}

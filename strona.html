@@ -480,6 +480,12 @@ body.tab-cen .layout,body.tab-cen .sortl,body.tab-cen #onlyNewL,body.tab-cen #ne
 .okz{display:flex;flex-direction:column;gap:5px;font-size:13px}
 .okz button{all:unset;cursor:pointer;display:flex;justify-content:space-between;gap:8px;padding:4px 6px;border-radius:8px}
 .okz button:hover{background:var(--card2)}.okz b{font-variant-numeric:tabular-nums}
+.crev{display:flex;align-items:center;gap:10px;margin:4px 0 10px}
+.crev .btn{flex:1;justify-content:center;font-size:16px;font-weight:700;padding:12px 10px}
+.crev .btn small{opacity:.6;font-weight:500;margin-left:6px}
+.crev .rej{border-color:var(--bad,#d33);color:var(--bad,#d33)}
+.crev .keep{border-color:var(--good);color:var(--good)}
+.crev .keep.on{background:var(--good);color:#fff}
 .cbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
 .cbar input[type=search]{font:inherit;font-size:14px;padding:7px 11px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);width:220px}
 .cbar select{padding:6px 9px}
@@ -1040,7 +1046,7 @@ const RISK_LABEL = { high: "Wysokie ryzyko", mid: "Średnie ryzyko", low: "Niski
 function tierPool(t) {
   // jedna lista: spełnia warunki + warte sprawdzenia (brak info o garażu/balkonie) + tuż obok (łamie jeden warunek)
   const f = t === "fit" ? a => a.match || a.near || a.almost : t === "almost" ? a => a.almost : a => a.near;
-  return D.ads.filter(a => f(a) && stOf(a) !== "rejected");
+  return D.ads.filter(a => f(a) && stOf(a) !== "rejected" && !a.ai_old);
 }
 function passFilters(a, ignoreNew) {
   const lo = num(F.pmin) && num(F.pmax) ? Math.min(F.pmin, F.pmax) : F.pmin, hi = num(F.pmin) && num(F.pmax) ? Math.max(F.pmin, F.pmax) : F.pmax;
@@ -1283,22 +1289,23 @@ function cenAll() {
   return [...out.values()];
 }
 function cenGroups() {
-  const top = finTop(), G = { fin: [], view: [], talk: [], saved: [], best: [], mkt: [], rest: [] };
+  const top = finTop(), G = { fin: [], view: [], talk: [], queue: [], saved: [] };
   let hiddenRej = 0;
   for (const a of cenAll()) {
     const s = cStat(a), lv = finOf(a), log = cLog(a);
-    if (s === "rejected" || (!s && !(lv > 0) && ratedR(a) === -1)) { hiddenRej++; continue }
-    if (!a.gone && !a.match && !a.near && !a.almost && !a.mkt_pick && !s && !(lv > 0)) continue;
-    if (top > 0 && lv >= top) G.fin.push(a);
+    if (s === "rejected") { hiddenRej++; continue }
+    const isFin = top > 0 && lv >= top;
+    if (a.ai_old && !isFin && s !== "viewing") continue;   // odsiew AI: stare / zwykłe – nietykalni tylko finaliści i oglądania
+    if (isFin) G.fin.push(a);
     else if (s === "viewing") G.view.push(a);
     else if (s === "wrote" || log.length) G.talk.push(a);
-    else if (s === "saved" || lv > 0) G.saved.push(a);
-    else if (a.mkt_pick && !a.match && !a.near && !a.almost) G.mkt.push(a);
-    else if (ratedR(a) == null && a.garage !== 0 && (lateDays(a) ?? 0) <= 14 && !isSusp(a)) G.best.push(a);
-    else G.rest.push(a);
+    else if (s === "saved") G.saved.push(a);
+    else if (!s && !a.gone && (a.match || a.near || a.almost || a.mkt_pick)) G.queue.push(a);
   }
   for (const k in G) G[k].sort((x, y) => !!x.gone - !!y.gone || prio(y) - prio(x));
-  const extra = G.best.splice(15); G.rest = [...extra, ...G.rest].sort((x, y) => prio(y) - prio(x));
+  // kolejka: najnowsze na górze (nowe oferty same wpadają na początek)
+  const ts = a => Date.parse(a.first_seen || a.created) || 0;
+  G.queue.sort((x, y) => ts(y) - ts(x));
   return { G, hiddenRej };
 }
 function cenPass(a) {
@@ -1323,7 +1330,8 @@ function cenToday(all) {
   }
   return out.sort((x, y) => x.o - y.o);
 }
-const SECS = [["fin", "🔥 Finaliści"], ["view", "👁 Oglądania"], ["talk", "📞 W kontakcie"], ["saved", "☆ Zapisane"], ["best", "✨ Najlepsze, których jeszcze nie oceniałeś"], ["mkt", "💎 Nowoczesne z rynku (spoza listy, z garażem, do 4000 zł)"], ["rest", "Reszta pasujących"]];
+const SECS = [["fin", "🔥 Finaliści"], ["view", "👁 Oglądania"], ["talk", "📞 W kontakcie"], ["queue", "🆕 Do decyzji – ← odpada, → zostaje"], ["saved", "✓ Zostaje"]];
+const inQueue = a => !cStat(a) && !a.gone && !(finTop() > 0 && finOf(a) >= finTop()) && (a.match || a.near || a.almost || a.mkt_pick) && !a.ai_old;
 function cenRow(a) {
   const rc = realCost(a), s = cStat(a), lv = finOf(a), ld = lateDays(a), log = cLog(a), v = cst(a), dn = daysOn(a);
   const budget = (D.criteria && D.criteria.max_total_pln) || 3500;
@@ -1338,6 +1346,7 @@ function cenRow(a) {
   if (a.price_drop > 0) b.push(`<span class="bdg g">↓ ${zl(a.price_drop)}</span>`);
   if (a.dossier && VERDICT[a.dossier.verdict]) b.push(`<span class="bdg ${{ swietne: "g", dobre: "g", slabe: "b" }[a.dossier.verdict] || ""}" title="Teczka AI">📁 ${esc(VERDICT[a.dossier.verdict])}</span>`);
   if (a.mkt_pick) b.push('<span class="bdg">💎 rynek</span>');
+  if (!a.gone && !a.photo_ai && !a.photo_ai2) b.push('<span class="bdg w">bez oceny AI</span>');
   if (dn != null && dn >= 30) b.push(`<span class="bdg">wisi ${dn >= 120 ? "120+" : dn} dni</span>`);
   if (isNew(a) || a.is_new) b.push('<span class="bdg g">nowe</span>');
   if (Object.keys(dealOf(a)).length) b.push('<span class="bdg g">🤝 ustalenia</span>');
@@ -1411,21 +1420,23 @@ function cenListHtml() {
   const all = cenAll(), { G, hiddenRej } = cenGroups(), today = cenToday(all);
   const flat = [];
   let html = "";
+  if (!statuses.reset1) { const nS = Object.values(statuses).filter(v => v && v.s === "saved").length, nR = Object.values(statuses).filter(v => v && v.s === "rejected" && !(Array.isArray(v.log) && v.log.length)).length;
+    html += `<div class="today" style="background:var(--blue-soft);display:block"><b>Przegląd od zera</b><div class="sub" style="margin:4px 0 8px">Zapisane (${nS}) i odrzucone bez rozmowy (${nR}) wrócą do kolejki „Do decyzji”. Finaliści, oglądania i rozmowy zostają. Kopia statusów idzie do gista i do tej przeglądarki.</div><button class="btn sm pri" data-reset1>Zacznij od nowa</button></div>` }
   if (today.length) html += `<div class="csec"><span>📌 Dziś</span><span>${today.length}</span></div><div class="today">${today.map(x => `<button data-cen="${esc(x.a.id)}"><b>${esc(x.txt)}</b><span>${esc([x.a.street, x.a.district].filter(Boolean).join(", ") || x.a.title || "")}</span><small>${num(realCost(x.a)) ? zl(realCost(x.a)) : ""}</small></button>`).join("")}</div>`;
   const nf = G.fin.length, nfTalk = G.fin.filter(a => cLog(a).length || cStat(a) === "wrote" || cStat(a) === "viewing").length;
   if (nf && !nfTalk) html += `<div class="today" style="background:var(--blue-soft)"><span style="font-size:13.5px">📞 Z ${nf} finalistów z nikim jeszcze nie rozmawiałeś – zacznij od góry listy.</span></div>`;
   let shown = 0;
   for (const [k, l] of SECS) {
     const rs = G[k].filter(cenPass); if (!rs.length) continue;
-    const lim = k === "rest" ? Math.max(0, CEN.limit - shown) : rs.length;
+    const lim = k === "queue" ? Math.max(20, CEN.limit - shown) : rs.length;
     html += `<div class="csec"><span>${l}</span><span>${rs.length}</span></div>` + rs.slice(0, lim).map(cenRow).join("");
-    if (k === "rest" && rs.length > lim) html += `<button class="linkbtn cmore" data-cmore>Pokaż kolejne (${rs.length - lim})</button>`;
+    if (k === "queue" && rs.length > lim) html += `<button class="linkbtn cmore" data-cmore>Pokaż kolejne (${rs.length - lim})</button>`;
     flat.push(...rs.slice(0, lim)); shown += Math.min(lim, rs.length);
   }
   if (!flat.length) html += `<div class="cempty">Nic nie pasuje do filtrów. <button class="linkbtn" data-reset>Wyczyść</button></div>`;
-  { const allG = Object.values(G).flat(), n = allG.filter(cenPass).length;
+  { const allG = Object.values(G).flat(), n = allG.filter(cenPass).length, nq = G.queue.filter(cenPass).length;
     const own = ["fin", "view", "talk", "saved"].flatMap(k => G[k]), ownHid = own.filter(a => !cenPass(a)).length;
-    $("#res").innerHTML = `<b>${n}</b> z ${allG.length} mieszkań${ownHid ? ` · w tym ${ownHid} Twoich (finaliści, zapisane) ukrytych przez filtry` : ""}${activeFilters() ? ` <button class="linkbtn" data-reset>wyczyść filtry</button>` : ""}` }
+    $("#res").innerHTML = `${nq ? `🆕 <b>${nq}</b> do decyzji · ` : "✓ Wszystko przejrzane · "}<b>${n}</b> z ${allG.length} mieszkań${ownHid ? ` · w tym ${ownHid} Twoich (finaliści, zapisane) ukrytych przez filtry` : ""}${activeFilters() ? ` <button class="linkbtn" data-reset>wyczyść filtry</button>` : ""}` }
   html += `<div class="ckeys">Ukryte: ${hiddenRej} odrzuconych. Strzałki ↑/↓ (albo J/K) przechodzą między mieszkaniami.</div>`;
   CEN.flat = flat.map(a => a.id);
   return { html, all, flat };
@@ -1513,6 +1524,7 @@ function cenPanel(a) {
     <button class="btn sm cclose" data-cclose>← Wróć do listy</button>
     <div><h2>${url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(a.title || "Mieszkanie")}</a>` : esc(a.title || "Mieszkanie")}</h2>
       <div class="loc">📍 ${esc([a.street, a.subdistrict && a.subdistrict !== a.district ? a.subdistrict : null, a.district].filter(Boolean).join(" · ") || "lokalizacja nieznana")}${a.loc_exact === false ? " (≈ przybliżona)" : ""}${num(a.lat) ? ` · <a href="https://www.google.com/maps/search/?api=1&query=${a.lat},${a.lon}" target="_blank" rel="noopener">Google Maps ↗</a>` : ""}${also.length ? ` · też na: ${also.join(" ")}` : ""}</div></div>
+    ${!a.gone && (inQueue(a) || cStat(a) === "saved") ? `<div class="crev"><button class="btn rej" data-rev="rejected">✕ Odpada <small>←</small></button><button class="btn keep ${cStat(a) === "saved" ? "on" : ""}" data-rev="saved">✓ Zostaje <small>→</small></button>${inQueue(a) ? `<span class="sub">zostało ${cenGroups().G.queue.filter(cenPass).length}</span>` : ""}</div>` : ""}
     <div class="cact">
       <div class="status" role="group" aria-label="Status">${STATUSES.map(([k, l]) => `<button data-cset="${k}" class="${s === k ? "on" : ""}" aria-pressed="${s === k}">${l}</button>`).join("")}</div>
       ${!a.gone && lv < finTop() ? `<button class="btn sm" data-tofin="${esc(a.id)}">🔥 Do finalistów</button>` : ""}
@@ -1591,6 +1603,35 @@ function cenSelect(id, scroll) {
   const p = $("#cenPanel"); if (p) p.scrollTop = 0;
 }
 function cenFind(id) { return cenAll().find(a => a.id === id) }
+// przegląd: decyzja i od razu następna oferta z kolejki
+function cenDecide(a, s) {
+  const q = cenGroups().G.queue.filter(cenPass).map(x => x.id), i = q.indexOf(a.id);
+  const next = i >= 0 ? (q[i + 1] || q[i - 1]) : q[0];
+  const key = cKey(a), prev = { ...(statuses[key] || {}) };
+  CEN.sel = next || a.id; LS.set("cenSel", CEN.sel);
+  cUpd(a, { s, next: null });
+  const p = $("#cenPanel"); if (p) p.scrollTop = 0;
+  const r = document.querySelector(`.cr[data-cen="${CSS.escape(CEN.sel)}"]`); if (r) r.scrollIntoView({ block: "nearest" });
+  toast(s === "rejected" ? "✕ Odpada" : "✓ Zostaje", "Cofnij", () => { statuses[key] = { ...prev, t: Date.now() }; CEN.sel = a.id; LS.set("statuses", statuses); syncPushSoon(); render({ noMap: true }) });
+}
+// jednorazowe wyzerowanie: zapisane i odrzucone (bez rozmowy) wracają do kolejki; kopia w gist i w przeglądarce
+async function cenReset() {
+  const now = Date.now(), day = new Date().toISOString().slice(0, 10);
+  LS.set("statusesBackup-" + day, statuses);
+  if (LS.get("ghToken", null)) {
+    try { await gh("/gists/" + await findGist(), { method: "PATCH", body: JSON.stringify({ files: { [`najem-warszawa-statusy-kopia-${day}.json`]: { content: JSON.stringify(statuses) } } }) }) }
+    catch (e) { if (!confirm("Nie udało się zapisać kopii w gist (" + e.message + "). Kopia jest w tej przeglądarce. Kontynuować?")) return }
+  }
+  let n = 0;
+  for (const [k, v] of Object.entries(statuses)) {
+    if (!v || typeof v !== "object" || k.startsWith("r:")) continue;
+    if (v.s === "saved" || (v.s === "rejected" && !(Array.isArray(v.log) && v.log.length))) { statuses[k] = { ...v, s: null, t: now, was: v.s }; n++ }
+  }
+  statuses.reset1 = { t: now };
+  LS.set("statuses", statuses); syncPushSoon();
+  CEN.sel = cenGroups().G.queue.filter(cenPass)[0]?.id || null; LS.set("cenSel", CEN.sel); render({ noMap: true });
+  toast(`Gotowe – ${n} ofert wróciło do kolejki „Do decyzji”`);
+}
 function cenDo(a, k, x) {
   const v = cst(a), t0 = todayIso();
   if (k === "noans") return cAddLog(a, { k }, { next: typeof v.next === "string" && v.next > t0 ? v.next : addDays(1) }, "Zapisano: nie odebrał – przypomnę jutro");
@@ -1619,6 +1660,8 @@ document.addEventListener("click", e => {
   const a = CEN.sel && cenFind(CEN.sel);
   const fm = t.closest("[data-cform]"); if (fm && a) { CEN.form = fm.dataset.cform ? { id: a.id, k: fm.dataset.cform } : null; render({ noMap: true }); const i = document.querySelector("#cfTxt,#cfDate,#cfWhen"); i && i.focus(); return }
   const dob = t.closest("[data-cdo]"); if (dob && a) { cenDo(a, dob.dataset.cdo, dob.dataset.x); return }
+  const rv = t.closest("[data-rev]"); if (rv && a) { cenDecide(a, rv.dataset.rev); return }
+  if (t.closest("[data-reset1]")) { cenReset(); return }
   const cs = t.closest("[data-cset]"); if (cs && a) { if (cs.dataset.cset === "rejected" && cst(a).s !== "rejected") { CEN.form = { id: a.id, k: "reject" }; render({ noMap: true }); return }
     cUpd(a, { s: cst(a).s === cs.dataset.cset ? null : cs.dataset.cset }); return }
   if (t.closest("[data-cclose]")) { document.body.classList.remove("cen-open"); return }
@@ -1642,7 +1685,9 @@ document.addEventListener("keydown", e => {
   if (e.target.closest && e.target.closest("input,textarea,select,[contenteditable]")) return;
   const dir = e.key === "ArrowDown" || e.key === "j" ? 1 : e.key === "ArrowUp" || e.key === "k" ? -1 : 0;
   if (dir) { e.preventDefault(); const l = CEN.flat || [], i = l.indexOf(CEN.sel), n = l[Math.max(0, Math.min(l.length - 1, i + dir))]; if (n) cenSelect(n, true); return }
-  if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !$("#dlgLb").open) { const g = document.querySelector("#cenPanel .gal"); if (g) { e.preventDefault(); galGo(g, e.key === "ArrowLeft" ? -1 : 1) } }
+  if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !$("#dlgLb").open) { const a = CEN.sel && cenFind(CEN.sel);
+    if (a && !a.gone && (inQueue(a) || cStat(a) === "saved")) { e.preventDefault(); cenDecide(a, e.key === "ArrowLeft" ? "rejected" : "saved"); return }
+    const g = document.querySelector("#cenPanel .gal"); if (g) { e.preventDefault(); galGo(g, e.key === "ArrowLeft" ? -1 : 1) } }
 });
 
 // ---------------------------------------------------------------- 📉 Zmiany cen (koszt całkowity: najem + czynsz)

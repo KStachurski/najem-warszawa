@@ -122,7 +122,20 @@
     },
     "min_year": 2015,
     "hide_unknown_year": true,
-    "seen_from": "2026-12-08T23:00:00+00:00"
+    "seen_from": "2026-12-08T23:00:00+00:00",
+    "ai_filter": {
+      "interior": [
+        "zwykle",
+        "do_odswiezenia",
+        "zle",
+        "przecietne"
+      ],
+      "building": [
+        "blok_prl",
+        "kamienica",
+        "lata_2000_2014"
+      ]
+    }
   },
   "scraping": {
     "otodom_max_pages": 110,

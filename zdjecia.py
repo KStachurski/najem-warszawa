@@ -130,6 +130,13 @@ def ensure(c):
     for col, typ in EXTRA_COLS.items():
         if col not in have:
             c.execute(f"ALTER TABLE photo_ai ADD COLUMN {col} {typ}")
+    # jednorazowo: Adresowo – zdjęcia z literami w identyfikatorze były odrzucane („nie udało się pobrać żadnego zdjęcia”);
+    # skasuj nieudane próby i puste galerie, żeby oferty dostały ocenę AI
+    c.execute("CREATE TABLE IF NOT EXISTS fixes(name TEXT PRIMARY KEY, ts TEXT)")
+    if not c.execute("SELECT 1 FROM fixes WHERE name='adresowo_photo_ids'").fetchone():
+        c.execute("DELETE FROM photo_ai WHERE id LIKE 'adresowo:%' AND result IS NULL")
+        c.execute("DELETE FROM gallery WHERE id LIKE 'adresowo:%' AND (urls IS NULL OR urls IN ('', '[]'))")
+        c.execute("INSERT INTO fixes VALUES('adresowo_photo_ids', datetime('now'))")
     # jednorazowo: przenieś koszty starych analiz do rejestru wydatków (żeby suma miesięczna była prawdziwa)
     if not c.execute("SELECT 1 FROM photo_spend LIMIT 1").fetchone():
         rows = c.execute("SELECT id, analyzed, model, tokens_in, tokens_out FROM photo_ai "
@@ -293,7 +300,7 @@ def image_urls(fetch, r, limit):
         if src == "adresowo":  # to samo zdjęcie w kilku nazwach – zostaw jedno na identyfikator
             seen, uniq = set(), []
             for u in found:
-                k = re.search(r"/(\d+_[0-9a-f]{4})_xbig", u)
+                k = re.search(r"/([0-9a-z]+_[0-9a-z]{4})_xbig", u)
                 if k and k.group(1) not in seen:
                     seen.add(k.group(1)); uniq.append(u)
             found = uniq

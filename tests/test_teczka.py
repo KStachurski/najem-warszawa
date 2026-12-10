@@ -127,5 +127,26 @@ class TestMarketPool(unittest.TestCase):
         self.assertEqual([r["id"] for r in rs if r.get("mkt_pick")], ["a", "i"])
 
 
+
+class TestAiFilter(unittest.TestCase):
+    def test_ai_old(self):
+        c = {}
+        self.assertIsNone(tracker.ai_old({}, c))
+        self.assertTrue(tracker.ai_old({"photo_ai": {"interior": "zwykle", "building": "nowy_po_2015"}}, c))
+        self.assertTrue(tracker.ai_old({"photo_ai": {"interior": "nowoczesne", "building": "blok_prl"}}, c))
+        self.assertTrue(tracker.ai_old({"photo_ai": {"interior": "nowoczesne", "building": "lata_2000_2014"}}, c))
+        self.assertFalse(tracker.ai_old({"photo_ai": {"interior": "nowoczesne", "building": "nie_wiadomo"}}, c))
+        # druga opinia ma pierwszeństwo
+        self.assertFalse(tracker.ai_old({"photo_ai": {"interior": "zwykle"}, "photo_ai2": {"interior": "luksusowe", "building": "nowy_po_2015"}}, c))
+
+    def test_adresowo_hex_photo_ids(self):
+        import zdjecia
+        page = ('<img src="https://s2.adresowa.pl/oi/17/1c/418ab2_413f_xbig.jpg">'
+                '<img src="https://s2.adresowa.pl/oi/17/1c/418ab2_413f_xbig-2-pokojowe.jpg">'
+                '<img src="https://s2.adresowa.pl/oi/37/65/418ab2_ef9b_xbig-2-pokojowe.jpg">')
+        urls = zdjecia.image_urls(lambda u: page, {"source": "adresowo", "url": "x"}, 8)
+        self.assertEqual(len(urls), 2)
+
+
 if __name__ == "__main__":
     unittest.main()
