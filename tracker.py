@@ -1129,7 +1129,9 @@ def ai_old(r, crit):
     if not p:
         return None
     f = crit.get("ai_filter") or AI_FILTER
-    return p.get("interior") in f.get("interior", []) or p.get("building") in f.get("building", [])
+    # 12.12: rok z ogłoszenia (≥ min_year) wygrywa z epoką budynku na zdjęciach – wtedy tylko minus „sprawdź rok”
+    year_ok = bool(r.get("year") and crit.get("min_year") and r["year"] >= crit["min_year"])
+    return p.get("interior") in f.get("interior", []) or (not year_ok and p.get("building") in f.get("building", []))
 
 
 def market_pool(uniq, crit, max_total=4000):
@@ -1157,7 +1159,7 @@ UI_FIELDS = ["id", "source", "url", "title", "price", "admin", "admin_est", "tot
              "surplus", "worth", "parts", "to_confirm", "noise_m", "photo_ai", "photos", "photo_ai2", "scam_batch", "almost", "almost_why", "institutional", "building_type", "floors_total", "closed",
              "garage_paid", "ac", "balcony", "furnished", "dishwasher", "washer", "lift", "history", "total_stated", "detailed",
              "highlights", "risk", "ms_m", "ms_name", "dossier", "area_ai", "mkt_pick",
-             "total_base", "garage_cost", "garage_known", "watched", "ai_old", "gym_building"]
+             "total_base", "garage_cost", "garage_known", "watched", "ai_old", "gym_building", "dryer", "sleep_area", "studio_sep", "view", "view_desc", "furnished_partial"]
 SOURCE_NAMES = {"otodom": "Otodom", "olx": "OLX", "morizon": "Morizon", "gratka": "Gratka", "nieruchomosci-online": "Nieruchomości-online",
                 "domiporta": "Domiporta", "adresowo": "Adresowo", "lifespot": "LifeSpot", "vantage": "Vantage Rent",
                 "sprzedajemy": "Sprzedajemy", "szybko": "Szybko.pl",

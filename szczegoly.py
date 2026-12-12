@@ -641,9 +641,14 @@ def basic_ok(r, c):
         return False
     if r["district"] in c.get("excluded_districts", []):
         return False
-    if too_old(r, c) or unknown_hidden(r, c):
+    if too_old(r, c) or unknown_hidden(r, c) or studio_open(r):
         return False
     return True
+
+
+def studio_open(r):
+    """Kawalerka, w której łóżko stoi w salonie (zdjęcia) i opis nie mówi o oddzielonej sypialni – nie dla Ciebie (12.12)."""
+    return r.get("rooms") == 1 and r.get("sleep_area") == "w_salonie" and not r.get("studio_sep")
 
 
 def too_old(r, c):
@@ -653,12 +658,12 @@ def too_old(r, c):
 
 def almost_reasons(r, c):
     """Co łamie oferta, jeśli łamie co najwyżej jeden warunek (w poluzowanych granicach). None = łamie więcej / za daleko."""
-    if r["district"] in c.get("excluded_districts", []) or too_old(r, c) or unknown_hidden(r, c):
+    if r["district"] in c.get("excluded_districts", []) or too_old(r, c) or unknown_hidden(r, c) or studio_open(r):
         return None
     if r["floor"] is not None and r["floor"] < c.get("min_floor", 0):
         return None
-    if c.get("max_deposit_pln") and (r.get("deposit") or 0) > c["max_deposit_pln"] * 1.5:
-        return None
+    if c.get("max_deposit_pln") and (r.get("deposit") or 0) > c["max_deposit_pln"] * (1 if c.get("deposit_hard") else 1.5):
+        return None   # deposit_hard (12.12): kaucja ponad limit nie trafia nawet do „tuż obok”
     why = []
     hard_max = c.get("max_total_pln", 10 ** 6)
     if r["total"] > c.get("almost_max_total_pln", hard_max + 500):
@@ -692,6 +697,20 @@ GYM_BUILDING = re.compile(
     r"|(?:w\s+budynku|dla\s+mieszkańców|dla\s+mieszkancow|na\s+terenie\s+(?:budynku|osiedla|inwestycji)|części\w*\s+wspóln\w*|udogodnie\w*|do\s+dyspozycji\s+mieszkańców)[^.;\n]{0,80}?"
     r"(?:siłowni\w*|silowni\w*|fitness\w*|\bgym\b)"
     r"|strefa\s+fitness|fitness\s+room|klub\s+fitness\s+dla|prywatn\w*\s+siłowni", re.I)
+
+# suszarka do ubrań (nie stojak na pranie, nie do włosów)
+DRYER = re.compile(
+    r"pralko-?\s?suszark|pralka\s+z\s+(?:funkcją\s+)?suszeni|suszark\w*\s+(?:do\s+(?:ubrań|ubran|odzieży|prania\b(?!\s+na))|bębnow|bebnow|kondensacyjn|z\s+pomp)"
+    r"|(?:pralk\w*|pralką)\s*(?:i|oraz|\+|,|z)\s*suszark\w*(?!\s+(?:na|do)\s+(?:pranie|włosów|wlosow))"
+    r"|\bwasher[\s-]*dryer|\btumble\s+dryer|\bdryer\b", re.I)
+# widok z opisu (luksusowe miejscówki – 12.12)
+VIEW_DESC = re.compile(r"widok\w*\s+(?:na\s+)?(?:wisł|wisl|panoram|miast|skyline|stadion|park|zieleń|zielen|las\b|pałac|palac|centrum|całą\s+warszaw|cala\s+warszaw)"
+                       r"|panoramiczn\w*\s+widok|widok\w*\s+panoramiczn|piękn\w*\s+widok|piekn\w*\s+widok|niezwykł\w*\s+widok", re.I)
+# kawalerka typu studio z łóżkiem oddzielonym od części dziennej (z opisu)
+STUDIO_SEP = re.compile(
+    r"(?:oddzielon\w*|osobn\w*|wydzielon\w*)\s+(?:część\s+|czesc\s+|stref\w*\s+)?(?:sypialn|do\s+spania|nocn)"
+    r"|(?:sypialn\w*|łóżk\w*|lozk\w*|strefa\s+(?:do\s+)?spania)[^.;\n]{0,40}?(?:oddzielon|za\s+ściank|za\s+sciank|za\s+przesuwn|za\s+szklan|we?\s+wnęce|we?\s+wnece|na\s+antresol)"
+    r"|wnęk\w*\s+sypialn|wnek\w*\s+sypialn|antresol\w*|alkow\w*|studio\s+z\s+(?:oddzielon\w*\s+|osobn\w*\s+)?sypialni", re.I)
 
 LABELS = {"garage": "garaż", "ac": "klima", "balcony": "balkon", "furnished": "umeblowanie", "lift": "winda"}
 
@@ -735,9 +754,17 @@ def apply(r, det, pois, crit):
     r["institutional"] = (m.group(0).strip().title() if m else None) or ("LifeSpot" if r["source"] == "lifespot" else "Vantage Rent" if r["source"] == "vantage" else None)
     if r["institutional"]:
         r["no_fee"] = True
+    r["dryer"], r["sleep_area"], r["view"] = None, None, None
     if r.get("_photo"):
         import zdjecia
         zdjecia.apply(r, r.pop("_photo"), {**DEFAULT_W, **(crit.get("value") or {})})
+    r["view_desc"] = bool(VIEW_DESC.search(f"{r['title']} {gtext}"))
+    if DRYER.search(gtext):
+        r["dryer"] = 1
+    # 12.12: „częściowo umeblowane” – bez plusa i bez kary za puste (brakować może np. TV albo szafki, które masz)
+    r["furnished_partial"] = bool(re.search(r"częściowo\s+umeblowan|czesciowo\s+umeblowan|częściowo\s+wyposażon|niepełn\w*\s+umeblowan", gtext, re.I))
+    r["studio_sep"] = bool(r.get("rooms") == 1 and (STUDIO_SEP.search(f"{r['title']} {gtext}")
+                                                     or r.get("sleep_area") in ("oddzielone", "osobny_pokoj")))
     apply_photo_era(r)
     r["zabka_m"] = r["gym_m"] = r["gym_name"] = r["shop_m"] = r["shop_name"] = r["noise_m"] = None
     r["ms_m"] = r["ms_name"] = None
@@ -755,6 +782,8 @@ def apply(r, det, pois, crit):
     denied = [LABELS[k] for k in req if r.get(k) == 0]     # ogłoszenie mówi wprost, że nie ma
     missing = [LABELS[k] for k in req if r.get(k) is None and k not in soft_unknown]
     r["to_confirm"] = [LABELS[k] for k in req if r.get(k) is None and k in soft_unknown]
+    if r.get("rooms") == 1 and not r.get("studio_sep"):
+        r["to_confirm"].append("oddzielone łóżko")
     if not r.get("district") and crit.get("excluded_districts"):
         # nie wiemy, czy to nie wykluczona dzielnica – nie odrzucamy, ale wymagamy potwierdzenia adresu
         r["to_confirm"].append("dzielnica")
@@ -1005,6 +1034,10 @@ def value_model(r, crit, W):
         add(W["two_rooms"], "Osobna sypialnia (2 pokoje)")
     if r["area"] and r["area"] > 30:
         add(min(r["area"] - 30, 25) * W["per_m2_over_30"], f"{r['area']:.0f} m² – więcej miejsca")
+    if r["rooms"] == 1 and r.get("studio_sep"):
+        parts.append((1, "Studio – łóżko oddzielone od części dziennej"))
+    elif r["rooms"] == 1 and W.get("studio_unknown"):
+        add(W["studio_unknown"], "Kawalerka – nie wiadomo, czy łóżko jest oddzielone od salonu, dopytaj")
     if r["rooms"] == 1 and r["area"] and r["area"] < W.get("small_studio_below", 0):
         add(W.get("small_studio", 0), f"Mała kawalerka ({r['area']:.0f} m²) – ciasno, trudno o osobną strefę do spania")
     f, ft = r.get("floor"), r.get("floors_total")
@@ -1016,6 +1049,16 @@ def value_model(r, crit, W):
         add(min(W.get("floor_cap", 200), (f - 3) * W["floor_step"]), f"Wysoko ({f}. piętro)")
     elif f is not None and 6 <= f < 99:
         add(W["floor_high"], f"Wysoko ({f}. piętro)")
+    # winda (12.12): wysoko bez windy to minus; widok: ze zdjęć, a bez oceny zdjęć – z opisu
+    if r.get("lift") == 0 and f is not None and f >= 2 and W.get("no_lift"):
+        add(W["no_lift"] if f >= 3 else W.get("no_lift_low", 0), f"Brak windy ({f}. piętro)")
+    if W.get("view"):
+        v = (W["view"] or {}).get(r.get("view") or "")
+        if v:
+            add(v, {"wyjatkowy": "Wyjątkowy widok (zdjęcia)", "dobry": "Ładny, otwarty widok (zdjęcia)",
+                    "slaby": "Słaby widok – okno blisko innego budynku (zdjęcia)"}.get(r["view"], "Widok"))
+        elif r.get("view_desc") and r.get("view") in (None, "nie_widac"):
+            add(W.get("view_desc", 0), "Opis: ładny widok (Wisła / panorama / zieleń)")
     # lokalizacja: brzeg Wisły + odległość od centrum
     if r["district"] in RIGHT_BANK and not (in_port_praski(r) and W.get("port_praski")):
         add(W["right_bank"], f"Prawy brzeg ({r['district']})")
@@ -1052,12 +1095,16 @@ def value_model(r, crit, W):
             add(W["dark"], "Opis: ciemne wnętrze")
         if r.get("wallunit"):
             add(W["wallunit"], "Meblościanka")
-    if r.get("furnished") == 1:
+    if r.get("furnished_partial"):
+        parts.append((1, "Częściowo umeblowane – dopytaj, czego brakuje (TV, szafka RTV i nocna są Twoje)"))
+    elif r.get("furnished") == 1:
         add(W["furnished"], "Umeblowane")
     elif r.get("furnished") == 0:
         add(W["unfurnished"], "Nieumeblowane – trzeba kupić meble")
     if r.get("dishwasher"):
         add(W["dishwasher"], "Zmywarka")
+    if r.get("dryer") and W.get("dryer"):
+        add(W["dryer"], "Suszarka do ubrań (albo pralko-suszarka)")
     if r.get("washer"):
         add(W["washer"], "Pralka")
     if r.get("shower"):
@@ -1104,7 +1151,15 @@ def value_model(r, crit, W):
     # wymagane cechy, o których ogłoszenie milczy – realna szansa, że ich nie ma
     if "garage" in crit.get("require", []) and r.get("garage") is None:
         add(W.get("garage_unknown", 0), "Garaż / miejsce postojowe do potwierdzenia – ogłoszenie nie wspomina")
-    if "balcony" in crit.get("require", []) and r.get("balcony") is None:
+    if "balcony" not in crit.get("require", []) and W.get("balcony_plus") is not None:
+        # 12.12: balkon to plus, nie wymóg
+        if r.get("balcony") == 1:
+            add(W["balcony_plus"], "Balkon / taras")
+        elif r.get("balcony") == 0:
+            add(W.get("balcony_none", 0), "Brak balkonu")
+        else:
+            add(W.get("balcony_unknown", 0), "Balkon do potwierdzenia – ogłoszenie nie wspomina")
+    elif "balcony" in crit.get("require", []) and r.get("balcony") is None:
         add(W.get("balcony_unknown", 0), "Balkon do potwierdzenia – ogłoszenie nie wspomina")
     pa = r.get("photo_ai") or {}
     if r.get("ac") is None:

@@ -2,7 +2,7 @@
   "_info": "criteria = twarde warunki. criteria.value = nadpisania wag modelu „wartość dla Ciebie” w zł/mies. (domyślne w szczegoly.py → DEFAULT_W).",
   "criteria": {
     "max_total_pln": 3500,
-    "min_area_m2": 30,
+    "min_area_m2": 35,
     "rooms": [
       1,
       2
@@ -11,26 +11,29 @@
     "min_floor": 1,
     "require": [
       "garage",
-      "ac",
-      "balcony"
+      "ac"
     ],
     "private_only": false,
     "pets_required": false,
-    "stretch_total_pln": 3800,
+    "stretch_total_pln": 4000,
+    "almost_max_total_pln": 4000,
+    "_budget_info": "12.12: twardy sufit 4000 zł pełnej ceny (z garażem); do 3500 zł cena liczy się słabiej, 3500–4000 każda złotówka w pełni",
     "move_in": {
       "soft_from": "2026-12-20",
       "from": "2027-01-01",
       "to": "2027-01-05"
     },
-    "max_deposit_pln": 4500,
+    "max_deposit_pln": 5000,
+    "deposit_hard": true,
     "excluded_districts": [
       "Białołęka",
       "Wawer",
       "Wesoła",
       "Rembertów",
-      "Targówek"
+      "Targówek",
+      "Ursus"
     ],
-    "stretch_min_surplus": 700,
+    "stretch_min_surplus": 0,
     "confirm_later": [
       "ac"
     ],
@@ -40,19 +43,7 @@
       "year_unknown": -400,
       "year_unknown_modern": -50,
       "port_praski": 450,
-      "district_bonus": {
-        "Mokotów": 450,
-        "Wilanów": 300,
-        "Śródmieście": 200,
-        "Wola": 150,
-        "Bemowo": -300,
-        "Bielany": -300,
-        "Ursynów": -300,
-        "Ursus": -300,
-        "Żoliborz": -150,
-        "Praga-Południe": -150,
-        "Włochy": 100
-      },
+      "district_bonus": {},
       "photo_values": {
         "interior": {
           "luksusowe": 900,
@@ -72,8 +63,8 @@
         },
         "wall_unit": -300,
         "desk": {
-          "ciasno": -150,
-          "nie": -400
+          "ciasno": -75,
+          "nie": -200
         },
         "renders_only": -100,
         "red_flag": -100,
@@ -89,21 +80,34 @@
       "per_m2_over_30": 10,
       "zabka_near": 30,
       "zabka_mid": 15,
-      "gym_near": 30,
-      "gym_mid": 15,
+      "gym_near": 150,
+      "gym_mid": 75,
       "shop_near": 15,
       "year_from": 2015,
       "year_per": 40,
-      "per_km": -70,
-      "km_cap": -600,
+      "per_km": -40,
+      "km_cap": -400,
       "noise_near": -400,
       "bath": -200,
       "avail_late": -1500,
       "garage_unknown": -250,
-      "balcony_unknown": -200,
+      "balcony_unknown": -100,
+      "balcony_plus": 200,
+      "balcony_none": -200,
+      "unfurnished": -600,
+      "no_lift": -300,
+      "no_lift_low": -100,
+      "view": {
+        "wyjatkowy": 300,
+        "dobry": 100,
+        "slaby": -150
+      },
+      "view_desc": 200,
       "small_studio_below": 33,
       "small_studio": -300,
-      "avail_now": -500,
+      "avail_now": -300,
+      "avail_unknown": -300,
+      "avail_dec": -100,
       "floor_step": 40,
       "floor_cap": 200,
       "work": {
@@ -119,9 +123,16 @@
       "noise_mid": -150,
       "noise_near_m": 100,
       "noise_mid_m": 200,
-      "gym_building": 300
+      "gym_building": 300,
+      "right_bank": 0,
+      "apartamentowiec": 250,
+      "closed": 200,
+      "_location_info": "12.12: dzielnice neutralne (bez premii za Mokotów), Praga bez kary za prawy brzeg, Port Praski +450, prestiż budynku i siłownia mocniej; Ursus wykluczony",
+      "washer": 100,
+      "dryer": 300,
+      "studio_unknown": -300
     },
-    "min_year": 2020,
+    "min_year": 2018,
     "hide_unknown_year": true,
     "seen_from": "2026-12-08T23:00:00+00:00",
     "ai_filter": {

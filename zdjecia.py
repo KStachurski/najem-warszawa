@@ -56,6 +56,16 @@ Na podstawie WYŁĄCZNIE zdjęć oceń:
 - bathroom: co widać w łazience.
 - desk: czy zmieści się biurko 160×80 z krzesłem bez przemeblowania (tak_w_salonie / tak_w_sypialni / ciasno / nie / nie_wiadomo).
   Rzut mieszkania (jeśli jest) pomaga ocenić wymiary pokoi.
+- sleep_area: gdzie stoi łóżko. "osobny_pokoj" (sypialnia za ścianą z drzwiami), "oddzielone" (łóżko we wnęce, za ścianką,
+  przesuwnymi drzwiami, szklaną ścianką, regałem-przegrodą albo na antresoli – wyraźnie oddzielone od części dziennej),
+  "w_salonie" (łóżko albo rozkładana kanapa do spania stoi w tym samym otwartym pomieszczeniu co część dzienna),
+  "nie_wiadomo" (nie widać łóżka albo nie da się ocenić).
+- washer: "widoczna" gdy widać pralkę albo pralko-suszarkę; inaczej "nie_widac".
+- dryer: "widoczna" gdy widać suszarkę bębnową, pralko-suszarkę albo kolumnę pralka + suszarka; suszarka na pranie
+  (stojak) i do włosów się nie liczą; inaczej "nie_widac".
+- view: widok z okien / balkonu, tylko jeśli widać go na zdjęciach. "wyjatkowy" (panorama miasta z wysoka, Wisła,
+  duży park, skyline), "dobry" (otwarta przestrzeń, zieleń, daleki widok), "zwykly" (podwórko, sąsiednie bloki w rozsądnej
+  odległości), "slaby" (okno na ścianę sąsiada / bardzo blisko innego budynku, parter na chodnik), "nie_widac".
 - renders_only: true, jeśli zdjęcia to wizualizacje 3D, a nie prawdziwe zdjęcia.
 - red_flags: tylko FIZYCZNE usterki lub wady widoczne na zdjęciach (np. wilgoć, grzyb, pęknięcia, odpadający tynk, uszkodzone płytki,
   okno na ścianę sąsiada). NIE wpisuj tu braku klimatyzacji, braku zdjęć jakiegoś pomieszczenia ani meblościanki – te rzeczy mają
@@ -104,12 +114,16 @@ OUTPUT_SCHEMA = {
         "wall_unit": {"type": "boolean"},
         "bathroom": {"type": "string", "enum": ["prysznic", "wanna", "wanna_i_prysznic", "nie_widac"]},
         "desk": {"type": "string", "enum": ["tak_w_salonie", "tak_w_sypialni", "ciasno", "nie", "nie_wiadomo"]},
+        "sleep_area": {"type": "string", "enum": ["osobny_pokoj", "oddzielone", "w_salonie", "nie_wiadomo"]},
+        "washer": {"type": "string", "enum": ["widoczna", "nie_widac"]},
+        "dryer": {"type": "string", "enum": ["widoczna", "nie_widac"]},
+        "view": {"type": "string", "enum": ["wyjatkowy", "dobry", "zwykly", "slaby", "nie_widac"]},
         "renders_only": {"type": "boolean"},
         "red_flags": {"type": "array", "items": {"type": "string"}},
         "summary": {"type": "string"},
     },
-    "required": ["ac", "ac_evidence", "interior", "taste", "taste_why", "building", "layout", "brightness", "wall_unit", "bathroom", "desk", "renders_only",
-                 "red_flags", "summary"],
+    "required": ["ac", "ac_evidence", "interior", "taste", "taste_why", "building", "layout", "brightness", "wall_unit", "bathroom", "desk",
+                 "sleep_area", "washer", "dryer", "view", "renders_only", "red_flags", "summary"],
     "additionalProperties": False,
 }
 
@@ -239,7 +253,24 @@ def plan(c, candidates, cfg, limit):
             continue
         seen.add(r["id"])
         rescale.append((r, "nowa skala wnętrz"))
+    # kawalerki ocenione przed 12.12: czy łóżko jest oddzielone od salonu (decyduje, czy w ogóle je pokazać)
+    for r in ranked:
+        p = prev.get(r["id"])
+        if r.get("rooms") == 1 and r["id"] not in seen and p and p[1] and needs_studio_check(p[1]) \
+                and (p[3] or 0) <= int(cfg.get("max_retries", 2)):
+            seen.add(r["id"])
+            rescale.append((r, STUDIO_REDO))
     return (fresh + retry + rescale)[:limit]
+
+
+STUDIO_REDO = "kawalerka: czy łóżko oddzielone"
+
+
+def needs_studio_check(result_json):
+    try:
+        return "sleep_area" not in json.loads(result_json)
+    except (ValueError, AttributeError, TypeError):
+        return False
 
 
 TASTE_ON = False   # ustawiane w run() z config.photos.taste.enabled
@@ -555,11 +586,11 @@ def run(c, candidates, fetch, cfg, limit, client=None):
         attempts = 0 if status == "ok" else base_attempts + 1
         if status not in ("ok", "refusal") and attempts > int(cfg.get("max_retries", 2)):
             print(f"    {r['id']}: {reason} – wyczerpany limit prób ({attempts})")
-        if status != "ok" and why in ("zmienione zdjęcia", "nowa skala wnętrz") and p is not None and p[4]:
+        if status != "ok" and why in ("zmienione zdjęcia", "nowa skala wnętrz", STUDIO_REDO) and p is not None and p[4]:
             # nowa analiza się nie udała – zostaw poprzedni wynik, tylko zapamiętaj nowe zdjęcie
             print(f"    {r['id']}: ponowna analiza nieudana ({reason}) – zostawiam poprzedni wynik")
             c.execute("UPDATE photo_ai SET first_photo=?, attempts=? WHERE id=?",
-                      (r.get("photo"), attempts if why == "nowa skala wnętrz" else p[1], r["id"]))
+                      (r.get("photo"), attempts if why in ("nowa skala wnętrz", STUDIO_REDO) else p[1], r["id"]))
         else:
             save(c, r, model, nimg, res, u, status, reason, urls, attempts)
         n += 1
@@ -585,6 +616,14 @@ def apply(r, res, W):
     r["photo_ai"] = res
     if res["ac"] == "widoczna":
         r["ac"] = 1
+    if res.get("washer") == "widoczna":   # starsze analizy nie mają pól washer / dryer / sleep_area
+        r["washer"] = 1
+    if res.get("dryer") == "widoczna":
+        r["dryer"] = 1
+    if res.get("sleep_area"):
+        r["sleep_area"] = res["sleep_area"]
+    if res.get("view"):
+        r["view"] = res["view"]
     if res["bathroom"] == "prysznic" or res["bathroom"] == "wanna_i_prysznic":
         r["shower"], r["bath"] = 1, 0
     elif res["bathroom"] == "wanna":

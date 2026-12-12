@@ -117,3 +117,135 @@ class MonthOverride(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StudioAndDryer(unittest.TestCase):
+    """12.12 wieczór: kawalerka tylko z oddzielonym łóżkiem; pralka +100, suszarka +300; 35 m², 2018+, sufit 4000."""
+    CRIT = tracker.CFG["criteria"]
+
+    def offer(self, **kw):
+        r = {"id": "x:1", "district": "Mokotów", "rooms": 2, "area": 38, "total": 3600, "price": 3000, "floor": 3,
+             "no_fee": 1, "deposit": 3000, "year": 2021, "pets": None, "sleep_area": None, "studio_sep": False}
+        r.update(kw)
+        return r
+
+    def test_dryer_regex(self):
+        for t in ("W mieszkaniu pralko-suszarka i zmywarka", "pralka i suszarka bębnowa", "Pralka + suszarka",
+                  "suszarka kondensacyjna", "washer-dryer"):
+            self.assertTrue(sz.DRYER.search(t), t)
+        for t in ("suszarka na pranie na balkonie", "suszarka do włosów w łazience", "pralka, zmywarka, lodówka"):
+            self.assertFalse(sz.DRYER.search(t), t)
+
+    def test_studio_regex(self):
+        for t in ("Studio z oddzieloną sypialnią", "łóżko za przesuwną ścianką", "wnęka sypialniana", "antresola do spania",
+                  "wydzielona strefa do spania"):
+            self.assertTrue(sz.STUDIO_SEP.search(t), t)
+        self.assertFalse(sz.STUDIO_SEP.search("Przytulna kawalerka z aneksem kuchennym"))
+
+    def test_open_studio_hidden(self):
+        self.assertFalse(sz.basic_ok(self.offer(rooms=1, sleep_area="w_salonie"), self.CRIT))
+        self.assertTrue(sz.basic_ok(self.offer(rooms=1, sleep_area="w_salonie", studio_sep=True), self.CRIT))
+        self.assertTrue(sz.basic_ok(self.offer(rooms=1, sleep_area="nie_wiadomo"), self.CRIT))
+        self.assertTrue(sz.basic_ok(self.offer(rooms=1, sleep_area="oddzielone", studio_sep=True), self.CRIT))
+
+    def test_limits(self):
+        self.assertFalse(sz.basic_ok(self.offer(area=34), self.CRIT))
+        self.assertTrue(sz.basic_ok(self.offer(area=35), self.CRIT))
+        self.assertTrue(sz.basic_ok(self.offer(total=4000), self.CRIT))
+        self.assertFalse(sz.basic_ok(self.offer(total=4001), self.CRIT))
+        self.assertFalse(sz.basic_ok(self.offer(year=2017), self.CRIT))
+        self.assertTrue(sz.basic_ok(self.offer(year=2018), self.CRIT))
+
+    def test_photo_fields(self):
+        r = {"rooms": 1}
+        res = {"ac": "nie_wiadomo", "bathroom": "prysznic", "interior": "nowoczesne", "brightness": "jasne", "wall_unit": False,
+               "desk": "tak_w_salonie", "renders_only": False, "red_flags": [], "sleep_area": "oddzielone",
+               "washer": "widoczna", "dryer": "widoczna"}
+        zdjecia.apply(r, res, {**sz.DEFAULT_W, **self.CRIT["value"]})
+        self.assertEqual((r["washer"], r["dryer"], r["sleep_area"]), (1, 1, "oddzielone"))
+
+    def test_studio_reanalysis_planned(self):
+        import sqlite3
+        c = sqlite3.connect(":memory:")
+        zdjecia.ensure(c)
+        old = json.dumps({"interior": "nowoczesne", "building": "nowy_po_2015", "taste": 6})
+        for i in ("a:1", "a:2"):
+            c.execute("INSERT INTO photo_ai(id, analyzed, result, status, attempts) VALUES(?,?,?,?,?)",
+                      (i, "2026-12-10T00:00:00+00:00", old, "ok", 0))
+        todo = zdjecia.plan(c, [{"id": "a:1", "rooms": 1, "year": 2021}, {"id": "a:2", "rooms": 2, "year": 2021}],
+                            {"rescale_top": 0}, 10)
+        self.assertEqual([(r["id"], why) for r, why in todo], [("a:1", zdjecia.STUDIO_REDO)])
+
+
+class DepositAndDates(unittest.TestCase):
+    CRIT = tracker.CFG["criteria"]
+
+    def test_deposit_hard_5000(self):
+        r = {"id": "x:1", "district": "Wola", "rooms": 2, "area": 40, "total": 3800, "price": 3200, "floor": 3, "no_fee": 1,
+             "year": 2022, "pets": None, "deposit": 5000}
+        self.assertTrue(sz.basic_ok(r, self.CRIT))
+        r["deposit"] = 6400
+        self.assertFalse(sz.basic_ok(r, self.CRIT))
+        self.assertIsNone(sz.almost_reasons(r, self.CRIT))
+
+    def test_soft_dates(self):
+        v = self.CRIT["value"]
+        self.assertEqual((v["avail_now"], v["avail_unknown"], v["avail_dec"]), (-300, -300, -100))
+
+
+class BalconyAndYearWins(unittest.TestCase):
+    CRIT = tracker.CFG["criteria"]
+
+    def test_balcony_is_bonus_not_required(self):
+        self.assertNotIn("balcony", self.CRIT["require"])
+        W = {**sz.DEFAULT_W, **self.CRIT["value"]}
+        base = {"id": "x:1", "district": "Wola", "rooms": 2, "area": 40, "total": 3800, "price": 3200, "floor": 3, "no_fee": 1,
+                "year": 2022, "pets": None, "deposit": 4000, "lat": None, "lon": None, "title": ""}
+        p = lambda **kw: {t: v for v, t in sz.value_model({**base, **kw}, self.CRIT, W)}
+        self.assertEqual(p(balcony=1)["Balkon / taras"], 200)
+        self.assertEqual(p(balcony=0)["Brak balkonu"], -200)
+        self.assertTrue(sz.basic_ok({**base, "balcony": 0}, self.CRIT))
+
+    def test_year_from_ad_beats_photo_era(self):
+        ai = {"interior": "nowoczesne", "building": "lata_2000_2014"}
+        self.assertFalse(tracker.ai_old({"year": 2021, "photo_ai": ai}, self.CRIT))
+        self.assertTrue(tracker.ai_old({"year": None, "photo_ai": ai}, self.CRIT))
+        self.assertTrue(tracker.ai_old({"year": 2021, "photo_ai": {**ai, "interior": "zwykle"}}, self.CRIT))
+
+
+class PartialFurniture(unittest.TestCase):
+    def test_partial_is_neutral(self):
+        CRIT = tracker.CFG["criteria"]
+        W = {**sz.DEFAULT_W, **CRIT["value"]}
+        base = {"id": "x:1", "district": "Wola", "rooms": 2, "area": 40, "total": 3800, "price": 3200, "floor": 3, "no_fee": 1,
+                "year": 2022, "pets": None, "deposit": 4000, "lat": None, "lon": None, "title": ""}
+        p = lambda **kw: {t: v for v, t in sz.value_model({**base, **kw}, CRIT, W)}
+        self.assertEqual(p(furnished=0)["Nieumeblowane – trzeba kupić meble"], -600)
+        part = p(furnished=1, furnished_partial=True)
+        self.assertNotIn("Umeblowane", part)
+        self.assertFalse(any(v < 0 for t, v in part.items() if "umeblowan" in t.lower()))
+
+
+class ViewAndLift(unittest.TestCase):
+    CRIT = tracker.CFG["criteria"]
+    W = {**sz.DEFAULT_W, **tracker.CFG["criteria"]["value"]}
+    base = {"id": "x:1", "district": "Wola", "rooms": 2, "area": 40, "total": 3800, "price": 3200, "floor": 5, "no_fee": 1,
+            "year": 2022, "pets": None, "deposit": 4000, "lat": None, "lon": None, "title": ""}
+
+    def p(self, **kw):
+        return {t: v for v, t in sz.value_model({**self.base, **kw}, self.CRIT, self.W)}
+
+    def test_view(self):
+        self.assertEqual(self.p(view="wyjatkowy")["Wyjątkowy widok (zdjęcia)"], 300)
+        self.assertEqual(self.p(view="slaby")["Słaby widok – okno blisko innego budynku (zdjęcia)"], -150)
+        self.assertEqual(self.p(view=None, view_desc=True)["Opis: ładny widok (Wisła / panorama / zieleń)"], 200)
+        self.assertNotIn("Opis: ładny widok (Wisła / panorama / zieleń)", self.p(view="zwykly", view_desc=True))
+        self.assertTrue(sz.VIEW_DESC.search("Piękny widok na Wisłę i Stadion"))
+        self.assertTrue(sz.VIEW_DESC.search("panoramiczny widok z 15. piętra"))
+        self.assertFalse(sz.VIEW_DESC.search("okna z widokiem na podwórko"))
+
+    def test_lift(self):
+        self.assertEqual(self.p(lift=0)["Brak windy (5. piętro)"], -300)
+        self.assertEqual(self.p(lift=0, floor=2)["Brak windy (2. piętro)"], -100)
+        self.assertFalse(any("windy" in t for t in self.p(lift=None)))
+        self.assertFalse(any("windy" in t for t in self.p(lift=0, floor=1)))

@@ -29,8 +29,8 @@ class Year(unittest.TestCase):
     def test_old_building_hidden(self):
         self.assertFalse(sz.basic_ok(offer(year=2010), CRIT))
         self.assertIsNone(sz.almost_reasons(offer(year=1975, total=3700), CRIT))
-        self.assertFalse(sz.basic_ok(offer(year=2019), CRIT))   # od 12.12: minimum 2020
-        self.assertTrue(sz.basic_ok(offer(year=2020), CRIT))
+        self.assertFalse(sz.basic_ok(offer(year=2017), CRIT))   # od 12.12 (wieczór): minimum 2018
+        self.assertTrue(sz.basic_ok(offer(year=2018), CRIT))
         self.assertTrue(sz.basic_ok(offer(year=None), CRIT))   # brak roku – nie ukrywamy
 
     def test_2015_2016_light_penalty(self):
@@ -57,8 +57,11 @@ class GymInBuilding(unittest.TestCase):
 
 class Districts(unittest.TestCase):
     def test_bonus_and_penalty(self):
-        self.assertEqual(parts(offer())["Lubiana dzielnica (Mokotów)"], W["district_bonus"]["Mokotów"])
-        self.assertEqual(parts(offer(district="Bemowo"))["Mniej lubiana dzielnica (Bemowo)"], -300)
+        # 12.12: dzielnice neutralne, Praga bez kary za prawy brzeg, Ursus wykluczony
+        self.assertFalse(any("dzielnica" in k for k in parts(offer())))
+        self.assertFalse(any("dzielnica" in k for k in parts(offer(district="Bemowo"))))
+        self.assertFalse(any(k.startswith("Prawy brzeg") for k in parts(offer(district="Praga-Południe"))))
+        self.assertFalse(sz.basic_ok(offer(district="Ursus"), CRIT))
         self.assertEqual(sz.part_group("Lubiana dzielnica (Mokotów)"), "lokalizacja")
 
     def test_port_praski(self):
