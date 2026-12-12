@@ -118,9 +118,10 @@
       "avail_late_per_day": 50,
       "noise_mid": -150,
       "noise_near_m": 100,
-      "noise_mid_m": 200
+      "noise_mid_m": 200,
+      "gym_building": 300
     },
-    "min_year": 2015,
+    "min_year": 2020,
     "hide_unknown_year": true,
     "seen_from": "2026-12-08T23:00:00+00:00",
     "ai_filter": {
@@ -150,7 +151,10 @@
       "vantage": 150,
       "sprzedajemy": 45,
       "szybko": 70,
-      "gratka": 120
+      "gratka": 120,
+      "domplace": 10,
+      "mapawynajmu": 120,
+      "lett": 2
     },
     "quick_pages": {
       "morizon": 3,
@@ -161,7 +165,10 @@
       "vantage": 12,
       "sprzedajemy": 2,
       "szybko": 3,
-      "gratka": 3
+      "gratka": 3,
+      "domplace": 2,
+      "mapawynajmu": 40,
+      "lett": 1
     },
     "source_minutes_default": 15,
     "source_minutes": {
@@ -170,7 +177,10 @@
       "lifespot": 3,
       "sprzedajemy": 6,
       "szybko": 8,
-      "gratka": 10
+      "gratka": 10,
+      "domplace": 4,
+      "mapawynajmu": 8,
+      "lett": 3
     },
     "details_minutes": 60,
     "watch_minutes": 12,
@@ -200,6 +210,10 @@
       "out": 0.5
     },
     "budget_usd_month": 7.0,
+    "budget_month_override": {
+      "2026-12": 9.0,
+      "_info": "jednorazowo wyższy limit na dany miesiąc (grudzień 2026: wielkie odświeżenie, zgoda 12.12); od stycznia wraca 7 $"
+    },
     "budget_usd_run": 1.5,
     "max_retries": 2,
     "rescale_top": 300,

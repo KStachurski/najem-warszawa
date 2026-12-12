@@ -295,8 +295,14 @@ def image_urls(fetch, r, limit):
             "adresowo": r"https://s\d\.adresowa\.pl/oi/[^\"'\s<>]+?_xbig[^\"'\s<>]*?\.jpg",
             "sprzedajemy": r"https://thumbs\.img-sprzedajemy\.pl/1000x901c/[^\"'\s<>]+?\.jpg",
             "szybko": r"https://mediaproxy\.szybko\.pl/1180x600/photo/asset/[^\"'\s<>]+",
+            "domplace": r"https://domplace\.pl/api/uploads/listings/\d+/[^\"'\s<>\\]+?\.(?:webp|jpe?g|png)",
+            "mapawynajmu": r"https://warsawlease\.s3[^\"'\s<>\\)]+?/announcements/\d+/[^\"'\s<>\\)]+?\.(?:png|jpe?g|webp)",
+            "lett": r"https://hamiltonmay\.s3\.amazonaws\.com/[^\"'\s<>\\)%]+?\.(?:jpe?g|webp|png)",
         }
         found = re.findall(pats.get(src, r"https://[^\"'\s<>\\]+?\.(?:jpe?g|webp)"), t)
+        if src in ("domplace", "mapawynajmu"):   # tylko zdjęcia tej oferty (na stronie są też kafelki innych)
+            oid = r["id"].split(":", 1)[1]
+            found = [u for u in found if f"/{oid}/" in u]
         if src == "adresowo":  # to samo zdjęcie w kilku nazwach – zostaw jedno na identyfikator
             seen, uniq = set(), []
             for u in found:

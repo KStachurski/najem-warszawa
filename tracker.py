@@ -21,6 +21,24 @@ zrodla.VANTAGE_CACHE = STATE / "vantage_cache.json"
 ROOT = Path(__file__).parent
 DB = STATE / "rynek.db"
 CFG = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
+
+
+def apply_month_override(cfg, month=None):
+    """photos.budget_month_override {"RRRR-MM": limit} – jednorazowo wyższy limit AI na dany miesiąc.
+    Podnosi o tyle samo próg rynku (market.until_usd_month), żeby zapas na listę i teczki został ten sam."""
+    pc = cfg.get("photos") or {}
+    new = (pc.get("budget_month_override") or {}).get(month or time.strftime("%Y-%m"))
+    if not isinstance(new, (int, float)):
+        return cfg
+    base = float(pc.get("budget_usd_month", 7.0))
+    pc["budget_usd_month"] = float(new)
+    mk = pc.get("market")
+    if isinstance(mk, dict) and "until_usd_month" in mk:
+        mk["until_usd_month"] = round(float(mk["until_usd_month"]) + float(new) - base, 2)
+    return cfg
+
+
+apply_month_override(CFG)
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
     "Accept-Language": "pl-PL,pl;q=0.9",
@@ -1139,10 +1157,11 @@ UI_FIELDS = ["id", "source", "url", "title", "price", "admin", "admin_est", "tot
              "surplus", "worth", "parts", "to_confirm", "noise_m", "photo_ai", "photos", "photo_ai2", "scam_batch", "almost", "almost_why", "institutional", "building_type", "floors_total", "closed",
              "garage_paid", "ac", "balcony", "furnished", "dishwasher", "washer", "lift", "history", "total_stated", "detailed",
              "highlights", "risk", "ms_m", "ms_name", "dossier", "area_ai", "mkt_pick",
-             "total_base", "garage_cost", "garage_known", "watched", "ai_old"]
+             "total_base", "garage_cost", "garage_known", "watched", "ai_old", "gym_building"]
 SOURCE_NAMES = {"otodom": "Otodom", "olx": "OLX", "morizon": "Morizon", "gratka": "Gratka", "nieruchomosci-online": "Nieruchomości-online",
                 "domiporta": "Domiporta", "adresowo": "Adresowo", "lifespot": "LifeSpot", "vantage": "Vantage Rent",
-                "sprzedajemy": "Sprzedajemy", "szybko": "Szybko.pl"}
+                "sprzedajemy": "Sprzedajemy", "szybko": "Szybko.pl",
+                "domplace": "Domplace", "mapawynajmu": "Mapawynajmu", "lett": "Lett"}
 
 
 _WATCH = None

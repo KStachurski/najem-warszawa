@@ -685,6 +685,14 @@ def almost_reasons(r, c):
 INSTITUTIONAL = re.compile(r"resi4rent|heimstaden|afi home|afi europe|g city|nrep|lifespot|life spot|vantage rent|"
                            r"najem instytucjonaln|mieszkani\w* na abonament|w modelu subskrypc", re.I)
 
+# siłownia / fitness w budynku albo na zamkniętym osiedlu (nie „siłownia 300 m od budynku”)
+GYM_BUILDING = re.compile(
+    r"(?:siłowni\w*|silowni\w*|fitness\w*|\bgym\b|sal\w*\s+ćwiczeń|strefa\s+sportu)[^.;\n]{0,40}?"
+    r"(?:w\s+budynku|dla\s+mieszkańców|dla\s+mieszkancow|na\s+terenie\s+(?:budynku|osiedla|inwestycji)|w\s+inwestycji|w\s+części\s+wspóln|na\s+parterze|w\s+cenie)"
+    r"|(?:w\s+budynku|dla\s+mieszkańców|dla\s+mieszkancow|na\s+terenie\s+(?:budynku|osiedla|inwestycji)|części\w*\s+wspóln\w*|udogodnie\w*|do\s+dyspozycji\s+mieszkańców)[^.;\n]{0,80}?"
+    r"(?:siłowni\w*|silowni\w*|fitness\w*|\bgym\b)"
+    r"|strefa\s+fitness|fitness\s+room|klub\s+fitness\s+dla|prywatn\w*\s+siłowni", re.I)
+
 LABELS = {"garage": "garaż", "ac": "klima", "balcony": "balkon", "furnished": "umeblowanie", "lift": "winda"}
 
 
@@ -722,6 +730,7 @@ def apply(r, det, pois, crit):
     r["garage_cost"], r["garage_known"] = gc, bool(r["garage_price"])
     r["total"] = r["total_base"] + gc
     r["_risk_text"] = text_risk(f"{r['title']} {r.get('desc') or ''} {(det or {}).get('desc') or ''}")
+    r["gym_building"] = bool(GYM_BUILDING.search(txt_all))
     m = INSTITUTIONAL.search(txt_all)
     r["institutional"] = (m.group(0).strip().title() if m else None) or ("LifeSpot" if r["source"] == "lifespot" else "Vantage Rent" if r["source"] == "vantage" else None)
     if r["institutional"]:
@@ -1058,7 +1067,9 @@ def value_model(r, crit, W):
     z, g, sh = r.get("zabka_m"), r.get("gym_m"), r.get("shop_m")
     if z is not None:
         add(W["zabka_near"] if z <= 300 else W["zabka_mid"] if z <= 600 else 0, f"Żabka ok. {walk(z)} min pieszo")
-    if g is not None:
+    if r.get("gym_building") and W.get("gym_building"):
+        add(W["gym_building"], "Siłownia w budynku / na osiedlu")
+    elif g is not None:
         add(W["gym_near"] if g <= 500 else W["gym_mid"] if g <= 1000 else 0, f"Siłownia ok. {walk(g)} min pieszo")
     if sh is not None and sh <= 500:
         add(W["shop_near"], f"{r.get('shop_name') or 'Supermarket'} ok. {walk(sh)} min pieszo")

@@ -29,17 +29,30 @@ class Year(unittest.TestCase):
     def test_old_building_hidden(self):
         self.assertFalse(sz.basic_ok(offer(year=2010), CRIT))
         self.assertIsNone(sz.almost_reasons(offer(year=1975, total=3700), CRIT))
-        self.assertTrue(sz.basic_ok(offer(year=2015), CRIT))
+        self.assertFalse(sz.basic_ok(offer(year=2019), CRIT))   # od 12.12: minimum 2020
+        self.assertTrue(sz.basic_ok(offer(year=2020), CRIT))
         self.assertTrue(sz.basic_ok(offer(year=None), CRIT))   # brak roku – nie ukrywamy
 
     def test_2015_2016_light_penalty(self):
-        self.assertEqual(parts(offer(year=2016))["Budynek z 2016 r. (trochę starszy)"], W["year_soft"])
+        old = {**CRIT, "min_year": 2015}   # pasmo „trochę starszy” działa przy niższym progu roku
+        p = {t: v for v, t in sz.value_model(offer(year=2016), old, W)}
+        self.assertEqual(p["Budynek z 2016 r. (trochę starszy)"], W["year_soft"])
         self.assertGreater(parts(offer(year=2020))["Budynek z 2020 r."], 0)
 
     def test_unknown_year_unless_modern_photos(self):
         self.assertEqual(parts(offer(year=None))["Ogłoszenie nie podaje roku budowy"], W["year_unknown"])
         p = parts(offer(year=None, photo_ai={"interior": "luksusowe"}))
         self.assertEqual(p["Ogłoszenie nie podaje roku budowy (zdjęcia: nowoczesne wnętrze)"], -50)
+
+
+class GymInBuilding(unittest.TestCase):
+    def test_detect_and_bonus(self):
+        self.assertTrue(sz.GYM_BUILDING.search("W budynku znajduje się siłownia dla mieszkańców."))
+        self.assertTrue(sz.GYM_BUILDING.search("Udogodnienia: strefa fitness, recepcja"))
+        self.assertFalse(sz.GYM_BUILDING.search("Siłownia 300 m od budynku, blisko Żabka."))
+        p = parts(offer(gym_building=True, gym_m=200))
+        self.assertEqual(p["Siłownia w budynku / na osiedlu"], 300)
+        self.assertNotIn("Siłownia ok. 3 min pieszo", p)
 
 
 class Districts(unittest.TestCase):

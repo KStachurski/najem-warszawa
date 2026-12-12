@@ -640,6 +640,8 @@ def detail(fetch, r):
     """Zwraca słownik {desc, table, lat, lon, admin, year, floor, district} albo None ({"gone": True} gdy zdjęte)."""
     if r["source"] == "gratka":
         return gratka_detail(r)
+    if r["source"] in ("lett", "mapawynajmu"):
+        return new_detail(fetch, r)
     t = fetch(r["url"])
     if not t:
         return None
@@ -1006,3 +1008,210 @@ def gratka_detail(r, gql=None):
 
 
 SOURCES["gratka"] = gratka
+
+
+# ---------------------------------------------------------------- nowe źródła (deep research 12.12.2026)
+MONTHS_GEN = {"stycznia": 1, "lutego": 2, "marca": 3, "kwietnia": 4, "maja": 5, "czerwca": 6, "lipca": 7, "sierpnia": 8,
+              "września": 9, "października": 10, "listopada": 11, "grudnia": 12, "styczniu": 1, "lutym": 2}
+
+
+def _txt(t):
+    return re.sub(r"\s+", " ", strip_html(re.sub(r"<script\b.*?</script>|<style\b.*?</style>", " ", t or "", flags=re.S | re.I)))
+
+
+# Domplace.pl – portal (właściciele, biura, deweloperzy); dane ofert w __NUXT_DATA__ strony wyników, 24 na stronę
+DOMPLACE_LIST = "https://domplace.pl/wyniki/wynajem/mieszkanie/mazowieckie/warszawa/warszawa"
+
+
+def domplace_listings(root):
+    """Lista ofert (dict z title/description/price/areaM2) z rozpakowanego __NUXT_DATA__."""
+    def walk(o, depth=0):
+        if depth > 14:
+            return None
+        if isinstance(o, list) and o and isinstance(o[0], dict) and "areaM2" in o[0] and "title" in o[0]:
+            return o
+        for v in (o.values() if isinstance(o, dict) else o if isinstance(o, list) else []):
+            r = walk(v, depth + 1)
+            if r:
+                return r
+        return None
+    return walk(root) or []
+
+
+def domplace_ad(x):
+    if not x.get("id") or not x.get("price") or x.get("isHidden") or x.get("isDemo"):
+        return None
+    loc = [p.strip() for p in (x.get("location") or "").split(",")]
+    if not loc or loc[0].lower() != "warszawa":
+        return None
+    dist = district_from(loc[1] if len(loc) > 1 else "", loose=True) or (loc[1].title() if len(loc) > 1 else None)
+    street = re.sub(r"^(?:ul\.|al\.|pl\.|os\.)\s*", "", loc[2]) if len(loc) > 2 else None
+    photos = x.get("photos") or x.get("images") or []
+    main = next((p for p in photos if isinstance(p, dict) and p.get("isMain")), photos[0] if photos else None)
+    extra = []
+    if x.get("buildYear"):
+        extra.append(f"Rok budowy: {x['buildYear']}.")
+    if x.get("hasBalcony") or x.get("hasTerrace"):
+        extra.append("Balkon / taras.")
+    if x.get("hasGarage") or x.get("garageType"):
+        extra.append("Miejsce parkingowe w garażu.")
+    if x.get("hasElevator"):
+        extra.append("Winda.")
+    if x.get("availableFrom"):
+        extra.append(f"Dostępne od: {str(x['availableFrom'])[:10]}.")
+    slug = norm(x.get("title") or "mieszkanie")[:60]
+    agent = x.get("ownerCompanyType") == "agent"
+    return ad(id=f"domplace:{x['id']}", source="domplace", url=f"https://domplace.pl/ogloszenie/{slug}-{x['id']}",
+              title=x.get("title"), price=num(x.get("price")), area=num(x.get("areaM2")), rooms=x.get("rooms"),
+              floor=x.get("floor"), district=dist, street=street, private=0 if agent else 1,
+              agency=x.get("ownerCompanyName") if agent else None,
+              photo=("https://domplace.pl/api" + main["url"]) if main and str(main.get("url", "")).startswith("/") else None,
+              created=x.get("createdAt"), lat=x.get("latitude"), lon=x.get("longitude"),
+              desc=" ".join(extra) + " " + strip_html(x.get("description") or ""))
+
+
+def domplace(fetch, max_pages, delay, log=print):
+    out, seen = [], set()
+    for page in range(1, max_pages + 1):
+        if getattr(fetch, "expired", False):
+            break
+        t = fetch(DOMPLACE_LIST + (f"?strona={page}" if page > 1 else ""))
+        if not t:
+            break
+        got = [a for a in (domplace_ad(x) for x in domplace_listings(nuxt(t))) if a and a["id"] not in seen]
+        seen.update(a["id"] for a in got)
+        out += got
+        total = re.search(r'"numberOfItems":(\d+)', t)
+        if not got or (total and page * 24 >= int(total.group(1))):
+            break
+        time.sleep(delay)
+    log(f"  Domplace: {len(out)} ofert")
+    return keep(out)
+
+
+SOURCES["domplace"] = domplace
+
+
+# Mapawynajmu.pl (Warsaw Digital) – mapa ofert z całej Polski na stronie głównej; Warszawa: szczegóły z każdej strony oferty
+MAPAWYNAJMU = "https://mapawynajmu.pl"
+
+
+def mapawynajmu_parse(url, t):
+    x = _txt(t)
+    m = re.search(r"Mieszkanie na wynajem Warszawa\s*-\s*([^\d]{3,40}?)\s+\d.*?([\d.,]+) m 2 (\d[\d ]{2,6}?) (?:\d\d )?zł /MC", x)
+    if not m:
+        return None
+    dist_txt, area, price = m.groups()
+    rooms = re.search(r"(\d+) pok(?:ój|oje|oi)", x)
+    floor = re.search(r"(\d+|parter) piętro|Parter", x)
+    avail = re.search(r'\\"availabilityDate\\":\\"(\d{4}-\d\d-\d\d)', t)
+    lat = re.search(r'\\"latitude\\":(5[12]\.\d+)', t)
+    lon = re.search(r'\\"longitude\\":(2[01]\.\d+)', t)
+    i = x.find("Zalety")
+    j = x.find("Dla wynajmujących", i if i > 0 else 0)
+    desc = x[i:j] if i > 0 else x[m.end():m.end() + 3000]
+    adm = re.search(r"(\d[\d ]{1,5})\s*zł\s*(?:\+\s*)?(?:czynsz|opłat\w*)\s*(?:administracyjn|do\s+(?:spółdzielni|wspólnoty|administracji))", desc, re.I) \
+        or re.search(r"czynsz\w*\s+administracyjn\w*\D{0,15}(\d[\d ]{1,5})\s*zł", desc, re.I)
+    photos = list(dict.fromkeys(re.findall(r"https://warsawlease\.s3[^\"' )\\]+?\.(?:png|jpe?g|webp)", t)))
+    a = num(adm.group(1)) if adm else None
+    return {"district": district_from(dist_txt, loose=True) or dist_txt.strip(), "area": num(area.replace(",", ".")), "price": num(price),
+            "rooms": int(rooms.group(1)) if rooms else None, "floor": floor_from(floor.group(0)) if floor else None,
+            "free_from": avail.group(1) if avail else None, "lat": float(lat.group(1)) if lat else None,
+            "lon": float(lon.group(1)) if lon else None, "desc": desc[:4000], "admin": a if a and 50 <= a < 3000 else None,
+            "photo": photos[0] if photos else None}
+
+
+def mapawynajmu(fetch, max_pages, delay, log=print):
+    """max_pages = limit stron ofert pobieranych w jednym uruchomieniu."""
+    t = fetch(MAPAWYNAJMU) or ""
+    links = list(dict.fromkeys(re.findall(r'href="(/(\d+)-mieszkanie-na-wynajem-warszawa[^"]*)"', t)))
+    out = []
+    for path, id_ in links[: max(1, max_pages)]:
+        if getattr(fetch, "expired", False):
+            break
+        u = MAPAWYNAJMU + path
+        d = mapawynajmu_parse(u, fetch(u) or "")
+        time.sleep(delay)
+        if not d or not d["price"]:
+            continue
+        out.append(ad(id=f"mapawynajmu:{id_}", source="mapawynajmu", url=u,
+                      title=f"Mieszkanie {d['area']} m² · {d['district']}" + (f" · {d['rooms']} pok." if d["rooms"] else ""),
+                      price=d["price"], admin=d["admin"], area=d["area"], rooms=d["rooms"], floor=d["floor"],
+                      district=d["district"], private=1, photo=d["photo"], lat=d["lat"], lon=d["lon"],
+                      desc=(f"Dostępne od: {d['free_from']}. " if d["free_from"] else "") + d["desc"]))
+    log(f"  Mapawynajmu: {len(out)} ofert z Warszawy (linków {len(links)})")
+    return keep(out)
+
+
+SOURCES["mapawynajmu"] = mapawynajmu
+
+
+# Lett (NREP, zarządca Hamilton May) – mieszkania na abonament: cena z mediami, czynszem i internetem; fitness w budynku
+LETT = "https://www.lett.pl"
+
+
+def lett_parse(url, t):
+    x = _txt(t)
+    price = re.search(r"\b(\d{1,2} \d{3}|\d{3,5}) PLN / mies\.", x)
+    area = re.search(r"Metraż ([\d.,]+) m²", x)
+    if not price or not area:
+        return None
+    rooms = re.search(r"Pokoje (\d+) pok", x)
+    studio = re.search(r"Pokoje Studio", x)
+    floor = re.search(r"Piętro (\d+|parter)", x, re.I)
+    av = re.search(r"Dostępne od (zaraz|(\w+) (\d{4}))", x)
+    free = None
+    if av:
+        if av.group(1) == "zaraz":
+            free = time.strftime("%Y-%m-%d")
+        elif av.group(2) and av.group(2).lower() in MONTHS_GEN:
+            free = f"{av.group(3)}-{MONTHS_GEN[av.group(2).lower()]:02d}-01"
+    later = re.search(r"potem (\d{1,2} \d{3}|\d{3,5}) PLN", x)
+    i = x.find("O lokalu")
+    desc = x[i:i + 3500] if i >= 0 else ""
+    photos = list(dict.fromkeys(re.findall(r"https://hamiltonmay\.s3\.amazonaws\.com/[^\"' )\\]+?\.(?:jpe?g|webp|png)", t)))
+    head = re.search(r"<title>([^<|–]+)", t)
+    amen = x[x.find("Udogodnienia budynku"):x.find("Udogodnienia budynku") + 300] if "Udogodnienia budynku" in x else ""
+    slug = url.rstrip("/").split("/")[-1]
+    return {"price": num((later or price).group(1)), "price_now": num(price.group(1)), "area": num(area.group(1).replace(",", ".")),
+            "rooms": 1 if studio else int(rooms.group(1)) if rooms else None, "floor": floor_from(floor.group(1)) if floor else None,
+            "free_from": free, "desc": desc, "photo": photos[0] if photos else None,
+            "title": (head.group(1).strip() if head else slug.replace("-", " ")),
+            "district": district_from(slug.replace("-", " "), desc, loose=True), "fitness": "Fitness" in amen}
+
+
+def lett(fetch, max_pages, delay, log=print):
+    t = fetch(LETT + "/apartamenty-na-abonament") or ""
+    links = sorted(set(re.findall(r'href="(/apartamenty-na-abonament/[^"?#]+)"', t)))
+    out = []
+    for path in links[: max(1, max_pages) * 20]:
+        if getattr(fetch, "expired", False):
+            break
+        u = LETT + path
+        d = lett_parse(u, fetch(u) or "")
+        time.sleep(delay)
+        if not d:
+            continue
+        promo = f"Promocja: {d['price_now']} zł przy podpisaniu do końca roku, potem {d['price']} zł. " if d["price_now"] != d["price"] else ""
+        out.append(ad(id=f"lett:{path.rsplit('-', 1)[-1]}", source="lett", url=u, title=f"Lett · {d['title']}",
+                      price=d["price"], admin=0, area=d["area"], rooms=d["rooms"], floor=d["floor"], district=d["district"],
+                      private=1, agency="Lett (najem instytucjonalny)", furnished=1, photo=d["photo"],
+                      desc=(f"Dostępne od: {d['free_from']}. " if d["free_from"] else "") + "Najem instytucjonalny na abonament – bez prowizji; "
+                           "media, czynsz administracyjny i internet wliczone w cenę. " + ("Fitness w budynku dla mieszkańców. " if d["fitness"] else "") + promo + d["desc"]))
+    log(f"  Lett: {len(out)} lokali (linków {len(links)})")
+    return out
+
+
+SOURCES["lett"] = lett
+
+
+def new_detail(fetch, r):
+    """Szczegóły z Lett / Mapawynajmu – ten sam parser co lista (strona oferty = źródło danych)."""
+    t = fetch(r["url"])
+    if t is None:
+        return None
+    d = (lett_parse if r["source"] == "lett" else mapawynajmu_parse)(r["url"], t)
+    if not d:
+        return {"gone": True} if t == "" or "404" in t[:3000] or is_gone(t) else None
+    return {"desc": d["desc"][:5000], "table": "", "lat": d.get("lat") or r.get("lat"), "lon": d.get("lon") or r.get("lon"),
+            "district": None, "admin": d.get("admin"), "year": None, "floor": d.get("floor")}
