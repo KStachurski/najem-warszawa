@@ -71,6 +71,9 @@ class Districts(unittest.TestCase):
         p = parts(offer(district="Praga-Północ", lat=52.27, lon=21.06, loc_exact=True))
         self.assertNotIn("Okolice Portu Praskiego", p)
         self.assertIn("Okolice Portu Praskiego", parts(offer(district="Praga-Północ", title="Studio – Port Praski")))
+        # 17.12: Markowska / Brzeska (Stara Praga, ~1 km od wody) to już nie port
+        for lat, lon in ((52.25249, 21.044907), (52.251816, 21.043638)):
+            self.assertNotIn("Okolice Portu Praskiego", parts(offer(district="Praga-Północ", lat=lat, lon=lon, loc_exact=True)))
 
 
 class InteriorScale(unittest.TestCase):

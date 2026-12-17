@@ -1193,7 +1193,8 @@ def report(c):
     # odsiew AI: stare / zwykłe znika ze strony; Twoje obserwowane zostają (z flagą ai_old – strona decyduje)
     for r in uniq:
         r["ai_old"] = ai_old(r, CFG["criteria"])
-    shown = [r for r in uniq if ((r["basic_ok"] or r.get("almost") or r.get("mkt_pick")) and not r["ai_old"]) or r["watched"]]
+    shown = [r for r in uniq if ((r["basic_ok"] or r.get("almost") or r.get("mkt_pick")) and not r["ai_old"]
+                                 and not sz.outside_warsaw(r)) or r["watched"]]
     data = []
     for r in shown:
         d = {k: r.get(k) for k in UI_FIELDS}

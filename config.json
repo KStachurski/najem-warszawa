@@ -2,10 +2,11 @@
   "_info": "criteria = twarde warunki. criteria.value = nadpisania wag modelu „wartość dla Ciebie” w zł/mies. (domyślne w szczegoly.py → DEFAULT_W).",
   "criteria": {
     "max_total_pln": 3500,
-    "min_area_m2": 35,
+    "min_area_m2": 30,
     "rooms": [
       1,
-      2
+      2,
+      3
     ],
     "districts": [],
     "min_floor": 1,
@@ -77,7 +78,7 @@
       },
       "price_weight_under_budget": 0.35,
       "two_rooms": 350,
-      "per_m2_over_30": 10,
+      "per_m2_over_30": 30,
       "zabka_near": 30,
       "zabka_mid": 15,
       "gym_near": 150,
@@ -110,15 +111,7 @@
       "avail_dec": -100,
       "floor_step": 40,
       "floor_cap": 200,
-      "work": {
-        "name": "Miasteczko Orange",
-        "lat": 52.2105,
-        "lon": 20.96,
-        "near_km": 3,
-        "near": 60,
-        "mid_km": 6,
-        "mid": 30
-      },
+      "work": null,
       "avail_late_per_day": 50,
       "noise_mid": -150,
       "noise_near_m": 100,
@@ -127,10 +120,71 @@
       "right_bank": 0,
       "apartamentowiec": 250,
       "closed": 200,
-      "_location_info": "12.12: dzielnice neutralne (bez premii za Mokotów), Praga bez kary za prawy brzeg, Port Praski +450, prestiż budynku i siłownia mocniej; Ursus wykluczony",
+      "_location_info": "17.12: Port Praski tylko nad wodą; prestiżowe kwartały +450; zamiast centrum – średnia odległość do znajomych (Ursynów, Wilanów, Marymont) ponad 7 km −40/km; bez bonusu za biuro (praca z domu); od 30 m², metraż +30 zł/m² ponad 30; 3 pokoje dopuszczone; AI ukrywa tylko „zwykłe” i gorsze",
       "washer": 100,
       "dryer": 300,
-      "studio_unknown": -300
+      "studio_unknown": -300,
+      "prestige_spot": 450,
+      "prestige_spots": [
+        {
+          "name": "Koneser",
+          "lat": 52.251,
+          "lon": 21.0447,
+          "r_m": 250
+        },
+        {
+          "name": "Browary Warszawskie",
+          "lat": 52.2333,
+          "lon": 20.988,
+          "r_m": 300
+        },
+        {
+          "name": "Fabryka Norblina",
+          "lat": 52.2323,
+          "lon": 20.993,
+          "r_m": 250
+        },
+        {
+          "name": "Elektrownia Powiśle",
+          "lat": 52.24,
+          "lon": 21.033,
+          "r_m": 300
+        },
+        {
+          "name": "Bulwary / Powiśle przy Wiśle",
+          "lat": 52.237,
+          "lon": 21.032,
+          "r_m": 350
+        },
+        {
+          "name": "Wola – wieżowce przy Rondzie Daszyńskiego",
+          "lat": 52.23,
+          "lon": 20.984,
+          "r_m": 350
+        }
+      ],
+      "friends": {
+        "points": [
+          {
+            "name": "Ursynów",
+            "lat": 52.15,
+            "lon": 21.045
+          },
+          {
+            "name": "Wilanów",
+            "lat": 52.165,
+            "lon": 21.09
+          },
+          {
+            "name": "Marymont",
+            "lat": 52.273,
+            "lon": 20.972
+          }
+        ],
+        "free_km": 7,
+        "per_km": -40,
+        "cap": -400
+      }
     },
     "min_year": 2018,
     "hide_unknown_year": true,
@@ -139,8 +193,7 @@
       "interior": [
         "zwykle",
         "do_odswiezenia",
-        "zle",
-        "przecietne"
+        "zle"
       ],
       "building": [
         "blok_prl",

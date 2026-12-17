@@ -621,6 +621,21 @@ def unknown_hidden(r, c):
 
 
 # ---------------------------------------------------------------- dopasowanie do profilu
+# 17.12: oferty z miejscowości pod Warszawą, które portal wrzuca do warszawskiej dzielnicy (np. „Ząbki ul. Skrajna” jako Praga-Płd.)
+SUBURBS = (r"Ząbk\w*|Zabk\w*|Mark(?:i|ach|ów)|Łomian\w*|Lomian\w*|Piaseczn\w*|Pruszk\w*|Józefosław\w*|Jozefoslaw\w*|Konstancin\w*|"
+           r"Raszyn\w*|Lesznow\w*|Kobyłk\w*|Kobylk\w*|Zielonk\w*|Legionow\w*|Jabłonn\w*|Jablonn\w*|Ożarów\w*|Ozarow\w*|"
+           r"Stare\w*\s+Babic\w*|Michałowic\w*|Otwock\w*|Józef[oó]w\w*|Sulejów\w*|Sulejow\w*|Wołomin\w*|Wolomin\w*|"
+           r"Nadarzyn\w*|Mysiad\w*|Jank(?:i|ach)|Opacz\w*|Izabelin\w*|Radzymin\w*|Nieporęt\w*|Halin[oó]w\w*|Grodzisk\w*\s+Maz\w*|Mińsk\w*\s+Maz\w*")
+OUTSIDE_TITLE = re.compile(r"(?<!blisko )(?<!koło )(?<!obok )(?<!przy )(?<!granicy )(?<!do )(?<!z )(?<!granica )\b(?:" + SUBURBS + r")\b", re.I)
+
+
+def outside_warsaw(r):
+    """Miejscowość pod Warszawą w tytule albo w ulicy/okolicy podanej przez portal. Opis pomijam – „10 min do Ząbek” to nie Ząbki."""
+    loc = " ".join(str(r.get(k) or "") for k in ("title", "street", "subdistrict", "city"))
+    m = OUTSIDE_TITLE.search(loc)
+    return m.group(0) if m else None
+
+
 def basic_ok(r, c):
     limit = c.get("stretch_total_pln") or c.get("max_total_pln")
     if limit and r["total"] > limit:
@@ -641,7 +656,7 @@ def basic_ok(r, c):
         return False
     if r["district"] in c.get("excluded_districts", []):
         return False
-    if too_old(r, c) or unknown_hidden(r, c) or studio_open(r):
+    if too_old(r, c) or unknown_hidden(r, c) or studio_open(r) or outside_warsaw(r):
         return False
     return True
 
@@ -979,7 +994,7 @@ DEFAULT_W = {
 
 
 MODERN_INTERIORS = {"luksusowe", "nowoczesne", "designerskie"}
-PORT_PRASKI = (52.2435, 52.2560, 21.0230, 21.0480)  # lat min/max, lon min/max: Okrzei, Sierakowskiego, Jagiellońska, Wybrzeże Helskie
+PORT_PRASKI = (52.2450, 52.2555, 21.0260, 21.0400)  # 17.12: sam port nad wodą – Wybrzeże Helskie ↔ Sierakowskiego/Jagiellońska, Okrzei ↔ Panoramy; bez Ząbkowskiej/Markowskiej
 
 
 def in_port_praski(r):
@@ -988,6 +1003,17 @@ def in_port_praski(r):
         a, b, c_, d = PORT_PRASKI
         return a <= lat <= b and c_ <= lon <= d
     return bool(re.search(r"port\w* prask", (r.get("title") or "").lower()))
+
+
+def prestige_spot(r, W):
+    """17.12: prestiżowe kwartały (Koneser, Browary Warszawskie, Elektrownia Powiśle…) – tylko przy dokładnej lokalizacji."""
+    lat, lon = r.get("lat"), r.get("lon")
+    if not (lat and lon and r.get("loc_exact", 1)):
+        return None
+    for sp in W.get("prestige_spots") or []:
+        if dist_m(lat, lon, sp["lat"], sp["lon"]) <= sp.get("r_m", 300):
+            return sp["name"]
+    return None
 
 
 def km_to_center(lat, lon):
@@ -1062,8 +1088,11 @@ def value_model(r, crit, W):
     # lokalizacja: brzeg Wisły + odległość od centrum
     if r["district"] in RIGHT_BANK and not (in_port_praski(r) and W.get("port_praski")):
         add(W["right_bank"], f"Prawy brzeg ({r['district']})")
+    spot = prestige_spot(r, W)
     if in_port_praski(r) and W.get("port_praski"):
         add(W["port_praski"], "Okolice Portu Praskiego")
+    elif spot:
+        add(W.get("prestige_spot", W.get("port_praski", 0)), f"Prestiżowe miejsce: {spot}")
     elif (W.get("district_bonus") or {}).get(r["district"]):
         v = W["district_bonus"][r["district"]]
         add(v, f"{'Lubiana' if v > 0 else 'Mniej lubiana'} dzielnica ({r['district']})")
@@ -1074,7 +1103,15 @@ def value_model(r, crit, W):
             add(wk.get("near", 0), f"Blisko pracy ({wk.get('name', 'praca')}, ok. {kw:.0f} km)")
         elif kw <= wk.get("mid_km", 6):
             add(wk.get("mid", 0), f"Niedaleko pracy ({wk.get('name', 'praca')}, ok. {kw:.0f} km)")
-    km = km_to_center(r.get("lat"), r.get("lon"))
+    fr = W.get("friends")
+    km = None if fr else km_to_center(r.get("lat"), r.get("lon"))
+    if fr and r.get("lat") and r.get("lon"):
+        # 17.12: zamiast odległości od centrum – średnia odległość (autem, w linii prostej) do znajomych
+        d = [dist_m(r["lat"], r["lon"], p["lat"], p["lon"]) / 1000 for p in fr["points"]]
+        avg = sum(d) / len(d)
+        if avg > fr.get("free_km", 7):
+            add(max(fr.get("cap", -400), (avg - fr.get("free_km", 7)) * fr.get("per_km", -40)),
+                f"Średnio ok. {avg:.0f} km do znajomych ({', '.join(p['name'] for p in fr['points'])})")
     if km is not None and km > W["km_free"]:
         add(max(W["km_cap"], (km - W["km_free"]) * W["per_km"]), f"{km:.0f} km od centrum")
     nm = r.get("noise_m")

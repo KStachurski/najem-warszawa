@@ -149,8 +149,8 @@ class StudioAndDryer(unittest.TestCase):
         self.assertTrue(sz.basic_ok(self.offer(rooms=1, sleep_area="oddzielone", studio_sep=True), self.CRIT))
 
     def test_limits(self):
-        self.assertFalse(sz.basic_ok(self.offer(area=34), self.CRIT))
-        self.assertTrue(sz.basic_ok(self.offer(area=35), self.CRIT))
+        self.assertFalse(sz.basic_ok(self.offer(area=29), self.CRIT))   # 17.12: próg 30 m², ciasnotę ocenia punktacja
+        self.assertTrue(sz.basic_ok(self.offer(area=30), self.CRIT))
         self.assertTrue(sz.basic_ok(self.offer(total=4000), self.CRIT))
         self.assertFalse(sz.basic_ok(self.offer(total=4001), self.CRIT))
         self.assertFalse(sz.basic_ok(self.offer(year=2017), self.CRIT))
@@ -249,3 +249,41 @@ class ViewAndLift(unittest.TestCase):
         self.assertEqual(self.p(lift=0, floor=2)["Brak windy (2. piętro)"], -100)
         self.assertFalse(any("windy" in t for t in self.p(lift=None)))
         self.assertFalse(any("windy" in t for t in self.p(lift=0, floor=1)))
+
+
+class OutsideWarsaw(unittest.TestCase):
+    def test_suburbs(self):
+        self.assertTrue(sz.outside_warsaw({"title": "Ząbki ul. Skrajna - 2 pokoje + msc parkingowe"}))
+        self.assertTrue(sz.outside_warsaw({"title": "Mieszkanie 2 pok.", "street": "Marki, Piłsudskiego"}))
+        self.assertFalse(sz.outside_warsaw({"title": "2 pokoje blisko Ząbek, Targówek"}))
+        self.assertFalse(sz.outside_warsaw({"title": "Nowoczesne 2 pokoje Osiedle Urbino ul. Równoległa"}))
+        self.assertFalse(sz.outside_warsaw({"title": "Bemowo: 2 pokoje, balkon i winda", "subdistrict": "Chrzanów"}))
+        self.assertFalse(sz.outside_warsaw({"title": "Mokotów, ul. Marka Aurelego"}))
+
+    def test_warsaw_names_not_suburbs(self):
+        self.assertFalse(sz.outside_warsaw({"title": "Nowoczesne 2 pokoje, Wilanów", "subdistrict": "Błonia Wilanowskie"}))
+        self.assertFalse(sz.outside_warsaw({"title": "Grodzisk, Białołęka"}))
+
+
+class Lokalizacja1712(unittest.TestCase):
+    CRIT = tracker.CFG["criteria"]
+    W = {**sz.DEFAULT_W, **tracker.CFG["criteria"]["value"]}
+    base = {"id": "x:1", "district": "Praga-Północ", "rooms": 2, "area": 40, "total": 3800, "price": 3200, "floor": 3, "no_fee": 1,
+            "year": 2022, "pets": None, "deposit": 4000, "lat": None, "lon": None, "title": "", "loc_exact": True}
+
+    def p(self, **kw):
+        return {t: v for v, t in sz.value_model({**self.base, **kw}, self.CRIT, self.W)}
+
+    def test_prestige_and_friends(self):
+        k = self.p(lat=52.2525, lon=21.0449)          # Markowska – przy Koneserze
+        self.assertEqual(k.get("Prestiżowe miejsce: Koneser"), 450)
+        self.assertNotIn("Okolice Portu Praskiego", k)
+        self.assertFalse(any("centrum" in t or "pracy" in t for t in k))
+        far = self.p(lat=52.228, lon=20.88)           # Chrzanów – daleko od znajomych
+        self.assertTrue(any(t.startswith("Średnio ok.") and v < 0 for t, v in far.items()))
+        near = self.p(lat=52.17, lon=21.02, district="Mokotów")
+        self.assertFalse(any(t.startswith("Średnio ok.") for t in near))
+
+    def test_area_and_rooms(self):
+        self.assertEqual(self.p(area=40)["40 m² – więcej miejsca"], 300)
+        self.assertTrue(sz.basic_ok({**self.base, "rooms": 3, "lat": 52.2, "lon": 21.0, "garage": 1, "ac": 1}, self.CRIT))
