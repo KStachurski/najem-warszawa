@@ -888,7 +888,7 @@ const STATUSES = [["saved", "☆ Zapisane"], ["wrote", "✉ Napisałem"], ["view
 const STATUS_LABEL = Object.fromEntries(STATUSES);
 
 let D = null, map = null, layer = null, markers = {};
-let tab = !LS.get("cenSeen", null) ? "cen" : ["near", "almost"].includes(LS.get("tab", "")) ? "fit" : ["cen", "fin", "fit", "mine", "chg", "rate"].includes(LS.get("tab", "")) ? LS.get("tab") : "cen", limit = 40;
+let tab = !LS.get("cenSeen", null) ? "cen" : ["near", "almost"].includes(LS.get("tab", "")) ? "fit" : ["cen", "fit", "mine", "chg", "rate"].includes(LS.get("tab", "")) ? LS.get("tab") : "cen", limit = 40;
 LS.set("cenSeen", 1);
 const RATE_GOAL = 30;  // ocen na rundę; każda runda bierze świeże propozycje z bieżącego rankingu
 const WHY = ["za drogo", "za daleko", "zła okolica", "brzydkie / stare wnętrze", "ciemne", "za małe", "zły układ",
@@ -1119,7 +1119,7 @@ const SORTS = {
 
 function render(opts = {}) {
   const c = counts();
-  const TABS = [["fin", "🔥 Turniej finalistów", finCount()], ["fit", "Do przejrzenia", c.fit],
+  const TABS = [["fit", "Do przejrzenia", c.fit],   // 17.12: bez turnieju finalistów – liczy się tylko Centrum (← odpada / → zostaje)
                 ["mine", "Moje", c.mine], ["chg", "📉 Ceny", c.chg], ["rate", "⭐ Oceń", c.rate >= RATE_GOAL ? "✓" : `${c.rate}/${RATE_GOAL}`]];
   const tabBtn = ([k, l, n]) => `<button class="tab" role="tab" aria-selected="${k === tab}" data-tab="${k}">${l}<b>${n}</b>${c[k + "New"] && newBase() > 0 ? `<span class="nn" title="nowe od ostatniego przeglądu">${c[k + "New"]}</span>` : ""}</button>`;
   const cur = TABS.find(x => x[0] === tab);
@@ -1291,7 +1291,6 @@ function cenAll() {
   const ghost = (id, v) => { if (byId.has(id) || out.has(id)) return; const sn = v?.snap || (LS.get("finSnap", {}) || {})[id]; if (!sn) return;
     out.set(id, ghostOf(id, sn)) };
   for (const [id, v] of Object.entries(statuses)) if (v && v.s && v.s !== "rejected" && !id.startsWith("r:") && id !== "fin" && id !== "zones") ghost(id, v);
-  for (const [id, lv] of Object.entries(finState().lv || {})) if (lv > 0) ghost(id, statuses[id]);
   return [...out.values()];
 }
 function cenGroups() {
@@ -1300,7 +1299,7 @@ function cenGroups() {
   for (const a of cenAll()) {
     const s = cStat(a), lv = finOf(a), log = cLog(a);
     if (s === "rejected") { hiddenRej++; continue }
-    const isFin = top > 0 && lv >= top;
+    const isFin = false;   // 17.12: finaliści wyłączeni – byli finaliści wracają do kolejki jak każda oferta
     if (a.ai_old && !isFin && s !== "viewing") continue;   // odsiew AI: stare / zwykłe – nietykalni tylko finaliści i oglądania
     if (isFin) G.fin.push(a);
     else if (s === "viewing") G.view.push(a);
@@ -1534,7 +1533,7 @@ function cenPanel(a) {
     ${!a.gone && (inQueue(a) || cStat(a) === "saved") ? `<div class="crev"><button class="btn rej" data-rev="rejected">✕ Odpada <small>←</small></button><button class="btn keep ${cStat(a) === "saved" ? "on" : ""}" data-rev="saved">✓ Zostaje <small>→</small></button>${inQueue(a) ? `<span class="sub">zostało ${cenGroups().G.queue.filter(cenPass).length}</span>` : ""}</div>` : ""}
     <div class="cact">
       <div class="status" role="group" aria-label="Status">${STATUSES.map(([k, l]) => `<button data-cset="${k}" class="${s === k ? "on" : ""}" aria-pressed="${s === k}">${l}</button>`).join("")}</div>
-      ${!a.gone && lv < finTop() ? `<button class="btn sm" data-tofin="${esc(a.id)}">🔥 Do finalistów</button>` : ""}
+      ${""}
       ${a.gone ? "" : `<button class="btn sm" data-msg="${esc(a.id)}">✉ Wiadomość</button>`}
       ${url ? `<a class="open-ad" href="${esc(url)}" target="_blank" rel="noopener">Otwórz ogłoszenie (numer telefonu) ↗</a>` : ""}</div>
     ${a.gone ? `<div class="avail bad">✕ Ogłoszenia nie ma już na liście – sprawdź link; jeśli wynajęte, oznacz „Odpada”.</div>` : availBadge(a)}

@@ -76,7 +76,7 @@ def load_statuses(cache_path, token=None, opener=None):
         return {}
 
 
-def watched(statuses, priority=()):
+def watched(statuses, priority=(), finalists=False):
     """{id: (powód, url z migawki)} – zapisane / napisałem / oglądam / finaliści (lv>0), bez odrzuconych."""
     out = {}
     rejected = set()
@@ -87,6 +87,8 @@ def watched(statuses, priority=()):
             rejected.add(id_)
         elif v.get("s") in WATCH_STATUSES:
             out[id_] = (v["s"], (v.get("snap") or {}).get("url"))
+    if not finalists:   # 17.12: finaliści wyłączeni – zostają tylko statusy z Centrum (zapisane / napisałem / oglądam)
+        return out
     fin = ((statuses or {}).get("fin") or {}).get("lv") or {}
     for id_, lv in fin.items():
         if isinstance(lv, (int, float)) and lv > 0 and id_ not in rejected:

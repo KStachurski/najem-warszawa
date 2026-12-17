@@ -138,9 +138,11 @@ class Statuses(unittest.TestCase):
           "fin": {"lv": {"otodom:4": 5, "olx:2": 3, "otodom:5": -2}}}
 
     def test_watched(self):
-        w = straz.watched(self.ST, ["otodom:9", "olx:2"])
+        w = straz.watched(self.ST, ["otodom:9", "olx:2"], finalists=True)
         self.assertEqual(set(w), {"otodom:1", "olx:3", "otodom:4", "otodom:9"})
         self.assertEqual(w["otodom:4"], ("fin", "u4"))
+        # 17.12: domyślnie bez finalistów – tylko statusy z Centrum
+        self.assertEqual(set(straz.watched(self.ST, ["otodom:9", "olx:2"])), {"otodom:1", "olx:3"})
 
     def test_load_from_gist_and_cache(self):
         with TemporaryDirectory() as d:
