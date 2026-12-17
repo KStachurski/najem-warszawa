@@ -888,7 +888,7 @@ const STATUSES = [["saved", "☆ Zapisane"], ["wrote", "✉ Napisałem"], ["view
 const STATUS_LABEL = Object.fromEntries(STATUSES);
 
 let D = null, map = null, layer = null, markers = {};
-let tab = !LS.get("cenSeen", null) ? "cen" : ["near", "almost"].includes(LS.get("tab", "")) ? "fit" : ["cen", "fit", "mine", "chg", "rate"].includes(LS.get("tab", "")) ? LS.get("tab") : "cen", limit = 40;
+let tab = !LS.get("cenSeen", null) ? "cen" : ["near", "almost"].includes(LS.get("tab", "")) ? "fit" : ["cen", "chg"].includes(LS.get("tab", "")) ? LS.get("tab") : "cen", limit = 40;
 LS.set("cenSeen", 1);
 const RATE_GOAL = 30;  // ocen na rundę; każda runda bierze świeże propozycje z bieżącego rankingu
 const WHY = ["za drogo", "za daleko", "zła okolica", "brzydkie / stare wnętrze", "ciemne", "za małe", "zły układ",
@@ -1123,7 +1123,8 @@ function render(opts = {}) {
                 ["mine", "Moje", c.mine], ["chg", "📉 Ceny", c.chg], ["rate", "⭐ Oceń", c.rate >= RATE_GOAL ? "✓" : `${c.rate}/${RATE_GOAL}`]];
   const tabBtn = ([k, l, n]) => `<button class="tab" role="tab" aria-selected="${k === tab}" data-tab="${k}">${l}<b>${n}</b>${c[k + "New"] && newBase() > 0 ? `<span class="nn" title="nowe od ostatniego przeglądu">${c[k + "New"]}</span>` : ""}</button>`;
   const cur = TABS.find(x => x[0] === tab);
-  $("#tabs").innerHTML = tabBtn(["cen", "🏠 Centrum", ""]) + `<details class="moretabs"><summary class="tab" ${cur ? 'aria-selected="true"' : ""}>${cur ? esc(cur[1].replace(/<[^>]+>/g, "")) : "Więcej widoków"} ▾</summary><div class="mt">${TABS.map(tabBtn).join("")}</div></details>`;
+  // 17.12: zostają tylko dwa widoki – Centrum (swipe) i Ceny
+  $("#tabs").innerHTML = tabBtn(["cen", "🏠 Centrum", ""]) + tabBtn(TABS.find(x => x[0] === "chg"));
   document.body.classList.toggle("tab-cen", tab === "cen");
   if (tab === "cen") { $("#toolbar").hidden = false; $("#filters").style.display = ""; $("#btnFilters").style.visibility = ""; updateFilterUi(c); renderTray(); renderCen(); return }
   { const tb = $("#tabs"), on = tb.querySelector('[aria-selected="true"]');  // aktywna zakładka zawsze widoczna na telefonie
