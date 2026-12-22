@@ -275,8 +275,8 @@
     },
     "budget_usd_month": 7.0,
     "budget_month_override": {
-      "2026-12": 9.0,
-      "_info": "jednorazowo wyższy limit na dany miesiąc (grudzień 2026: wielkie odświeżenie, zgoda 12.12); od stycznia wraca 7 $"
+      "2026-12": 13.0,
+      "_info": "jednorazowo wyższy limit na dany miesiąc (grudzień 2026: 9 $ zgoda 12.12, 13 $ zgoda 22.12); od stycznia wraca 7 $"
     },
     "budget_usd_run": 1.5,
     "max_retries": 2,
