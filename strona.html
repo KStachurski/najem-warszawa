@@ -1101,7 +1101,7 @@ function pool() {
 function counts() {
   const mine = Object.values(statuses).filter(v => v && v.s).length;
   const c = { mine, rate: roundDone() }, ch = chgData();
-  c.chg = ch.all.length; c.chgNew = ch.all.filter(x => x.lastT > lastVisit).length;
+  c.chg = ch.all.length + ch.rej.length; c.chgNew = [...ch.all, ...ch.rej].filter(x => x.lastT > lastVisit).length;
   for (const t of ["fit"]) {
     const p = tierPool(t);
     c[t] = p.filter(a => passFilters(a)).length;
@@ -1136,7 +1136,7 @@ function render(opts = {}) {
     near: "Ogłoszenie nie wspomina o garażu albo balkonie. Warto zapytać właściciela.",
     mine: "Oferty, którym nadałeś status. Kolejność: oglądam → napisałem → zapisane → odpada.",
     almost: "Łamią dokładnie jeden Twój warunek (np. trochę ponad budżet, brak balkonu, 28 m²). Pokazuję, czego brakuje – może warto.",
-    chg: "Każda zmiana kosztu (najem + czynsz) wykryta przez skaner. Na górze Twoi finaliści i zapisane – także te, które zniknęły. Kliknij wiersz, żeby zobaczyć kartę.",
+    chg: "Każda zmiana kosztu (najem + czynsz) wykryta przez skaner. Na górze Twoje zapisane – także te, które zniknęły. Na dole odrzucone, w których zmieniła się cena. Kliknij wiersz, żeby zobaczyć kartę.",
     rate: "Oceń, czy chciałbyś tam mieszkać. Z Twoich ocen policzę, ile naprawdę warte są dla Ciebie poszczególne cechy. Przesuwaj zdjęcia palcem (albo ←/→), dotknij, żeby powiększyć.",
   };
   $("#hint").textContent = hints[tab];
@@ -1714,14 +1714,14 @@ function chgInfo(a) {
 }
 // moje = finaliści w turnieju (przeszli choć jedną rundę) + oferty ze statusem (bez „odpada”)
 function mineIds() {
-  const f = finState(), ids = new Map();
-  for (const [id, lv] of Object.entries(f.lv || {})) if (lv > 0) ids.set(id, "🔥 finalista");
+  const ids = new Map();   // 23.12: bez dawnych finalistów – tylko decyzje z Centrum
   for (const [id, v] of Object.entries(statuses)) if (v && v.s && v.s !== "rejected" && !id.startsWith("r:") && id !== "fin") ids.set(id, ids.get(id) || STATUS_LABEL[v.s]);
   return ids;
 }
 let chgCache = null;
+const stStamp = () => Object.values(statuses).reduce((m, v) => Math.max(m, (v && v.t) || 0), 0);   // każda decyzja odświeża „Ceny”
 function chgData() {
-  if (chgCache && chgCache.D === D && chgCache.t === statuses.fin?.t && chgCache.n === Object.keys(statuses).length) return chgCache;
+  if (chgCache && chgCache.D === D && chgCache.t === stStamp() && chgCache.n === Object.keys(statuses).length) return chgCache;
   const byId = new Map(D.ads.map(a => [a.id, a]));
   for (const a of D.ads) for (const d of a.dupes || []) if (d && d.id && !byId.has(d.id)) byId.set(d.id, a);
   const snaps = LS.get("finSnap", {}) || {}, mine = [], seen = new Set();
@@ -1731,8 +1731,9 @@ function chgData() {
     else { const sn = (statuses[id] || {}).snap || snaps[id]; mine.push({ a: ghostOf(id, sn), why, info: null }) }
   }
   LS.set("finSnap", snaps);
-  const all = D.ads.map(chgInfo).filter(Boolean).filter(x => stOf(x.a) !== "rejected").sort((x, y) => y.lastT - x.lastT || x.net - y.net);
-  chgCache = { D, t: statuses.fin?.t, n: Object.keys(statuses).length, mine, all };
+  const every = D.ads.map(chgInfo).filter(Boolean).sort((x, y) => y.lastT - x.lastT || x.net - y.net);
+  const all = every.filter(x => cStat(x.a) !== "rejected"), rej = every.filter(x => cStat(x.a) === "rejected");
+  chgCache = { D, t: stStamp(), n: Object.keys(statuses).length, mine, all, rej };
   return chgCache;
 }
 const dzl = v => (v > 0 ? "+" : v < 0 ? "−" : "±") + zl(Math.abs(v));
@@ -1755,10 +1756,12 @@ function renderChg() {
   const down = ch.all.filter(x => x.net < 0), up = ch.all.filter(x => x.net > 0), flat = ch.all.filter(x => x.net === 0);
   const sec = (t, rows, f) => rows.length ? `<h3 class="chgh">${t} <b>${rows.length}</b></h3>${rows.map(f).join("")}` : "";
   const gone = mine.filter(x => x.a.gone).length;
-  const top = `<div class="finhead"><b>${ch.all.length}</b> ofert ze zmianą kosztu · ${down.length} taniej · ${up.length} drożej${gone ? ` · <b class="neg">${gone} Twoich zniknęło</b>` : ""}</div>`;
-  $("#list").innerHTML = top + (mine.length ? sec("⭐ Twoje: finaliści i zapisane", mine, x => chgRow(x, x.why)) : `<div class="empty">Nie masz jeszcze finalistów ani zapisanych ofert.</div>`)
+  const top = `<div class="finhead"><b>${ch.all.length + ch.rej.length}</b> ofert ze zmianą ceny${ch.rej.length ? ` (w tym ${ch.rej.length} odrzuconych)` : ""} · ceny ze skanu: ${esc(D.generated || "?")}${gone ? ` · <b class="neg">${gone} Twoich zniknęło</b>` : ""}</div>`;
+  $("#list").innerHTML = top + (mine.length ? sec("✓ Zostaje i Twoje", mine, x => chgRow(x, x.why)) : `<div class="empty">Nie masz jeszcze zapisanych ofert.</div>`)
     + sec("📉 Taniej", down, x => chgRow(x)) + sec("📈 Drożej", up, x => chgRow(x)) + sec("↔ Zmieniły się i wróciły do ceny", flat, x => chgRow(x))
-    + (ch.all.length ? "" : `<div class="empty">Na razie żadnych zmian cen.</div>`);
+    + sec("📉 Odrzucone, które staniały", ch.rej.filter(x => x.net < 0), x => chgRow(x))
+    + sec("Odrzucone – inne zmiany ceny", ch.rej.filter(x => x.net >= 0), x => chgRow(x))
+    + (ch.all.length + ch.rej.length ? "" : `<div class="empty">Na razie żadnych zmian cen.</div>`);
   drawMap([...down, ...up].map(x => x.a));
 }
 document.addEventListener("toggle", e => {
