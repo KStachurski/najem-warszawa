@@ -164,6 +164,38 @@ def text_flag(key, text):
     return 1 if re.search(pat, text, re.I) else None
 
 
+# --- media ponad najem i czynsz -------------------------------------------------------------------
+_MEDIA_KW = (r"(?:rycza[łl]t\w*(?:\s+(?:za|na))?\s+(?:media|prąd|energi\w+(?:\s+elektryczn\w+)?)|media\s*(?:\(?rycza[łl]t\w*\)?)"
+             r"|zaliczk\w*\s+(?:na\s+poczet\s+(?:zużycia\s+)?|na\s+|za\s+)?(?:media|prąd\w*|energi\w+(?:\s+elektryczn\w+)?)"
+             r"|(?:opłat\w*\s+za\s+)?media)")
+MEDIA_AMOUNT = re.compile(r"(?<!\w)(" + _MEDIA_KW + r")(?:\s*\([^)\d]{0,90}\))?\s*(?:w\s+wysokości|wynos\w+)?\s*[:\-–=]?\s*(?:ok\.?\s*|około\s*)?"
+                          r"(\d{1,2}[ \xa0.]\d{3}|\d{2,4})(?:,\d{2})?\s*(?:zł|pln)(?!\s*(?:/|co|za|na)\s*(?:2|dwa)\s*mies)", re.I)
+MEDIA_FLAT = re.compile(r"rycza[łl]t|stał[aąey]\w*\s+(?:miesięczn\w+\s+)?(?:opłat|kwot|staw)", re.I)
+MEDIA_METERED = re.compile(r"rozlicz|licznik|zużyci|zaliczk", re.I)
+_ZL = re.compile(r"(\d{1,2}[ \xa0.]\d{3}|\d{3,4})(?:,\d{2})?\s*(?:zł|pln)", re.I)
+
+
+def media_extra(text, price, admin):
+    """Media ponad najem i czynsz podane w opisie: (kwota zł/mies., czy_ryczałt) albo (0, False).
+    Ryczałt (stała opłata) wchodzi do pełnej ceny. Zaliczka rozliczana wg zużycia to tylko dopisek.
+    Kwota już zawarta w czynszu z ogłoszenia (np. 800 + 100 = 900) nie liczy się drugi raz."""
+    t = text or ""
+    num_ = lambda x: int(re.sub(r"\D", "", x))
+    amounts = {num_(x) for x in _ZL.findall(t)}
+    for m in MEDIA_AMOUNT.finditer(t):
+        v = num_(m.group(2))
+        if not 50 <= v <= 1500:
+            continue
+        adm = round(admin or 0)
+        if adm and (abs(adm - v) <= 5 or any(abs(a + v - adm) <= 5 for a in amounts)):
+            return 0, False
+        near = t[max(0, m.start() - 120): m.end() + 220]
+        kw = m.group(1)
+        flat = bool(re.search(r"rycza[łl]t", kw, re.I)) or (not MEDIA_METERED.search(kw) and bool(MEDIA_FLAT.search(near)))
+        return v, flat
+    return 0, False
+
+
 def garage_price(text):
     """Miesięczna dopłata za garaż/miejsce podana w opisie (zł) albo None."""
     for m in re.finditer(FEATS["garage"], text or "", re.I):
@@ -759,7 +791,12 @@ def apply(r, det, pois, crit):
         r["garage_paid"] = 1
     r["garage_price"] = garage_price(gtext) if r.get("garage_paid") else None
     # pełny koszt: płatny osobno garaż wliczony w „total” (kwota z ogłoszenia, a bez niej – szacunek z wag)
-    r.setdefault("total_base", r["total"])
+    r.setdefault("_base0", r.get("total_base", r["total"]))
+    # stały ryczałt za media wliczony w koszt; przy szacowanym czynszu tylko dopisek (szacunek może już go obejmować)
+    media, flat = media_extra(gtext, r["price"], r.get("admin"))
+    flat = flat and r.get("admin_est") is None
+    r["media_fixed"], r["media_advance"] = (media, 0) if flat else (0, media)
+    r["total_base"] = r["_base0"] + r["media_fixed"]
     gc = (r["garage_price"] or {**DEFAULT_W, **(crit.get("value") or {})}["garage_cost"]) if r.get("garage_paid") else 0
     r["garage_cost"], r["garage_known"] = gc, bool(r["garage_price"])
     r["total"] = r["total_base"] + gc
@@ -1255,6 +1292,10 @@ def apply_value(r, crit, W):
                             "bez biura w 45 minut. Nie płać nic przed obejrzeniem mieszkania i podpisaniem umowy.")
     if r.get("over_budget"):
         r["cons"].insert(0, f"{r['total'] - crit['max_total_pln']:.0f} zł ponad budżet – pokazuję, bo reszta jest bardzo dobra")
+    if r.get("media_fixed"):
+        r["cons"].append(f"Stały ryczałt za media {r['media_fixed']} zł/mies. – wliczony w koszt")
+    if r.get("media_advance"):
+        r["cons"].insert(0, f"Do tego zaliczka na media {r['media_advance']} zł/mies. (rozliczana, niewliczona) – co miesiąc zapłacisz {r['total'] + r['media_advance']:.0f} zł")
     for m in r.get("missing") or []:
         r["cons"].append(f"Ogłoszenie nie wspomina o: {m} – dopytaj")
     for f in (r.get("photo_ai") or {}).get("red_flags") or []:

@@ -1263,7 +1263,7 @@ function cenSoft(a) {
 function realCost(a) {
   const d = dealOf(a);
   const adm = num(d.admin) ? d.admin : num(a.admin) ? a.admin : num(a.admin_est) ? a.admin_est : 0;
-  const base = num(d.price) || num(d.admin) ? (num(d.price) ? d.price : a.price || 0) + adm : baseCost(a);
+  const base = num(d.price) || num(d.admin) ? (num(d.price) ? d.price : a.price || 0) + adm + (a.media_fixed || 0) : baseCost(a);
   const g = num(d.garage) ? d.garage : a.garage_paid ? garageInfo(a).v : 0;
   return num(base) ? base + g : null;
 }
@@ -1503,6 +1503,7 @@ function cenPanel(a) {
   const cost = `<div class="cost">
     ${row("Najem", num(d.price) ? zl(d.price) : zl(a.price), num(d.price) ? zl(a.price) : null)}
     ${row("Czynsz adm.", num(d.admin) ? zl(d.admin) : adm == null ? "w cenie / ?" : `${a.admin_est != null ? '<span class="est">≈ </span>' : ""}${zl(adm)}`, num(d.admin) && adm != null ? zl(adm) : null)}
+    ${a.media_fixed ? row("Media (stały ryczałt)", zl(a.media_fixed)) : ""}
     ${row("Garaż", num(d.garage) ? (d.garage ? zl(d.garage) : "w cenie") : a.garage === 1 ? (a.garage_paid ? `${g.known ? "" : '<span class="est">≈ </span>'}${zl(g.v)}` : "w cenie ✓") : a.garage === 0 ? "brak" : "?", num(d.garage) && a.garage_paid ? zl(g.v) : null)}
     ${row(Object.keys(d).some(k => ["price", "admin", "garage"].includes(k) && num(d[k])) ? "Realnie po ustaleniach" : "Realnie miesięcznie", `${num(rc) ? zl(rc) : "–"}${num(rc) && num(base) && rc !== base ? ` <small class="${rc < base ? "pos" : "neg"}">(${rc < base ? "−" : "+"}${zl(Math.abs(rc - base))})</small>` : ""}`, null, "t")}
     <div class="sub" style="margin-top:4px">${num(rc) ? (rc <= budget ? `<span class="pos">✓ mieści się w ${zl(budget)}</span>` : `<span class="neg">${zl(rc - budget)} ponad ${zl(budget)}</span>`) : ""}${a.deposit || num(d.deposit) ? ` · kaucja ${zl(num(d.deposit) ? d.deposit : a.deposit)}` : ""}${a.agency && !a.no_fee ? ` · ${term("prowizja", "możliwa prowizja")}` : " · bez prowizji"}</div></div>`;
@@ -1823,7 +1824,7 @@ function finFacts(a) {
   const g = garageInfo(a), cost = effCost(a);
   const rows = [
     ["Koszt miesięcznie", `<b>${zl(cost)}</b>${a.garage_paid ? ` <small>(w tym garaż ${g.known ? "" : "ok. "}${zl(g.v)})</small>` : ""}`],
-    ["Najem + czynsz", a.admin_est != null ? `${zl(a.price)} + ok. ${zl(a.admin_est)} <small>(czynsz szacowany)</small>` : `${zl(a.price)} + ${zl(a.admin || 0)}`],
+    ["Najem + czynsz", a.admin_est != null ? `${zl(a.price)} + ok. ${zl(a.admin_est)} <small>(czynsz szacowany)</small>` : `${zl(a.price)} + ${zl(a.admin || 0)}${a.media_fixed ? ` + ${zl(a.media_fixed)} media` : ""}`],
     ["Kaucja", a.deposit ? zl(a.deposit) : "do zapytania"],
     ["Metraż / pokoje", `${esc(String(a.area || "?").replace(".", ","))} m² · ${esc(a.rooms || "?")} ${a.rooms === 1 ? "pokój" : "pokoje"}`],
     ["Piętro", a.floor == null ? "?" : a.floor === 0 ? "parter" : esc(`${a.floor}${a.floors_total ? " z " + a.floors_total : ""}`)],
@@ -2031,7 +2032,7 @@ function card(a) {
     a.floor != null && (a.floor === 0 ? "parter" : a.floor === 99 ? "poddasze" : `${a.floor}. piętro`), a.year && `budynek ${a.year}`,
     pm && `${Math.round(pm)} zł/m²`].filter(Boolean);
   const loc = [a.district, a.subdistrict && a.subdistrict !== a.district ? a.subdistrict : null, a.street].filter(Boolean).join(" · ");
-  const breakdown = a.admin_est != null ? `${zl(a.price)} najmu + ok. ${zl(a.admin_est)} ${term("czynsz administracyjny", "czynszu")} (szacunek)`
+  const breakdown = a.media_fixed ? `${zl(a.price)} najmu + ${zl(a.admin || 0)} czynszu + ${zl(a.media_fixed)} media` : a.admin_est != null ? `${zl(a.price)} najmu + ok. ${zl(a.admin_est)} ${term("czynsz administracyjny", "czynszu")} (szacunek)`
     : a.admin ? `${zl(a.price)} najmu + ${zl(a.admin)} ${term("czynsz administracyjny", "czynszu")}` : a.price ? "w cenie wszystkie stałe opłaty" : "";
   const gB = a.garage_paid && num(a.total_base) ? garageInfo(a) : null;
   const breakdownG = breakdown && gB ? `${breakdown} + ${gB.known ? "" : "ok. "}${zl(gB.v)} garaż` : breakdown;
