@@ -114,7 +114,7 @@ FEATS = {
     "furnished": r"(?<!nie)umeblowan|w\s+pełni\s+wyposażon|w\s+pelni\s+wyposazon",
     "lift": r"\bwind[aąy]\b",
 }
-PAID = re.compile(r"(?:opcjonaln\w*|\bopcj[aię]\b|dodatkow\w*\s+najm\w*|możliwoś\w*\s+(?:wynajęcia|wynajmu|dokupienia|wykupienia)|dodatkowo\s+płatn|płatn\w*\s+(?:dodatkowo|osobno|oddzielnie)|osobno\s+płatn|za\s+dopłatą|dopłat|"
+PAID = re.compile(r"(?:opcjonaln\w*|\bopcj[aię]\b|dodatkow\w*\s+najm\w*|możliwoś\w*\s+(?:wynajęcia|wynajmu|dokupienia|wykupienia)|dodatkowo\s+płatn|płatn\w*\s+(?:dodatkowo|osobno|oddzielnie)|osobno\s+płatn|za\s+dopłatą|dopłat|(?:za|\()\s*dodatkow\w*\s+opłat|"
                   r"\+\s*\d{2,3}\s*(?:zł|pln)|za\s+\d{2,3}\s*(?:zł|pln)|koszt\w*\s+\d{2,3}\s*(?:zł|pln))", re.I)
 # kwota za garaż / miejsce postojowe przy jego wzmiance: „miejsce postojowe płatne dodatkowo 300 PLN”, „garaż +250 zł/mies.”
 GARAGE_AMOUNT = re.compile(r"(?<!\d)(?<!\d\s)(?<!\d\xa0)(?<!\d[.,])(\d{2,3})(?:[,.]\d{2})?\s*(?:zł|zl|pln|złotych)\b", re.I)
@@ -204,19 +204,22 @@ def garage_price(text):
         for part, near_end in ((win, False), (before, True)):
             hits = list(GARAGE_AMOUNT.finditer(part))
             for a in (reversed(hits) if near_end else hits):   # przed słowem „garaż”: najbliższa kwota, nie pierwsza
-                if 50 <= int(a.group(1)) <= 800 and not re.search(r"kaucj|jednoraz|sprzeda|kupi",
-                                                             re.split(r"[,;]", part[:a.start()])[-1][-15:] + part[a.end():a.end() + 12], re.I):
+                # „200 zł kaucji” to kaucja, ale „200 zł Kaucja: 3600 zł” to już następna pozycja listy
+                if 50 <= int(a.group(1)) <= 800 and not re.search(r"kaucj|jednoraz|sprzeda|kupi", re.split(r"[,;]", part[:a.start()])[-1][-15:], re.I) \
+                        and not re.search(r"kaucj[ięą]|jednoraz|sprzeda|kupi", part[a.end():a.end() + 12], re.I):
                     return int(a.group(1))
     return None
 
 
 MONTHLY = re.compile(r"\d{2,3}(?:[,.]\d{2})?\s*(?:zł|pln|złotych)\s*(?:/\s*(?:mc|mies|m-c)|miesięcz|mies\.|za\s+miesiąc)", re.I)
-INCLUDED = re.compile(r"w\s+cenie|wliczon|w\s+czynsz|gratis|bez\s+dopłat|bezpłatn", re.I)
+# „w cenie 250 zł” to dopłata, „w cenie najmu” – wliczone
+IN_PRICE = r"w\s+cenie(?!\s*:?\s*(?:ok\.?\s*|około\s*)?\d{2,3}(?:[,.]\d{2})?\s*(?:zł|zl|pln))"
+INCLUDED = re.compile(IN_PRICE + r"|wliczon|w\s+czynsz|gratis|bez\s+dopłat|bezpłatn", re.I)
 
 
 def garage_paid(text):
     # kwota miesięczna przy garażu („Garaż: 250 zł (opcja do ustalenia)”) = płatny osobno, chyba że wprost „w cenie”
-    if garage_price(text) and not re.search(r"(?:" + FEATS["garage"] + r")[^.\n]{0,40}(?:w\s+cenie|wliczon|gratis|bezpłatn)", text, re.I):
+    if garage_price(text) and not re.search(r"(?:" + FEATS["garage"] + r")[^.\n]{0,40}(?:" + IN_PRICE + r"|wliczon|gratis|bezpłatn)", text, re.I):
         return 1
     for m in re.finditer(FEATS["garage"], text, re.I):
         before = re.split(r"[.!?;]\s|\n", text[max(0, m.start() - 60): m.start()])[-1]

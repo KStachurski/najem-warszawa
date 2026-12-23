@@ -54,5 +54,26 @@ class GaragePrice(unittest.TestCase):
         self.assertEqual(r3["total"], 3400)
 
 
+class GarageForPrice(unittest.TestCase):
+    def test_w_cenie_kwota(self):
+        for t, v in (("Miejsce parkingowe w garażu podziemnym w cenie 250 zł.", 250), ("(opcjonalnie miejsce postojowe w cenie 200zł)", 200),
+                     ("Możliwość wynajmu miejsca parkingowego w garażu podziemnym w cenie 200 PLN/miesiąc.", 200)):
+            self.assertEqual((sz.garage_paid(t), sz.garage_price(t)), (1, v), t)
+
+    def test_w_cenie_najmu(self):
+        for t in ("Miejsce postojowe w garażu podziemnym w cenie najmu.", "garaż w cenie, czynsz 700 zł", "Garaż w cenie 3 500 zł miesięcznie",
+                  "Miejsce postojowe w garażu podziemnym – w cenie Kaucja zwrotna – 6 000 zł"):
+            self.assertEqual(sz.garage_paid(t), 0, t)
+
+    def test_kaucja_jako_nastepna_pozycja(self):
+        t = "Miejsce w garażu podziemnym (zjazd bezpośrednio windą) – 200 zł Kaucja: 3600 zł"
+        self.assertEqual((sz.garage_paid(t), sz.garage_price(t)), (1, 200))
+        self.assertIsNone(sz.garage_price("Miejsce postojowe: 300 zł kaucji"))
+
+    def test_dodatkowa_oplata(self):
+        self.assertEqual(sz.garage_paid("Miejsce postojowe za dodatkową opłatą dostępne na parkingu podziemnym."), 1)
+        self.assertEqual(sz.garage_paid("Garaż w cenie. Dodatkowe opłaty: prąd."), 0)
+
+
 if __name__ == "__main__":
     unittest.main()
