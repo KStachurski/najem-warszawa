@@ -1,5 +1,5 @@
 """Szczegóły ofert (rok budowy, garaż, klima, balkon…), Żabki i siłownie z OpenStreetMap, ranking dopasowania."""
-import json, math, re, time, urllib.parse, urllib.request
+import html, json, math, re, time, urllib.parse, urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -269,6 +269,11 @@ def era_from_text(text):
 
 
 # ---------------------------------------------------------------- doczytywanie
+def clean_text(t):
+    """Encje HTML i twarde spacje w opisie („w cenie&nbsp;200 PLN”) -> zwykły tekst; inaczej wzorce kwot ich nie widzą."""
+    return html.unescape(html.unescape(t)).replace("\xa0", " ") if t else t
+
+
 def otodom_detail(fetch, url):
     t = fetch(url)
     if not t:
@@ -282,7 +287,7 @@ def otodom_detail(fetch, url):
     tg = ad.get("target") or {}
     extras = set(tg.get("Extras_types") or []) | set(tg.get("Equipment_types") or [])
     desc = re.sub(r"<[^>]+>", " ", ad.get("description") or "")
-    desc = desc.replace("&gt;", ">").replace("&lt;", "<").replace("&amp;", "&")
+    desc = clean_text(desc)
     text = f"{ad.get('title', '')} {desc}"
     co = (ad.get("location") or {}).get("coordinates") or {}
 

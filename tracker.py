@@ -614,6 +614,8 @@ def analyze(c, with_pois=True):
     # uzupełnij czynsz i dzielnicę ze szczegółów (portale, które nie podają ich na liście)
     sz.ensure(c)
     details = {d["id"]: dict(d) for d in c.execute("SELECT * FROM details")}
+    for x in [*details.values(), *rows]:   # opisy zapisane wcześniej z „&nbsp;”
+        x["desc"] = sz.clean_text(x.get("desc"))
     zdjecia.ensure(c)
     photo_res = {p["id"]: json.loads(p["result"]) for p in c.execute("SELECT id, result FROM photo_ai WHERE result IS NOT NULL")}
     gal = zdjecia.gallery(c)

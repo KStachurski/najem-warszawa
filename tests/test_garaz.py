@@ -60,6 +60,12 @@ class GarageForPrice(unittest.TestCase):
                      ("Możliwość wynajmu miejsca parkingowego w garażu podziemnym w cenie 200 PLN/miesiąc.", 200)):
             self.assertEqual((sz.garage_paid(t), sz.garage_price(t)), (1, v), t)
 
+    def test_encje_html(self):
+        t = sz.clean_text("miejsca&nbsp;parkingowego w garażu podziemnym w cenie&nbsp;200 PLN/miesiąc.&amp;nbsp;")
+        self.assertEqual((sz.garage_paid(t), sz.garage_price(t)), (1, 200))
+        self.assertNotIn("&nbsp;", t)
+        self.assertIsNone(sz.clean_text(None))
+
     def test_w_cenie_najmu(self):
         for t in ("Miejsce postojowe w garażu podziemnym w cenie najmu.", "garaż w cenie, czynsz 700 zł", "Garaż w cenie 3 500 zł miesięcznie",
                   "Miejsce postojowe w garażu podziemnym – w cenie Kaucja zwrotna – 6 000 zł"):
