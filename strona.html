@@ -1021,6 +1021,7 @@ async function load() {
   syncPull();
 }
 
+const adsAll = () => [...D.ads, ...(D.ai_near || [])];   // lista + „blisko, ale AI ukryło” (tylko w Centrum)
 const newBase = () => Math.max(lastVisit, Date.parse((D && D.criteria && D.criteria.seen_from) || "") || 0);   // starsze = widziane
 const isNew = a => newBase() > 0 && Date.parse(a.first_seen) > newBase();   // pierwsza wizyta: nic nie jest „nowe”
 const st = id => statuses[id]?.s || null;
@@ -1231,7 +1232,7 @@ function filtersChanged() { saveF(); limit = 40; if (map) map._fitted = false; r
 
 // ---------------------------------------------------------------- 🏠 Centrum: rynek + jedna lista + wszystko o mieszkaniu
 // stan oferty: statuses[id] = {s, t, snap, note, when, check, visit, log: [{t, k, d?, x?}], next: "RRRR-MM-DD", deal: {price, admin, garage, from, ac, deposit}}
-const CEN = { sel: LS.get("cenSel", null), q: "", f: "all", dist: "", form: null, mkt: LS.get("cenMkt", 1) !== 0, limit: 60, map: null };
+const CEN = { sel: LS.get("cenSel", null), q: "", f: "all", dist: "", form: null, mkt: LS.get("cenMkt", 1) !== 0, near: false, limit: 60, map: null };
 const DAY = 864e5;
 const isoDay = d => { const x = new Date(d); return isNaN(x) ? "" : `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}` };
 const todayIso = () => isoDay(Date.now());
@@ -1286,9 +1287,9 @@ function prio(a) {   // wartość dla Ciebie + korekta o Twoje ustalenia (taniej
 }
 // wszystkie mieszkania do Centrum (oferty ze strony + zapisane, których już nie ma)
 function cenAll() {
-  const byId = new Map(D.ads.map(a => [a.id, a]));
-  for (const a of D.ads) for (const d of a.dupes || []) if (d && d.id && !byId.has(d.id)) byId.set(d.id, a);
-  const out = new Map(D.ads.map(a => [a.id, a]));
+  const byId = new Map(adsAll().map(a => [a.id, a]));
+  for (const a of adsAll()) for (const d of a.dupes || []) if (d && d.id && !byId.has(d.id)) byId.set(d.id, a);
+  const out = new Map(adsAll().map(a => [a.id, a]));
   const ghost = (id, v) => { if (byId.has(id) || out.has(id)) return; const sn = v?.snap || (LS.get("finSnap", {}) || {})[id]; if (!sn) return;
     out.set(id, ghostOf(id, sn)) };
   for (const [id, v] of Object.entries(statuses)) if (v && v.s && v.s !== "rejected" && !id.startsWith("r:") && id !== "fin" && id !== "zones") ghost(id, v);
@@ -1296,12 +1297,13 @@ function cenAll() {
 }
 function cenGroups() {
   const top = finTop(), G = { fin: [], view: [], talk: [], queue: [], saved: [] };
-  let hiddenRej = 0;
+  let hiddenRej = 0; const near = [];
   for (const a of cenAll()) {
     const s = cStat(a), lv = finOf(a), log = cLog(a);
     if (s === "rejected") { hiddenRej++; continue }
     const isFin = false;   // 17.12: finaliści wyłączeni – byli finaliści wracają do kolejki jak każda oferta
-    if (a.ai_old && !isFin && s !== "viewing") continue;   // odsiew AI: stare / zwykłe – nietykalni tylko finaliści i oglądania
+    // odsiew AI: ukryte, dopóki sam nie zdecydujesz; „bliskie” (ai_near) idą do osobnej sekcji na dole
+    if (a.ai_old && !s && !log.length) { if (a.ai_why != null && !a.gone) near.push(a); continue }
     if (isFin) G.fin.push(a);
     else if (s === "viewing") G.view.push(a);
     else if (s === "wrote" || log.length) G.talk.push(a);
@@ -1312,7 +1314,8 @@ function cenGroups() {
   // kolejka: najnowsze na górze (nowe oferty same wpadają na początek)
   const ts = a => Date.parse(a.first_seen || a.created) || 0;
   G.queue.sort((x, y) => ts(y) - ts(x));
-  return { G, hiddenRej };
+  near.sort((x, y) => prio(y) - prio(x));
+  return { G, hiddenRej, near };
 }
 function cenPass(a) {
   if (!passFilters(a, true)) return false;
@@ -1337,11 +1340,13 @@ function cenToday(all) {
   return out.sort((x, y) => x.o - y.o);
 }
 const SECS = [["fin", "🔥 Finaliści"], ["view", "👁 Oglądania"], ["talk", "📞 W kontakcie"], ["queue", "🆕 Do decyzji – ← odpada, → zostaje"], ["saved", "✓ Zostaje"]];
+const isNear = a => !!a.ai_old && a.ai_why != null && !cStat(a) && !cLog(a).length && !a.gone;
 const inQueue = a => !cStat(a) && !a.gone && !(finTop() > 0 && finOf(a) >= finTop()) && (a.match || a.near || a.almost || a.mkt_pick) && !a.ai_old;
 function cenRow(a) {
   const rc = realCost(a), s = cStat(a), lv = finOf(a), ld = lateDays(a), log = cLog(a), v = cst(a), dn = daysOn(a);
   const budget = (D.criteria && D.criteria.max_total_pln) || 3500;
   const b = [];
+  if (isNear(a)) b.push('<span class="bdg w">AI: zwykłe wnętrze</span>');
   if (lv > 0) b.push(`<span class="bdg f">🔥${lv >= finTop() ? " finał" : " r." + lv}</span>`);
   if (s === "viewing") b.push(`<span class="bdg g">👁 ${typeof v.when === "string" ? esc(dShort(v.when)) + " " + esc(v.when.slice(11, 16)) : "oglądanie"}</span>`);
   else if (log.length) { const l = log[log.length - 1]; b.push(`<span class="bdg">${esc(LOGK[l.k] || "kontakt")} ${esc(dShort(isoDay(l.t)))}</span>`) }
@@ -1397,7 +1402,7 @@ function renderMkt(all) {
   const tr = m.trend || [], first = tr[0], last = tr[tr.length - 1];
   const sum = k => tr.reduce((s, x) => s + (x[k] || 0), 0);
   const ds = (m.districts || []).filter(d => d.name !== "?").slice(0, 9);
-  const okz = all.filter(a => !a.gone && cStat(a) !== "rejected" && (a.match || a.near || a.almost));
+  const okz = all.filter(a => !a.gone && !a.ai_old && cStat(a) !== "rejected" && (a.match || a.near || a.almost));
   const nDrop = okz.filter(a => a.price_drop > 0).length, nLong = okz.filter(a => (daysOn(a) ?? 0) >= 30).length;
   const nCheap = okz.filter(a => { const dm = distMed(a), rc = realCost(a); return dm && num(rc) && rc <= dm.v * 0.92 }).length;
   const segTxt = `${(c.rooms || [1, 2]).join("–")} pok., ${c.min_area_m2 || 30}–60 m², bez ${(c.excluded_districts || []).length} wykluczonych dzielnic`;
@@ -1423,7 +1428,7 @@ function renderMkt(all) {
 
 // ---------------- lista
 function cenListHtml() {
-  const all = cenAll(), { G, hiddenRej } = cenGroups(), today = cenToday(all);
+  const all = cenAll(), { G, hiddenRej, near } = cenGroups(), today = cenToday(all);
   const flat = [];
   let html = "";
   if (!statuses.reset1) { const nS = Object.values(statuses).filter(v => v && v.s === "saved").length, nR = Object.values(statuses).filter(v => v && v.s === "rejected" && !(Array.isArray(v.log) && v.log.length)).length;
@@ -1439,7 +1444,12 @@ function cenListHtml() {
     if (k === "queue" && rs.length > lim) html += `<button class="linkbtn cmore" data-cmore>Pokaż kolejne (${rs.length - lim})</button>`;
     flat.push(...rs.slice(0, lim)); shown += Math.min(lim, rs.length);
   }
-  if (!flat.length) html += `<div class="cempty">Nic nie pasuje do filtrów. <button class="linkbtn" data-reset>Wyczyść</button></div>`;
+  const nr = near.filter(cenPass);
+  if (nr.length) {
+    html += `<div class="csec"><span>🙈 Blisko, ale AI ukryło</span><span>${nr.length}</span></div><div class="sub" style="margin:2px 2px 6px">Spełniają Twoje warunki, odpadły tylko za „zwykłe” wnętrze. <button class="linkbtn" data-cnear aria-expanded="${!!CEN.near}">${CEN.near ? "Zwiń" : "Pokaż"}</button></div>`;
+    if (CEN.near) { html += nr.map(cenRow).join(""); flat.push(...nr) }
+  }
+  if (!flat.length && !nr.length) html += `<div class="cempty">Nic nie pasuje do filtrów. <button class="linkbtn" data-reset>Wyczyść</button></div>`;
   { const allG = Object.values(G).flat(), n = allG.filter(cenPass).length, nq = G.queue.filter(cenPass).length;
     const own = ["fin", "view", "talk", "saved"].flatMap(k => G[k]), ownHid = own.filter(a => !cenPass(a)).length;
     $("#res").innerHTML = `${nq ? `🆕 <b>${nq}</b> do decyzji · ` : "✓ Wszystko przejrzane · "}<b>${n}</b> z ${allG.length} mieszkań${ownHid ? ` · w tym ${ownHid} Twoich (finaliści, zapisane) ukrytych przez filtry` : ""}${activeFilters() ? ` <button class="linkbtn" data-reset>wyczyść filtry</button>` : ""}` }
@@ -1532,7 +1542,8 @@ function cenPanel(a) {
     <button class="btn sm cclose" data-cclose>← Wróć do listy</button>
     <div><h2>${url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(a.title || "Mieszkanie")}</a>` : esc(a.title || "Mieszkanie")}</h2>
       <div class="loc">📍 ${esc([a.street, a.subdistrict && a.subdistrict !== a.district ? a.subdistrict : null, a.district].filter(Boolean).join(" · ") || "lokalizacja nieznana")}${a.loc_exact === false ? " (≈ przybliżona)" : ""}${num(a.lat) ? ` · <a href="https://www.google.com/maps/search/?api=1&query=${a.lat},${a.lon}" target="_blank" rel="noopener">Google Maps ↗</a>` : ""}${also.length ? ` · też na: ${also.join(" ")}` : ""}</div></div>
-    ${!a.gone && (inQueue(a) || cStat(a) === "saved") ? `<div class="crev"><button class="btn rej" data-rev="rejected">✕ Odpada <small>←</small></button><button class="btn keep ${cStat(a) === "saved" ? "on" : ""}" data-rev="saved">✓ Zostaje <small>→</small></button>${inQueue(a) ? `<span class="sub">zostało ${cenGroups().G.queue.filter(cenPass).length}</span>` : ""}</div>` : ""}
+    ${isNear(a) ? `<div class="sub">🙈 <b>AI ukryło:</b> ${esc(a.ai_why || "wnętrze ocenione jako zwykłe")}</div>` : ""}
+    ${!a.gone && (inQueue(a) || isNear(a) || cStat(a) === "saved") ? `<div class="crev"><button class="btn rej" data-rev="rejected">✕ Odpada <small>←</small></button><button class="btn keep ${cStat(a) === "saved" ? "on" : ""}" data-rev="saved">✓ Zostaje <small>→</small></button>${inQueue(a) ? `<span class="sub">zostało ${cenGroups().G.queue.filter(cenPass).length}</span>` : ""}</div>` : ""}
     <div class="cact">
       <div class="status" role="group" aria-label="Status">${STATUSES.map(([k, l]) => `<button data-cset="${k}" class="${s === k ? "on" : ""}" aria-pressed="${s === k}">${l}</button>`).join("")}</div>
       ${""}
@@ -1613,7 +1624,7 @@ function cenSelect(id, scroll) {
 function cenFind(id) { return cenAll().find(a => a.id === id) }
 // przegląd: decyzja i od razu następna oferta z kolejki
 function cenDecide(a, s) {
-  const q = cenGroups().G.queue.filter(cenPass).map(x => x.id), i = q.indexOf(a.id);
+  const g = cenGroups(), q = (isNear(a) ? g.near : g.G.queue).filter(cenPass).map(x => x.id), i = q.indexOf(a.id);
   const next = i >= 0 ? (q[i + 1] || q[i - 1]) : q[0];
   const key = cKey(a), prev = { ...(statuses[key] || {}) };
   CEN.sel = next || a.id; LS.set("cenSel", CEN.sel);
@@ -1664,6 +1675,7 @@ document.addEventListener("click", e => {
   const f = t.closest("[data-cf]"); if (f) { CEN.f = f.dataset.cf; if (CEN.f === "all") CEN.q = ""; CEN.limit = 60; render({ noMap: true }); return }
   const dd = t.closest("[data-cdist]"); if (dd) { const k = dd.dataset.cdist; F.dist = F.dist.length === 1 && F.dist[0] === k ? [] : [k]; initFilters(); filtersChanged(); return }
   if (t.closest("[data-cmkt]")) { CEN.mkt = !CEN.mkt; LS.set("cenMkt", CEN.mkt ? 1 : 0); render({ noMap: true }); return }
+  if (t.closest("[data-cnear]")) { CEN.near = !CEN.near; render({ noMap: true }); return }
   if (t.closest("[data-cmore]")) { CEN.limit += 60; render({ noMap: true }); return }
   const a = CEN.sel && cenFind(CEN.sel);
   const fm = t.closest("[data-cform]"); if (fm && a) { CEN.form = fm.dataset.cform ? { id: a.id, k: fm.dataset.cform } : null; render({ noMap: true }); const i = document.querySelector("#cfTxt,#cfDate,#cfWhen"); i && i.focus(); return }
@@ -1696,7 +1708,7 @@ document.addEventListener("keydown", e => {
   const dir = e.key === "ArrowDown" || e.key === "j" ? 1 : e.key === "ArrowUp" || e.key === "k" ? -1 : 0;
   if (dir) { e.preventDefault(); const l = CEN.flat || [], i = l.indexOf(CEN.sel), n = l[Math.max(0, Math.min(l.length - 1, i + dir))]; if (n) cenSelect(n, true); return }
   if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && !$("#dlgLb").open) { const a = CEN.sel && cenFind(CEN.sel);
-    if (a && !a.gone && (inQueue(a) || cStat(a) === "saved")) { e.preventDefault(); cenDecide(a, e.key === "ArrowLeft" ? "rejected" : "saved"); return }
+    if (a && !a.gone && (inQueue(a) || isNear(a) || cStat(a) === "saved")) { e.preventDefault(); cenDecide(a, e.key === "ArrowLeft" ? "rejected" : "saved"); return }
     const g = document.querySelector("#cenPanel .gal"); if (g) { e.preventDefault(); galGo(g, e.key === "ArrowLeft" ? -1 : 1) } }
 });
 
@@ -1723,8 +1735,8 @@ let chgCache = null;
 const stStamp = () => Object.values(statuses).reduce((m, v) => Math.max(m, (v && v.t) || 0), 0);   // każda decyzja odświeża „Ceny”
 function chgData() {
   if (chgCache && chgCache.D === D && chgCache.t === stStamp() && chgCache.n === Object.keys(statuses).length) return chgCache;
-  const byId = new Map(D.ads.map(a => [a.id, a]));
-  for (const a of D.ads) for (const d of a.dupes || []) if (d && d.id && !byId.has(d.id)) byId.set(d.id, a);
+  const byId = new Map(adsAll().map(a => [a.id, a]));
+  for (const a of adsAll()) for (const d of a.dupes || []) if (d && d.id && !byId.has(d.id)) byId.set(d.id, a);
   const snaps = LS.get("finSnap", {}) || {}, mine = [], seen = new Set();
   for (const [id, why] of mineIds()) {
     const a = byId.get(id);
@@ -1768,7 +1780,7 @@ function renderChg() {
 document.addEventListener("toggle", e => {
   const d = e.target;
   if (!(d instanceof HTMLDetailsElement) || !d.dataset.chg || !d.open) return;
-  const box = d.querySelector(".chgcard"), a = D.ads.find(x => x.id === d.dataset.chg);
+  const box = d.querySelector(".chgcard"), a = adsAll().find(x => x.id === d.dataset.chg);
   if (box && a && !box.innerHTML) { curRows = [a]; box.innerHTML = card(a) }
 }, true);
 
@@ -1792,7 +1804,7 @@ function finDeck(f) {
 function finCount() { if (!D) return ""; const f = finState(), d = finDeck(f); return d.left.length ? `R${f.round}: ${d.left.length}` : `${d.pool.length} ♥` }
 let finHist = [];   // do „Cofnij”
 function finDecide(id, dir) {
-  const a = D.ads.find(x => x.id === id); if (!a) return;
+  const a = adsAll().find(x => x.id === id); if (!a) return;
   const f = finState(), key = statusKey(a), prev = { lv: f.lv[id], st: statuses[key] ? { ...statuses[key] } : null };
   finHist.push({ id, key, prev, round: f.round });
   if (dir === "left") {
@@ -1911,7 +1923,7 @@ function renderFin() {
 })();
 
 function renderRate(done) {
-  let a = rateCurId && D.ads.find(x => x.id === rateCurId && !rated(x) && stOf(x) !== "rejected");
+  let a = rateCurId && adsAll().find(x => x.id === rateCurId && !rated(x) && stOf(x) !== "rejected");
   if (!a) a = nextToRate();
   rateCurId = a ? a.id : null;
   const total = Object.values(statuses).filter(v => v && "r" in v && v.r != null).length;
@@ -1969,7 +1981,7 @@ function rateSnap(a) {
                 layout: a.photo_ai2.layout, verdict: a.photo_ai2.verdict, model: a.photo_ai2.model } : null, zone: zoneAdj(a) || 0 } : null;
 }
 function rate(id, val) {
-  const a = D.ads.find(x => x.id === id);
+  const a = adsAll().find(x => x.id === id);
   statuses["r:" + id] = { r: val === "skip" ? null : +val, why: [...rateWhy], sec: { ...rateSec }, t: Date.now(), snap: rateSnap(a) };
   rateWhy = new Set(); rateSec = {}; rateCurId = null;
   LS.set("statuses", statuses);
@@ -2303,7 +2315,7 @@ function toggleCompare(id) {
 }
 function renderTray() {
   const t = $("#cmpTray");
-  const ads = compare.map(id => D && D.ads.find(a => a.id === id)).filter(Boolean);
+  const ads = compare.map(id => D && adsAll().find(a => a.id === id)).filter(Boolean);
   const on = ads.length > 0 && tab !== "rate";
   t.classList.toggle("on", on); document.body.classList.toggle("has-cmp", on);
   if (!on) return;
@@ -2313,7 +2325,7 @@ function renderTray() {
   $("#cmpOpen").textContent = ads.length < 2 ? "Wybierz jeszcze 1" : "Porównaj";
 }
 function renderCompare() {
-  const ads = compare.map(id => D.ads.find(a => a.id === id)).filter(Boolean);
+  const ads = compare.map(id => adsAll().find(a => a.id === id)).filter(Boolean);
   const yn = v => v === 1 ? "tak" : v === 0 ? "nie" : "?";
   const topParts = (a, pos) => (a.parts || []).filter(p => num(p[0]) && (pos ? p[0] > 0 : p[0] < 0)).sort((x, y) => Math.abs(y[0]) - Math.abs(x[0])).slice(0, 3);
   // [etykieta, wartość do wyświetlenia (html), liczba do porównania, kierunek: 1 = więcej lepiej, -1 = mniej lepiej]
@@ -2395,7 +2407,7 @@ function renderHealth() {
 // ---------------------------------------------------------------- statusy + synchronizacja (Gist)
 const GIST_FILE = "najem-warszawa-statusy.json";
 function setStatus(id, s) {
-  const a = D.ads.find(x => x.id === id);
+  const a = adsAll().find(x => x.id === id);
   const prev = statuses[id];
   const snap = a ? { title: a.title, url: a.url, photo: a.photo, total: a.total, area: a.area, rooms: a.rooms, district: a.district, street: a.street, source: a.source } : prev?.snap;
   statuses[id] = { ...(prev || {}), s: prev?.s === s ? null : s, t: Date.now(), snap };   // notatka, termin, checklista zostają
@@ -2473,11 +2485,11 @@ document.addEventListener("click", e => {
   const li = t.closest("img[data-lb]");
   if (li && li.closest(".gal")) {   // dotknięcie zdjęcia: powiększenie na cały ekran
     const g = li.closest(".gal"), imgs = [...g.querySelectorAll(".gstrip img")];
-    const ad = D.ads.find(x => x.id === g.dataset.gal) || curRows.find(x => x.id === g.dataset.gal);
+    const ad = adsAll().find(x => x.id === g.dataset.gal) || curRows.find(x => x.id === g.dataset.gal);
     openLb(imgs.map(i => i.getAttribute("src")), imgs.indexOf(li), ad && ad.url); return;
   }
   const lt = t.closest("[data-lbid]");
-  if (lt) { const ad = D.ads.find(x => x.id === lt.dataset.lbid); if (ad) openLb(photosOf(ad), +lt.dataset.i || 0, ad.url); return }
+  if (lt) { const ad = adsAll().find(x => x.id === lt.dataset.lbid); if (ad) openLb(photosOf(ad), +lt.dataset.i || 0, ad.url); return }
   if (t.closest("#zoneBtn")) { zoneMode = !zoneMode; zoneSel = -1; drawZones(); renderZonePanel(); if (zoneMode) toast("Dotknij mapy, żeby dodać strefę"); return }
   const zb = t.closest("[data-zone]");
   if (zb) { zoneAction(zb.dataset.zone, zb.dataset.v); return }
@@ -2486,7 +2498,7 @@ document.addEventListener("click", e => {
   const tb = t.closest("[data-tab]");
   if (tb) { const md = tb.closest(".moretabs"); if (md) md.open = false; tab = tb.dataset.tab; LS.set("tab", tab); limit = 40; map && (map._fitted = false); if ((tab === "rate" || tab === "fin" || tab === "chg") && document.body.classList.contains("mapview")) setView("list"); render(); scrollTo({ top: 0 }); return }
   const sb = t.closest(".status button[data-s]");
-  if (sb && sb.closest(".card")) { const cid = sb.closest(".card").dataset.id, ad = D.ads.find(x => x.id === cid);
+  if (sb && sb.closest(".card")) { const cid = sb.closest(".card").dataset.id, ad = adsAll().find(x => x.id === cid);
     setStatus(ad ? statusKey(ad) : cid, sb.dataset.s); return }
   if (t.closest("#viewFab")) { setView(document.body.classList.contains("mapview") ? "list" : "map"); scrollTo({ top: 0 }); return }
   const tg = t.closest("[data-toggle]");
@@ -2522,7 +2534,7 @@ document.addEventListener("click", e => {
   if (t.closest("[data-finreset]")) { const f0 = finState(); toast("Turniej od nowa", "Cofnij", () => { finSave(f0); render() }); finSave({ round: 1, lv: {}, t: 0 }); finHist = []; render(); return }
   if (t.closest("[data-fincmp]")) { const pool = finDeck(finState()).pool.slice(0, 3); compare = pool.map(x => x.id); LS.set("compare", compare); renderCompare(); $("#dlgCmp").showModal(); return }
   const fg = t.closest("[data-goto]");
-  if (fg && tab === "fin") { const ad = D.ads.find(x => x.id === fg.dataset.goto); if (ad && safeUrl(ad.url)) window.open(safeUrl(ad.url), "_blank", "noopener"); return }
+  if (fg && tab === "fin") { const ad = adsAll().find(x => x.id === fg.dataset.goto); if (ad && safeUrl(ad.url)) window.open(safeUrl(ad.url), "_blank", "noopener"); return }
   const ib = t.closest("[data-inv]");
   if (ib) { const k = ib.dataset.inv; invOpen.has(k) ? invOpen.delete(k) : invOpen.add(k); render({ noMap: true }); return }
   const sc = t.closest("[data-sec]");
@@ -2538,19 +2550,19 @@ document.addEventListener("click", e => {
   if (rb) { rate(rb.dataset.id, rb.dataset.rate); scrollTo({ top: 0 }); return }
   const tf = t.closest("[data-tofin]");
   if (tf) {
-    const a = D.ads.find(x => x.id === tf.dataset.tofin); if (!a) return;
+    const a = adsAll().find(x => x.id === tf.dataset.tofin); if (!a) return;
     const f = finState(), key = statusKey(a);
     f.lv[a.id] = f.round;
     if (!statuses[key]?.s || statuses[key].s === "rejected") setStatusQuiet(key, a, "saved");
     finSave(f); toast("🔥 Dodane do puli finalistów"); render(); return;
   }
   const mb = t.closest("[data-msg]");
-  if (mb) { const a = D.ads.find(x => x.id === mb.dataset.msg); if (a) openMsg(a); return }
+  if (mb) { const a = adsAll().find(x => x.id === mb.dataset.msg); if (a) openMsg(a); return }
 });
 // wrażenie po oglądaniu: zapisuję też jako ocenę (do kalibracji modelu)
 function setVisit(key, aid, x) {
   const v = statuses[key]; if (!v || ![-1, 0, 1].includes(x)) return;
-  const now = Date.now(), a = D.ads.find(q => q.id === aid);
+  const now = Date.now(), a = adsAll().find(q => q.id === aid);
   statuses[key] = { ...v, visit: x, t: now };
   statuses["r:" + aid] = { r: x === 1 ? 2 : x === 0 ? 0 : -1, why: ["po oglądaniu"], sec: {}, visited: true, t: now, snap: a ? rateSnap(a) : (v.snap || null) };
   LS.set("statuses", statuses); render({ noMap: true }); syncPushSoon();

@@ -1136,6 +1136,21 @@ def ai_old(r, crit):
     return p.get("interior") in f.get("interior", []) or (not year_ok and p.get("building") in f.get("building", []))
 
 
+def ai_near(uniq, crit, limit=15):
+    """„Blisko, ale AI ukryło” (24.12): spełnia wszystkie twarde warunki (cena, metraż, rok ≥ min_year), a odpadło
+    wyłącznie za „zwykłe” wnętrze. Stare budynki, brak roku, wnętrza zniszczone i podejrzane oferty – dalej ukryte."""
+    out = []
+    for r in uniq:
+        p = r.get("photo_ai2") or r.get("photo_ai") or {}
+        if not (r.get("ai_old") and r.get("basic_ok") and p.get("interior") == "zwykle") or r.get("watched") or r.get("suspect"):
+            continue
+        if not r.get("year") or r["year"] < (crit.get("min_year") or 0) or sz.outside_warsaw(r):
+            continue
+        r["ai_why"] = p.get("why") or p.get("taste_why") or p.get("summary") or (r.get("photo_ai") or {}).get("taste_why") or ""
+        out.append(r)
+    return sorted(out, key=lambda r: -(r.get("surplus") or 0))[:limit]
+
+
 def market_pool(uniq, crit, max_total=4000):
     """Oferty spoza listy (nie przechodzą podstawowych warunków), ale w Twoim segmencie: garaż, termin, do ~4000 zł.
     Dla nich AI ocenia zdjęcia, żeby wyłapać nowoczesne wnętrza, które dziś odpadają (np. lekko powyżej budżetu)."""
@@ -1161,7 +1176,7 @@ UI_FIELDS = ["id", "source", "url", "title", "price", "admin", "admin_est", "tot
              "surplus", "worth", "parts", "to_confirm", "noise_m", "photo_ai", "photos", "photo_ai2", "scam_batch", "almost", "almost_why", "institutional", "building_type", "floors_total", "closed",
              "garage_paid", "ac", "balcony", "furnished", "dishwasher", "washer", "lift", "history", "total_stated", "detailed",
              "highlights", "risk", "ms_m", "ms_name", "dossier", "area_ai", "mkt_pick",
-             "total_base", "media_fixed", "media_advance", "garage_cost", "garage_known", "watched", "ai_old", "gym_building", "dryer", "sleep_area", "studio_sep", "view", "view_desc", "furnished_partial"]
+             "total_base", "media_fixed", "media_advance", "garage_cost", "garage_known", "watched", "ai_old", "ai_why", "gym_building", "dryer", "sleep_area", "studio_sep", "view", "view_desc", "furnished_partial"]
 SOURCE_NAMES = {"otodom": "Otodom", "olx": "OLX", "morizon": "Morizon", "gratka": "Gratka", "nieruchomosci-online": "Nieruchomości-online",
                 "domiporta": "Domiporta", "adresowo": "Adresowo", "lifespot": "LifeSpot", "vantage": "Vantage Rent",
                 "sprzedajemy": "Sprzedajemy", "szybko": "Szybko.pl",
@@ -1197,14 +1212,15 @@ def report(c):
         r["ai_old"] = ai_old(r, CFG["criteria"])
     shown = [r for r in uniq if ((r["basic_ok"] or r.get("almost") or r.get("mkt_pick")) and not r["ai_old"]
                                  and not sz.outside_warsaw(r)) or r["watched"]]
-    data = []
-    for r in shown:
+    near = ai_near(uniq, CFG["criteria"])
+
+    def ui(r):
         d = {k: r.get(k) for k in UI_FIELDS}
         d["fit"] = round(r["fit"])
-
         if d["photo"] and not str(d["photo"]).startswith("https://"):
             d["photo"] = None
-        data.append(d)
+        return d
+    data = [ui(r) for r in shown]
     runs = [dict(x) for x in c.execute("SELECT source, MAX(ts) ts, MAX(count) count FROM runs GROUP BY source")]
     per_source = {}
     for r in uniq:
@@ -1216,9 +1232,9 @@ def report(c):
         stats["market"] = market_stats(c, uniq, CFG["criteria"])
     except Exception as e:   # przegląd rynku to dodatek – nie może zatrzymać strony
         print(f"Przegląd rynku: błąd {e!r}")
-    payload = {"ads": data, "stats": stats, "criteria": CFG["criteria"], "runs": runs, "sources": SOURCE_NAMES,
+    payload = {"ads": data, "ai_near": [ui(r) for r in near], "stats": stats, "criteria": CFG["criteria"], "runs": runs, "sources": SOURCE_NAMES,
                "per_source": per_source, "health": health, "stale": False,
-               "watch": straz.snapshot(c, set(mine) | {r["id"] for r in shown}),
+               "watch": straz.snapshot(c, set(mine) | {r["id"] for r in shown + near}),
                "generated": datetime.now().strftime("%Y-%m-%d %H:%M")}
     # ochrona: zepsuty skan (blokada portali, pusta baza) nie może podmienić dobrej strony na pustą
     live = fetch_live(os.environ.get("LIVE_DATA_URL", guard_cfg()["live_url"]))  # LIVE_DATA_URL= wyłącza
@@ -1235,7 +1251,7 @@ def report(c):
     (ROOT / "site").mkdir(exist_ok=True)
     (ROOT / "site" / "data.json").write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     (ROOT / "site" / "index.html").write_text((ROOT / "strona.html").read_text(encoding="utf-8"), encoding="utf-8")
-    print(f"Strona: {ROOT / 'site'}  ({stats['total']} unikalnych mieszkań z {len(per_source)} źródeł, na stronie {len(data)}, "
+    print(f"Strona: {ROOT / 'site'}  ({stats['total']} unikalnych mieszkań z {len(per_source)} źródeł, na stronie {len(data)}, blisko, ale ukryte przez AI: {len(near)}, "
           f"spełnia wszystkie warunki: {sum(1 for r in uniq if r['match'])}, brakuje 1 cechy: {sum(1 for r in uniq if r['near'])})")
     return uniq, health, bool(why)
 

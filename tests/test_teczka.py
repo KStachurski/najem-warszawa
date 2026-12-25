@@ -129,6 +129,17 @@ class TestMarketPool(unittest.TestCase):
 
 
 class TestAiFilter(unittest.TestCase):
+    def test_ai_near_only_close_ones(self):
+        c = {"min_year": 2018}
+        ok = {"ai_old": True, "basic_ok": True, "year": 2020, "surplus": 5, "title": "x", "photo_ai": {"interior": "zwykle", "taste_why": "szare panele"}}
+        rows = [{**ok, "id": "a"}, {**ok, "id": "b", "surplus": 90}, {**ok, "id": "rok", "year": None}, {**ok, "id": "stary", "year": 2010},
+                {**ok, "id": "drogi", "basic_ok": False}, {**ok, "id": "zly", "photo_ai": {"interior": "zle"}},
+                {**ok, "id": "susp", "suspect": True}, {**ok, "id": "moje", "watched": True}, {**ok, "id": "lista", "ai_old": False}]
+        out = tracker.ai_near(rows, c)
+        self.assertEqual([r["id"] for r in out], ["b", "a"])
+        self.assertEqual(out[0]["ai_why"], "szare panele")
+        self.assertEqual(len(tracker.ai_near(rows, c, limit=1)), 1)
+
     def test_ai_old(self):
         c = {}
         self.assertIsNone(tracker.ai_old({}, c))
